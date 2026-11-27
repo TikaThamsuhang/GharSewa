@@ -1,0 +1,116 @@
+# =============================================================
+# GHARSEWA — .gitignore
+# =============================================================
+
+# ----------------------------------------------------------------
+# Python / Django
+# ----------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+eggs/
+parts/
+var/
+sdist/
+develop-eggs/
+.installed.cfg
+lib/
+lib64/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Django specific
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+media/
+staticfiles/
+
+# Environment variables — NEVER commit these
+.env
+.env.local
+.env.development
+.env.production
+.env.staging
+*.env
+
+# ----------------------------------------------------------------
+# Flutter / Dart
+# ----------------------------------------------------------------
+# Flutter build outputs
+mobile_app/.dart_tool/
+mobile_app/.flutter-plugins
+mobile_app/.flutter-plugins-dependencies
+mobile_app/.packages
+mobile_app/build/
+mobile_app/pubspec.lock
+
+# Dart generated files
+*.g.dart
+*.freezed.dart
+*.gr.dart
+
+# Android
+mobile_app/android/.gradle/
+mobile_app/android/local.properties
+mobile_app/android/key.properties
+mobile_app/android/app/google-services.json
+mobile_app/android/gradle/
+mobile_app/android/gradlew
+mobile_app/android/gradlew.bat
+
+# iOS
+mobile_app/ios/Pods/
+mobile_app/ios/Runner/GeneratedPluginRegistrant.*
+mobile_app/ios/GoogleService-Info.plist
+
+# ----------------------------------------------------------------
+# IDE and editors
+# ----------------------------------------------------------------
+.idea/
+.vscode/settings.json
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ----------------------------------------------------------------
+# Testing
+# ----------------------------------------------------------------
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/
+coverage.xml
+*.cover
+nosetests.xml
+
+# ----------------------------------------------------------------
+# Deployment and infrastructure
+# ----------------------------------------------------------------
+*.pem
+*.key
+*.crt
+*.p12
+
+# ----------------------------------------------------------------
+# OS
+# ----------------------------------------------------------------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
