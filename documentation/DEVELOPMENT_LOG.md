@@ -257,6 +257,28 @@ Each entry records:
 - **Mobile (`mobile_app/`):** Customer and Technician roles connected end-to-end to `/api/v1/`.
 - **Next:** Manual end-to-end testing on Android Emulator / Chrome against local Django + PostgreSQL, configuring Firebase FCM credentials when ready for push notifications, and preparing Ghorahi pilot launch.
 
+---
+
+## Session 010 — 2026-12-04 | Dedicated Admin Portal Backend APIs (`admin_ops` — Part 1)
+
+### Work Completed
+
+- ✅ Created `apps/admin_ops/` (`AdminAuditLog` model + migration `0001_initial.py`, service layer, serializers, views, URLs, and Django Admin registration).
+- ✅ Implemented `/api/v1/admin/` endpoints strictly gated by `IsAdminRole`: operational stats, users list + suspend/reactivate with reason & audit log, full technician queue, categories & services CRUD, quotation monitoring, review visibility moderation (auto-recalculating technician ratings), and audit/verification logs.
+- ✅ Added automated tests in `backend/tests/test_admin_ops.py` covering RBAC blocking (`403` for customers/technicians), KPI accuracy, self-suspension guard, catalog management, review moderation, and audit log generation.
+- ✅ Updated `API_DOCUMENTATION.md`.
+
+### Tests Performed
+
+- `python manage.py migrate` — applied `admin_ops.0001_initial` cleanly.
+- `python manage.py spectacular --validate` — 0 errors (2 enum naming warnings).
+- `python manage.py test -v 2` — **36/36 tests passed** in `57.568s`.
+
+### Next Steps (Admin Portal Part 2)
+
+- Build `admin_portal/` using React + TypeScript + Vite + Tailwind CSS + TanStack Query connected to `/api/v1/admin/*` and existing admin endpoints.
+
+
 
 
 

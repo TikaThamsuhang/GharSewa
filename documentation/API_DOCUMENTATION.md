@@ -169,6 +169,24 @@ Authorization: Bearer <access_token>
 | POST | `/notifications/{id}/read/` | Mark notification as read | Yes | ✅ Implemented |
 | POST | `/notifications/read-all/` | Mark all unread notifications as read | Yes | ✅ Implemented |
 
+### Admin Portal Operations (`/api/v1/admin/`)
+
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| GET | `/admin/stats/` | Operational dashboard KPIs (users, technicians, bookings, complaints, NPR revenue) | Yes (Admin) | ✅ Implemented |
+| GET | `/admin/users/` | List/search all accounts (`role`, `is_active`) | Yes (Admin) | ✅ Implemented |
+| POST | `/admin/users/{id}/toggle-active/` | Suspend or reactivate an account with reason + audit log | Yes (Admin) | ✅ Implemented |
+| GET | `/admin/technicians/` | List all technicians across all verification statuses | Yes (Admin) | ✅ Implemented |
+| GET / POST | `/admin/categories/` | List all categories or create a new category | Yes (Admin) | ✅ Implemented |
+| PATCH | `/admin/categories/{id}/` | Edit, reorder, or toggle category active state | Yes (Admin) | ✅ Implemented |
+| GET / POST | `/admin/services/` | List all services or create a new service | Yes (Admin) | ✅ Implemented |
+| PATCH | `/admin/services/{id}/` | Edit or toggle service active state | Yes (Admin) | ✅ Implemented |
+| GET | `/admin/quotations/` | Monitor quotation activity across bookings | Yes (Admin) | ✅ Implemented |
+| GET | `/admin/reviews/` | List all reviews for moderation | Yes (Admin) | ✅ Implemented |
+| POST | `/admin/reviews/{id}/toggle-visibility/` | Hide/restore review and recalculate technician rating | Yes (Admin) | ✅ Implemented |
+| GET | `/admin/audit-logs/` | List administrative audit logs | Yes (Admin) | ✅ Implemented |
+| GET | `/admin/verification-logs/` | List technician verification audit logs | Yes (Admin) | ✅ Implemented |
+
 ### Health Check
 
 | Method | Endpoint | Description | Auth Required | Status |

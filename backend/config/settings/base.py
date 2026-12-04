@@ -58,6 +58,7 @@ LOCAL_APPS = [
     "apps.complaints.apps.ComplaintsConfig",
     "apps.payments.apps.PaymentsConfig",
     "apps.notifications.apps.NotificationsConfig",
+    "apps.admin_ops.apps.AdminOpsConfig",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
