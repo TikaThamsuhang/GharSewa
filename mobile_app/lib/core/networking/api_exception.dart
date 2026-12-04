@@ -42,9 +42,16 @@ class ApiException implements Exception {
       }
     }
 
+    final detail = error.message ?? error.error?.toString();
+    final fallbackMessage = (detail != null && detail.isNotEmpty)
+        ? detail
+        : (statusCode != null
+            ? 'Server returned status $statusCode.'
+            : 'Unexpected server error occurred.');
+
     return ApiException(
       code: 'HTTP_${statusCode ?? "UNKNOWN"}',
-      message: error.message ?? 'Unexpected server error occurred.',
+      message: fallbackMessage,
       statusCode: statusCode,
     );
   }
