@@ -128,3 +128,40 @@ class User(AbstractBaseUser, PermissionsMixin, TimeStampedModel):
 
     def __str__(self) -> str:
         return f"{self.phone_number} ({self.role})"
+
+
+class OTPPurpose(models.TextChoices):
+    """Supported purposes for one-time phone verification codes."""
+
+    PHONE_VERIFICATION = "PHONE_VERIFICATION", "Phone Verification"
+    PASSWORD_RESET = "PASSWORD_RESET", "Password Reset"
+
+
+class PhoneOTP(TimeStampedModel):
+    """Hashed, single-use, expiring OTP record for phone verification and password resets."""
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="otp_codes",
+    )
+    purpose = models.CharField(
+        max_length=30,
+        choices=OTPPurpose.choices,
+        default=OTPPurpose.PHONE_VERIFICATION,
+    )
+    code_hash = models.CharField(max_length=128)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    max_attempts = models.PositiveSmallIntegerField(default=5)
+    is_used = models.BooleanField(default=False)
+
+    class Meta:
+        db_table = "phone_otps"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "purpose", "is_used", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"OTP({self.user.phone_number}, {self.purpose}, used={self.is_used})"

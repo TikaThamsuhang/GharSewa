@@ -100,3 +100,26 @@ Each entry records:
 
 - Implement `accounts` authentication & OTP verification endpoints (`register`, `verify-phone`, `resend-otp`, `login`, `token/refresh`, `logout`, `me`, `password/change`) with full tests.
 
+---
+
+## Session 003 — 2026-12-04 | Accounts Authentication & Phone OTP (Stage B)
+
+### Work Completed
+
+- ✅ Added `ServiceError` domain exception support in `common/exceptions.py`.
+- ✅ Added `PhoneOTP` model (`apps/accounts/models.py`) + migration `0002_phoneotp.py` (hashed 6-digit OTPs, 10-minute expiry, 5-attempt lockout, 60-second resend cooldown).
+- ✅ Implemented `apps/accounts/services.py` (`register_user`, `verify_phone_otp`, `resend_verification_otp`, `authenticate_user`, `logout_user`, `change_user_password`).
+- ✅ Implemented serializers, thin API views, and `/api/v1/auth/` routes (`register`, `verify-phone`, `resend-otp`, `login`, `token/refresh`, `logout`, `me`, `password/change`).
+- ✅ Added 12 auth & security tests in `backend/tests/test_accounts.py` covering OTP hashing, verification, lockout, cooldown, unverified/suspended login blocks, JWT rotation/blacklisting, role escalation prevention, and password change.
+- ✅ Updated `API_DOCUMENTATION.md`.
+
+### Tests Performed
+
+- `python manage.py migrate` — applied `accounts.0002_phoneotp` cleanly.
+- `python manage.py test -v 2` — **19/19 tests passed** in `17.109s`.
+
+### Next Steps (Stage C)
+
+- Implement `customers` (CustomerProfile, Addresses), `services` (Admin-managed ServiceCategory, Service), and `technicians` (TechnicianProfile with `verification_status`, ID document upload, service areas, TechnicianService offerings) with strict `VERIFIED`-only public visibility.
+
+

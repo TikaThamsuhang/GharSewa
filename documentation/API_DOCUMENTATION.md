@@ -60,14 +60,17 @@ Authorization: Bearer <access_token>
 
 ### Authentication
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/auth/register/` | Register new user (customer or technician) | No |
-| POST | `/auth/login/` | Log in and receive tokens | No |
-| POST | `/auth/logout/` | Invalidate refresh token | Yes |
-| POST | `/auth/token/refresh/` | Exchange refresh token for new access token | No |
-| POST | `/auth/password/change/` | Change password | Yes |
-| POST | `/auth/device-token/` | Register FCM device token | Yes |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| POST | `/auth/register/` | Register new user (`CUSTOMER` or `TECHNICIAN`) and send phone OTP | No | ✅ Implemented |
+| POST | `/auth/verify-phone/` | Verify 6-digit phone OTP and return JWT tokens | No | ✅ Implemented |
+| POST | `/auth/resend-otp/` | Resend phone verification OTP (60s cooldown) | No | ✅ Implemented |
+| POST | `/auth/login/` | Log in with phone number + password (requires `phone_verified`) | No | ✅ Implemented |
+| POST | `/auth/token/refresh/` | Exchange refresh token for new access/refresh tokens | No | ✅ Implemented |
+| POST | `/auth/logout/` | Blacklist refresh token | Yes | ✅ Implemented |
+| GET / PATCH | `/auth/me/` | View or update own basic profile details | Yes | ✅ Implemented |
+| POST | `/auth/password/change/` | Change current password | Yes | ✅ Implemented |
+| POST | `/auth/device-token/` | Register FCM device token | Yes | Planned (Stage E) |
 
 ### Customers
 

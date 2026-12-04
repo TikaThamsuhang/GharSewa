@@ -1,5 +1,6 @@
 """Common API views, including the system health check."""
 from django.db import connection
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.permissions import AllowAny
@@ -17,6 +18,7 @@ class HealthCheckView(APIView):
     @extend_schema(
         summary="Health check",
         description="Checks API availability and database connectivity.",
+        responses={200: OpenApiTypes.OBJECT, 503: OpenApiTypes.OBJECT},
         tags=["System"],
     )
     def get(self, request):

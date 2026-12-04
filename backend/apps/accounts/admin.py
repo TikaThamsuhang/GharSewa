@@ -2,7 +2,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import User
+from .models import PhoneOTP, User
 
 
 @admin.register(User)
@@ -50,3 +50,11 @@ class UserAdmin(BaseUserAdmin):
             },
         ),
     )
+
+
+@admin.register(PhoneOTP)
+class PhoneOTPAdmin(admin.ModelAdmin):
+    list_display = ("user", "purpose", "attempts", "max_attempts", "is_used", "expires_at", "created_at")
+    list_filter = ("purpose", "is_used")
+    search_fields = ("user__phone_number",)
+    readonly_fields = ("id", "user", "purpose", "code_hash", "expires_at", "attempts", "max_attempts", "is_used", "created_at", "updated_at")
