@@ -8,6 +8,8 @@ from rest_framework import status
 
 from apps.bookings.models import Booking, BookingStatus, BookingType
 from apps.bookings.services import record_booking_activity
+from apps.notifications.models import NotificationType
+from apps.notifications.services import create_notification
 from common.exceptions import ServiceError
 from .models import Quotation, QuotationStatus
 
@@ -121,6 +123,14 @@ def submit_quotation(
         to_status=BookingStatus.QUOTATION_SENT,
         note=f"Submitted quotation v{new_version} for NPR {quotation.total_amount}.",
     )
+    create_notification(
+        user=booking.customer,
+        title="New Quotation Received",
+        body=f"Quotation v{new_version} (NPR {quotation.total_amount}) submitted for {booking.service.name}.",
+        notification_type=NotificationType.QUOTATION_RECEIVED,
+        reference_id=booking.id,
+        reference_type="BOOKING",
+    )
     return quotation
 
 
@@ -175,6 +185,14 @@ def approve_quotation(*, quotation: Quotation, customer_user) -> Quotation:
             to_status=BookingStatus.CONFIRMED,
             note=f"Approved quotation v{quotation.version} (NPR {quotation.total_amount}).",
         )
+        create_notification(
+            user=booking.technician.user,
+            title="Quotation Approved",
+            body=f"{customer_user.full_name} approved quotation v{quotation.version} (NPR {quotation.total_amount}).",
+            notification_type=NotificationType.QUOTATION_APPROVED,
+            reference_id=booking.id,
+            reference_type="BOOKING",
+        )
 
     return quotation
 
@@ -221,5 +239,13 @@ def reject_quotation(*, quotation: Quotation, customer_user, reason: str = "") -
         from_status=old_status,
         to_status=BookingStatus.QUOTATION_REJECTED,
         note=quotation.rejection_reason or f"Rejected quotation v{quotation.version}.",
+    )
+    create_notification(
+        user=booking.technician.user,
+        title="Quotation Rejected",
+        body=f"{customer_user.full_name} rejected quotation v{quotation.version}.",
+        notification_type=NotificationType.QUOTATION_REJECTED,
+        reference_id=booking.id,
+        reference_type="BOOKING",
     )
     return quotation

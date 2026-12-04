@@ -70,7 +70,7 @@ Authorization: Bearer <access_token>
 | POST | `/auth/logout/` | Blacklist refresh token | Yes | ✅ Implemented |
 | GET / PATCH | `/auth/me/` | View or update own basic profile details | Yes | ✅ Implemented |
 | POST | `/auth/password/change/` | Change current password | Yes | ✅ Implemented |
-| POST | `/auth/device-token/` | Register FCM device token | Yes | Planned (Stage E) |
+| POST | `/auth/device-token/` | Register or update FCM device token | Yes | ✅ Implemented |
 
 ### Customers
 
@@ -139,31 +139,41 @@ Authorization: Bearer <access_token>
 
 ### Reviews
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/bookings/{booking_id}/review/` | Submit review | Yes (Customer) |
-| GET | `/technicians/{id}/reviews/` | List technician reviews | No |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| POST | `/bookings/{booking_id}/review/` | Submit review on confirmed completed booking | Yes (Customer) | ✅ Implemented |
+| GET | `/technicians/{id}/reviews/` | List visible reviews for verified technician | No | ✅ Implemented |
 
 ### Complaints
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/bookings/{booking_id}/complaint/` | Submit complaint | Yes (Customer) |
-| GET | `/complaints/` | List own complaints | Yes (Customer) |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| POST | `/bookings/{booking_id}/complaint/` | Submit complaint about a booking | Yes (Customer) | ✅ Implemented |
+| GET | `/complaints/` | List own complaints (or all for admin) | Yes | ✅ Implemented |
+| GET | `/complaints/{id}/` | View complaint detail | Yes (Owner/Admin) | ✅ Implemented |
+| POST | `/complaints/{id}/resolve/` | Update status / resolve complaint | Yes (Admin) | ✅ Implemented |
+
+### Payments
+
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| GET | `/payments/` | List payment/earnings records | Yes | ✅ Implemented |
+| GET | `/bookings/{booking_id}/payment/` | View payment record for a booking | Yes (Participant/Admin) | ✅ Implemented |
+| POST | `/bookings/{booking_id}/payment/confirm-cash/` | Confirm manual cash payment (idempotent) | Yes (Admin) | ✅ Implemented |
 
 ### Notifications
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/notifications/` | List notifications | Yes |
-| POST | `/notifications/{id}/read/` | Mark as read | Yes |
-| POST | `/notifications/read-all/` | Mark all as read | Yes |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| GET | `/notifications/` | List own notifications (filterable by `is_read`) | Yes | ✅ Implemented |
+| POST | `/notifications/{id}/read/` | Mark notification as read | Yes | ✅ Implemented |
+| POST | `/notifications/read-all/` | Mark all unread notifications as read | Yes | ✅ Implemented |
 
 ### Health Check
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/health/` | Server health check | No |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| GET | `/health/` | Server health check | No | ✅ Implemented |
 
 ---
 

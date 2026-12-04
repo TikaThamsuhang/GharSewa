@@ -7,6 +7,8 @@ from django.utils import timezone
 from rest_framework import status
 
 from apps.accounts.models import UserRole
+from apps.notifications.models import NotificationType
+from apps.notifications.services import create_notification
 from apps.technicians.models import TechnicianService, TechnicianVerificationStatus
 from common.exceptions import ServiceError
 from .models import (
@@ -189,13 +191,21 @@ def create_booking(
         to_status=BookingStatus.REQUESTED,
         note=f"Created {booking_type} request.",
     )
+    create_notification(
+        user=technician.user,
+        title="New Booking Request",
+        body=f"{customer.full_name} requested {service.name}.",
+        notification_type=NotificationType.BOOKING_REQUESTED,
+        reference_id=booking.id,
+        reference_type="BOOKING",
+    )
     return booking
 
 
 @transaction.atomic
 def accept_booking(*, booking: Booking, technician_user, note: str = "") -> Booking:
     _require_assigned_technician(booking, technician_user)
-    return _transition(
+    updated = _transition(
         booking=booking,
         expected_from={BookingStatus.REQUESTED},
         to_status=BookingStatus.ACCEPTED,
@@ -203,13 +213,22 @@ def accept_booking(*, booking: Booking, technician_user, note: str = "") -> Book
         action="BOOKING_ACCEPTED",
         note=note or "Technician accepted the booking request.",
     )
+    create_notification(
+        user=booking.customer,
+        title="Booking Accepted",
+        body=f"{technician_user.full_name} accepted your {booking.service.name} request.",
+        notification_type=NotificationType.BOOKING_ACCEPTED,
+        reference_id=booking.id,
+        reference_type="BOOKING",
+    )
+    return updated
 
 
 @transaction.atomic
 def reject_booking(*, booking: Booking, technician_user, reason: str = "") -> Booking:
     _require_assigned_technician(booking, technician_user)
     booking.rejection_reason = reason.strip()
-    return _transition(
+    updated = _transition(
         booking=booking,
         expected_from={BookingStatus.REQUESTED},
         to_status=BookingStatus.REJECTED,
@@ -218,6 +237,15 @@ def reject_booking(*, booking: Booking, technician_user, reason: str = "") -> Bo
         note=booking.rejection_reason or "Technician rejected the booking request.",
         update_fields=["rejection_reason"],
     )
+    create_notification(
+        user=booking.customer,
+        title="Booking Rejected",
+        body=f"{technician_user.full_name} declined your {booking.service.name} request.",
+        notification_type=NotificationType.BOOKING_REJECTED,
+        reference_id=booking.id,
+        reference_type="BOOKING",
+    )
+    return updated
 
 
 @transaction.atomic
@@ -384,7 +412,7 @@ def start_work(*, booking: Booking, technician_user, note: str = "") -> Booking:
 def complete_work(*, booking: Booking, technician_user, note: str = "") -> Booking:
     _require_assigned_technician(booking, technician_user)
     booking.technician_completed_at = timezone.now()
-    return _transition(
+    updated = _transition(
         booking=booking,
         expected_from={BookingStatus.IN_PROGRESS},
         to_status=BookingStatus.COMPLETED,
@@ -393,6 +421,15 @@ def complete_work(*, booking: Booking, technician_user, note: str = "") -> Booki
         note=note or "Technician marked the job as completed.",
         update_fields=["technician_completed_at"],
     )
+    create_notification(
+        user=booking.customer,
+        title="Job Marked Completed",
+        body=f"{technician_user.full_name} marked your {booking.service.name} job as completed. Please confirm.",
+        notification_type=NotificationType.WORK_COMPLETED,
+        reference_id=booking.id,
+        reference_type="BOOKING",
+    )
+    return updated
 
 
 @transaction.atomic

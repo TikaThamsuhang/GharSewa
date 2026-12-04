@@ -4,6 +4,8 @@ from django.utils import timezone
 from rest_framework import status
 
 from apps.accounts.models import UserRole
+from apps.notifications.models import NotificationType
+from apps.notifications.services import create_notification
 from common.exceptions import ServiceError
 from .models import (
     TechnicianProfile,
@@ -136,6 +138,14 @@ def admin_transition_verification(
         from_status=old_status,
         to_status=new_status,
         reason=cleaned_reason,
+    )
+    create_notification(
+        user=profile.user,
+        title=f"Verification Status: {new_status}",
+        body=cleaned_reason or f"Your technician verification status is now {new_status}.",
+        notification_type=NotificationType.VERIFICATION_UPDATED,
+        reference_id=profile.id,
+        reference_type="TECHNICIAN",
     )
     return profile
 
