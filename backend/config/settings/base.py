@@ -107,6 +107,7 @@ DATABASES = {
 
 # Custom User Model (defined before first migration)
 AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = ["apps.accounts.backends.NepalPhoneAuthBackend"]
 
 # Password validation
 AUTH_PASSWORD_VALIDATORS = [

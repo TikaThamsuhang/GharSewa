@@ -327,3 +327,23 @@ class AccountsAuthTests(APITestCase):
             format="json",
         )
         self.assertEqual(login_resp.status_code, status.HTTP_200_OK)
+
+    def test_admin_login_accepts_10_digit_and_e164_phone_formats(self):
+        User.objects.create_superuser(
+            phone_number="9841000088",
+            password="AdminPassword123!",
+        )
+        # 10-digit local format
+        res_local = self.client.post(
+            "/admin/login/",
+            {"username": "9841000088", "password": "AdminPassword123!"},
+        )
+        self.assertEqual(res_local.status_code, status.HTTP_302_FOUND)
+        self.client.logout()
+
+        # E.164 format
+        res_e164 = self.client.post(
+            "/admin/login/",
+            {"username": "+9779841000088", "password": "AdminPassword123!"},
+        )
+        self.assertEqual(res_e164.status_code, status.HTTP_302_FOUND)
