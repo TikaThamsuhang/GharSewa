@@ -190,6 +190,29 @@ Each entry records:
 
 - Install and verify Flutter SDK (`flutter doctor`), then build the `mobile_app/` Flutter + Riverpod + GoRouter + Dio foundation connected to `/api/v1/`.
 
+---
+
+## Session 007 — 2026-12-04 | UI/UX Design System & Flutter Foundation (Stage F)
+
+### Work Completed
+
+- ✅ Verified Flutter 3.50.1 + Dart 3.14.0 + Android SDK 37.0.0 (`flutter doctor -v` — 0 issues).
+- ✅ Documented GHARSEWA UI/UX Design System & Customer/Technician User Flows (`documentation/UI_UX_DESIGN_SYSTEM.md`).
+- ✅ Initialised `mobile_app/` (`gharsewa_app`) with `flutter_riverpod`, `go_router`, `dio`, `flutter_secure_storage`, `freezed`, and `json_serializable`.
+- ✅ Built core theme (`AppColors`, `AppSpacing`, `AppTheme`), `TokenStorage`, `ApiClient` (JWT bearer + 401 refresh interceptor), `ApiException` envelope parser, `UserModel` (Freezed), and reusable UI widgets (`GharSewaButton`, `GharSewaTextField`, `AppStatusBadge`, `VerifiedBadge`, `AsyncStateView`).
+- ✅ Built GoRouter role-based auth flow (`LoginScreen` with live `/health/` indicator, `RegisterScreen` with Customer/Technician selector, `VerifyPhoneScreen` OTP flow) and initial `CustomerHomeScreen` & `TechnicianDashboardScreen` shells.
+
+### Tests Performed
+
+- `dart run build_runner build` — generated Freezed/JSON serialization cleanly.
+- `flutter analyze` — **0 issues found**.
+- `flutter test` — **3/3 tests passed**.
+
+### Next Steps (Stage G)
+
+- Build the full Customer mobile features (`Services` & `Verified Technician` search/filter, `Technician Public Profile`, `Addresses` CRUD, `Create Booking` for `QUOTE_REQUIRED`/`INSPECTION_FIRST`, `Quotation` breakdown + approve/reject, `Direct Agreement` approval, `Confirm Completion`, `Review` & `Complaint` submission).
+
+
 
 
 
