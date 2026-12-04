@@ -130,13 +130,13 @@ REQUESTED → ACCEPTED → QUOTATION_SENT → CONFIRMED → IN_PROGRESS → COMP
                     QUOTATION_REJECTED → QUOTATION_SENT (revised)
 
 INSPECTION_FIRST:
-REQUESTED → ACCEPTED → INSPECTION_SCHEDULED → QUOTATION_SENT → CONFIRMED → IN_PROGRESS → COMPLETED
-                                      └───────→ CONFIRMED (direct agreement)
+REQUESTED → ACCEPTED → INSPECTION_SCHEDULED → INSPECTION_COMPLETED → QUOTATION_SENT → CONFIRMED → IN_PROGRESS → COMPLETED
+                                                                   └─→ CONFIRMED (customer approves direct price agreement)
 
 Early termination / Escalation:
 REQUESTED → REJECTED (by technician)
-REQUESTED / ACCEPTED / INSPECTION_SCHEDULED / QUOTATION_SENT / QUOTATION_REJECTED / CONFIRMED → CANCELLED
-IN_PROGRESS → DISPUTED → COMPLETED / CANCELLED (by admin)
+REQUESTED / ACCEPTED / INSPECTION_SCHEDULED / INSPECTION_COMPLETED / QUOTATION_SENT / QUOTATION_REJECTED / CONFIRMED → CANCELLED
+IN_PROGRESS → DISPUTED → COMPLETED / CANCELLED (by admin with recorded reason)
 ```
 
 ---
@@ -145,11 +145,11 @@ IN_PROGRESS → DISPUTED → COMPLETED / CANCELLED (by admin)
 
 | # | Feature | Priority | Notes |
 |---|---------|----------|-------|
-| Q1 | Technician submits quotation with price + description | M | |
-| Q2 | Customer reviews quotation details | M | |
-| Q3 | Customer approves or rejects | M | |
-| Q4 | On rejection, technician may revise | S | |
-| Q5 | Quotation history stored (all versions) | S | |
+| Q1 | Technician submits quotation with cost breakdown (`labour_cost`, `material_cost`, `additional_cost`, `total_amount`), description, and `valid_until` | M | |
+| Q2 | Customer reviews quotation cost breakdown | M | |
+| Q3 | Customer approves or rejects (records `customer_response_at`) | M | Rejects expired quotes |
+| Q4 | On rejection, technician submits revised `version` | M | Previous versions preserved |
+| Q5 | Quotation history stored (all versions immutable) | M | |
 | Q6 | Multi-technician quotation comparison | F | Phase 2 |
 
 ---
@@ -158,11 +158,13 @@ IN_PROGRESS → DISPUTED → COMPLETED / CANCELLED (by admin)
 
 | # | Feature | Priority | Notes |
 |---|---------|----------|-------|
-| V1 | Technician submits NID or citizenship scan | M | Secure file upload |
-| V2 | Admin reviews and approves/rejects | M | Status: `PENDING_VERIFICATION`, `VERIFIED`, `REJECTED`, `SUSPENDED` |
+| V1 | Technician submits NID or citizenship scan | M | Stored in private non-public storage; admin-only access |
+| V2 | Admin reviews and approves/rejects/suspends | M | Status: `PENDING_VERIFICATION`, `VERIFIED`, `REJECTED`, `SUSPENDED` |
 | V3 | Admin approval required before public visibility or bookings | M | Only `VERIFIED` technicians appear in search/receive bookings |
 | V4 | Verification badge shown on verified technician profiles | M | |
-| V5 | Background check integration | F | Phase 3 |
+| V5 | Rejected technicians can resubmit corrected documents | M | Resets to `PENDING_VERIFICATION` and logs audit entry |
+| V6 | Verification decisions logged in audit history | M | Actor, action, previous/new status, timestamp, reason |
+| V7 | Background check integration | F | Phase 3 |
 
 ---
 

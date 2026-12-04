@@ -74,36 +74,36 @@ Authorization: Bearer <access_token>
 
 ### Customers
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/customers/profile/` | Get own customer profile | Yes (Customer) |
-| PATCH | `/customers/profile/` | Update customer profile | Yes (Customer) |
-| GET | `/customers/addresses/` | List own addresses | Yes (Customer) |
-| POST | `/customers/addresses/` | Add an address | Yes (Customer) |
-| PATCH | `/customers/addresses/{id}/` | Update an address | Yes (Customer) |
-| DELETE | `/customers/addresses/{id}/` | Delete an address | Yes (Customer) |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| GET / PATCH | `/customers/profile/` | Get or update own customer profile | Yes (Customer) | ✅ Implemented |
+| GET / POST | `/customers/addresses/` | List or add own service addresses | Yes (Customer) | ✅ Implemented |
+| GET / PATCH / DELETE | `/customers/addresses/{id}/` | Retrieve, update, or soft-delete address | Yes (Customer) | ✅ Implemented |
 
 ### Technicians
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/technicians/profile/` | Get own technician profile | Yes (Technician) |
-| PATCH | `/technicians/profile/` | Update technician profile | Yes (Technician) |
-| POST | `/technicians/verification/` | Submit verification document | Yes (Technician) |
-| GET | `/technicians/{id}/public/` | View technician public profile | No |
-| GET | `/technicians/` | List/search technicians | No |
-| GET | `/technicians/services/` | List own services | Yes (Technician) |
-| POST | `/technicians/services/` | Add a service offering | Yes (Technician) |
-| PATCH | `/technicians/services/{id}/` | Update service offering | Yes (Technician) |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| GET / PATCH | `/technicians/profile/` | Get or update own technician profile & availability | Yes (Technician) | ✅ Implemented |
+| POST | `/technicians/verification/` | Submit or resubmit citizenship/NID document | Yes (Technician) | ✅ Implemented |
+| GET | `/technicians/verification/logs/` | View own verification audit history | Yes (Technician) | ✅ Implemented |
+| GET / POST | `/technicians/services/` | List or add own service offerings | Yes (Technician) | ✅ Implemented |
+| PATCH / DELETE | `/technicians/services/{id}/` | Update or remove own service offering | Yes (Technician) | ✅ Implemented |
+| GET / POST | `/technicians/areas/` | List or add own service areas | Yes (Technician) | ✅ Implemented |
+| DELETE | `/technicians/areas/{id}/` | Remove own service area | Yes (Technician) | ✅ Implemented |
+| GET | `/technicians/` | List/search **VERIFIED** technicians only | No | ✅ Implemented |
+| GET | `/technicians/{id}/public/` | View verified technician public profile | No | ✅ Implemented |
+| POST | `/technicians/{id}/verification-decision/` | Approve, reject, or suspend technician | Yes (Admin) | ✅ Implemented |
+| GET | `/technicians/{id}/id-document/` | Download private technician ID document | Yes (Admin) | ✅ Implemented |
 
 ### Services & Categories
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/services/categories/` | List active categories | No |
-| GET | `/services/categories/{slug}/` | Get category detail | No |
-| GET | `/services/` | List active services | No |
-| GET | `/services/{id}/` | Get service detail | No |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| GET | `/services/categories/` | List active categories | No | ✅ Implemented |
+| GET | `/services/categories/{slug}/` | Get active category detail + services | No | ✅ Implemented |
+| GET | `/services/` | List/search active services | No | ✅ Implemented |
+| GET | `/services/{id}/` | Get active service detail | No | ✅ Implemented |
 
 ### Bookings
 

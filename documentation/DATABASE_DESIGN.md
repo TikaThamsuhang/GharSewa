@@ -129,6 +129,12 @@ erDiagram
         string description
         datetime preferred_datetime
         datetime confirmed_datetime
+        datetime expires_at
+        decimal direct_agreed_price
+        string direct_agreement_description
+        uuid direct_agreement_proposed_by FK
+        uuid direct_agreement_approved_by FK
+        datetime direct_agreement_approved_at
         datetime technician_completed_at
         datetime customer_confirmed_at
         decimal final_price
@@ -138,13 +144,25 @@ erDiagram
         datetime updated_at
     }
 
-    booking_status_history {
+    booking_activity_logs {
         uuid id PK
         uuid booking_id FK
+        uuid actor_id FK
+        string action
         string from_status
         string to_status
-        uuid changed_by FK
         string note
+        datetime created_at
+    }
+
+    technician_verification_logs {
+        uuid id PK
+        uuid technician_id FK
+        uuid actor_id FK
+        string action
+        string from_status
+        string to_status
+        string reason
         datetime created_at
     }
 
@@ -162,12 +180,16 @@ erDiagram
         uuid id PK
         uuid booking_id FK
         uuid technician_id FK
-        int revision_number
-        decimal price
+        int version
+        decimal labour_cost
+        decimal material_cost
+        decimal additional_cost
+        decimal total_amount
         string description
-        int estimated_hours
+        datetime valid_until
         string status
         string rejection_reason
+        datetime customer_response_at
         datetime created_at
         datetime updated_at
     }
@@ -240,13 +262,14 @@ erDiagram
     users ||--o{ notifications : "receives"
     technician_profiles ||--o{ technician_services : "offers"
     technician_profiles ||--o{ technician_service_areas : "covers"
+    technician_profiles ||--o{ technician_verification_logs : "audited by"
     service_categories ||--o{ services : "contains"
     services ||--o{ technician_services : "offered via"
     bookings }o--|| users : "customer"
     bookings }o--|| technician_profiles : "technician"
     bookings }o--|| services : "for service"
     bookings }o--|| addresses : "at address"
-    bookings ||--o{ booking_status_history : "tracked by"
+    bookings ||--o{ booking_activity_logs : "tracked by"
     bookings ||--o{ booking_attachments : "has"
     bookings ||--o{ quotations : "quoted via"
     bookings ||--o| reviews : "results in"
@@ -302,22 +325,29 @@ Core transactional entity.
 `booking_type`: `QUOTE_REQUIRED` or `INSPECTION_FIRST`.  
 `fulfillment_mode`: `MARKETPLACE` (Phase 1; extensible to `MANAGED` in Phase 3).  
 `status` enforces the state machine (backend-validated transitions only).  
+`direct_agreed_price`, `direct_agreement_description`, `direct_agreement_proposed_by`, `direct_agreement_approved_by`, `direct_agreement_approved_at`: record customer-approved direct agreements after `INSPECTION_COMPLETED`.  
+`expires_at`: optional expiry timestamp preparing for future automatic booking expiry.  
 `technician_completed_at` & `customer_confirmed_at`: track two-step completion sign-off.  
-`final_price` is set after quotation approval or inspection agreement.  
+`final_price` is set after quotation approval or direct agreement approval.  
 Soft reference to address (stored at booking creation time to avoid address change issues).
 
-### `booking_status_history`
-Every status transition is recorded — who changed it, when, and why.  
-Provides full audit trail and customer-facing timeline view.
+### `booking_activity_logs`
+Records every status transition, quotation submission/approval/rejection, direct price agreement, and dispute resolution — actor, action, previous status, new status, timestamp, and reason/note.
+
+### `technician_verification_logs`
+Records every verification submission, resubmission, admin approval, rejection, and suspension — actor, action, previous status, new status, timestamp, and reason.
 
 ### `booking_attachments`
 Photos uploaded by customer (problem photos) or technician (before/after job photos).  
 `attachment_type`: `CUSTOMER_PHOTO`, `BEFORE_PHOTO`, `AFTER_PHOTO`.
 
 ### `quotations`
-Separate from bookings. Supports revisions.  
-`revision_number` increments on each resubmission.  
-`status`: `PENDING`, `APPROVED`, `REJECTED`.
+Separate from bookings. Supports immutable version history.  
+`version` increments on each resubmission (`(booking_id, version)` unique).  
+`labour_cost`, `material_cost`, `additional_cost`, `total_amount`: transparent cost breakdown.  
+`valid_until`: quotation expiry timestamp.  
+`status`: `PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`.  
+`customer_response_at`: timestamp when customer approved or rejected.
 
 ### `reviews`
 One review per booking (unique constraint on `booking_id`).  
@@ -348,23 +378,25 @@ Tokens updated on each app login.
 | REQUESTED | ACCEPTED | Technician |
 | REQUESTED | REJECTED | Technician |
 | REQUESTED | CANCELLED | Customer |
-| ACCEPTED | INSPECTION_SCHEDULED | Technician (`INSPECTION_FIRST` flow) |
+| ACCEPTED | INSPECTION_SCHEDULED | Technician (`INSPECTION_FIRST` only) |
 | ACCEPTED | QUOTATION_SENT | Technician |
 | ACCEPTED | CANCELLED | Customer or Technician |
-| INSPECTION_SCHEDULED | QUOTATION_SENT | Technician |
-| INSPECTION_SCHEDULED | CONFIRMED | Customer (`INSPECTION_FIRST` agreed price) |
+| INSPECTION_SCHEDULED | INSPECTION_COMPLETED | Technician (`INSPECTION_FIRST` only) |
 | INSPECTION_SCHEDULED | CANCELLED | Customer or Technician |
-| QUOTATION_SENT | CONFIRMED | Customer (approves quote) |
-| QUOTATION_SENT | QUOTATION_REJECTED | Customer (rejects quote) |
+| INSPECTION_COMPLETED | QUOTATION_SENT | Technician (`INSPECTION_FIRST` formal quote) |
+| INSPECTION_COMPLETED | CONFIRMED | Customer (approves direct price agreement) |
+| INSPECTION_COMPLETED | CANCELLED | Customer or Technician |
+| QUOTATION_SENT | CONFIRMED | Customer (approves valid quotation) |
+| QUOTATION_SENT | QUOTATION_REJECTED | Customer (rejects quotation) |
 | QUOTATION_SENT | CANCELLED | Customer or Technician |
-| QUOTATION_REJECTED | QUOTATION_SENT | Technician (revises quote) |
+| QUOTATION_REJECTED | QUOTATION_SENT | Technician (submits revised version) |
 | QUOTATION_REJECTED | CANCELLED | Customer or Technician |
 | CONFIRMED | IN_PROGRESS | Technician |
 | CONFIRMED | CANCELLED | Customer or Technician |
 | IN_PROGRESS | COMPLETED | Technician (customer confirms via `customer_confirmed_at`) |
 | IN_PROGRESS | DISPUTED | Customer or Technician |
-| DISPUTED | COMPLETED | Administrator (resolves in favour of completion) |
-| DISPUTED | CANCELLED | Administrator (resolves via cancellation) |
+| DISPUTED | COMPLETED | Administrator (with recorded reason) |
+| DISPUTED | CANCELLED | Administrator (with recorded reason) |
 
 **All other transitions are invalid and will be rejected by the backend.**
 
@@ -381,7 +413,7 @@ Tokens updated on each app login.
 | `technician_services` | `(technician_id, service_id)` UNIQUE |
 | `reviews` | `booking_id` UNIQUE (one review per booking) |
 | `payments` | `booking_id` UNIQUE (one payment per booking) |
-| `quotations` | `(booking_id, revision_number)` UNIQUE |
+| `quotations` | `(booking_id, version)` UNIQUE |
 
 ---
 

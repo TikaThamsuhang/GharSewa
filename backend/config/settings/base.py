@@ -128,6 +128,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = env("MEDIA_URL", default="/media/")
 MEDIA_ROOT = BASE_DIR / env("MEDIA_ROOT", default="media")
+PRIVATE_STORAGE_ROOT = BASE_DIR / env("PRIVATE_STORAGE_ROOT", default="private_media")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

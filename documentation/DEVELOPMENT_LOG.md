@@ -122,4 +122,29 @@ Each entry records:
 
 - Implement `customers` (CustomerProfile, Addresses), `services` (Admin-managed ServiceCategory, Service), and `technicians` (TechnicianProfile with `verification_status`, ID document upload, service areas, TechnicianService offerings) with strict `VERIFIED`-only public visibility.
 
+---
+
+## Session 004 — 2026-12-04 | Blueprint Refinements & Stage C (`services`, `customers`, `technicians`)
+
+### Work Completed
+
+- ✅ Incorporated booking & verification refinements into `DATABASE_DESIGN.md`, `ARCHITECTURE.md`, and `REQUIREMENTS.md` (`INSPECTION_COMPLETED`, direct price agreement fields, `Quotation` cost breakdown + `valid_until` + `version`, private ID document storage, and activity/verification audit logs).
+- ✅ Implemented `services` app (`ServiceCategory`, `Service`, public endpoints, Django Admin) + idempotent `seed_categories` command seeding the 9 Ghorahi categories and 29 starter services.
+- ✅ Implemented `customers` app (`CustomerProfile` auto-created via signal, private `Address` CRUD with soft-delete and single-default handling).
+- ✅ Implemented `technicians` app (`TechnicianProfile`, `TechnicianVerificationLog`, `TechnicianService`, `TechnicianServiceArea`) with private `PRIVATE_STORAGE_ROOT` ID document storage (`common/storage.py`), admin-only ID access, rejection resubmission, suspension, and strict `VERIFIED`-only public discovery.
+- ✅ Added 5 comprehensive integration & security tests in `backend/tests/test_stage_c.py`.
+- ✅ Updated `API_DOCUMENTATION.md`.
+
+### Tests Performed
+
+- `python manage.py migrate` — applied `customers.0001_initial`, `services.0001_initial`, `technicians.0001_initial`.
+- `python manage.py seed_categories` — seeded 9 categories and 29 services.
+- `python manage.py spectacular --validate` — 0 errors, 0 warnings.
+- `python manage.py test -v 2` — **24/24 tests passed** in `25.721s`.
+
+### Next Steps (Stage D)
+
+- Implement `bookings` and `quotations` apps (`QUOTE_REQUIRED` & `INSPECTION_FIRST`, `INSPECTION_COMPLETED`, direct price agreements, `Quotation` breakdown + versioning + expiry, strict state transitions, `BookingActivityLog`, and admin dispute resolution).
+
+
 

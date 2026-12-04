@@ -150,13 +150,16 @@ stateDiagram-v2
     REQUESTED --> REJECTED : Technician rejects
     REQUESTED --> CANCELLED : Customer cancels
 
-    ACCEPTED --> INSPECTION_SCHEDULED : Technician schedules inspection
+    ACCEPTED --> INSPECTION_SCHEDULED : Technician schedules inspection (INSPECTION_FIRST)
     ACCEPTED --> QUOTATION_SENT : Technician sends quote
     ACCEPTED --> CANCELLED : Either party cancels
 
-    INSPECTION_SCHEDULED --> QUOTATION_SENT : Technician sends post-inspection quote
-    INSPECTION_SCHEDULED --> CONFIRMED : Customer confirms agreed inspection price
+    INSPECTION_SCHEDULED --> INSPECTION_COMPLETED : Technician finishes inspection
     INSPECTION_SCHEDULED --> CANCELLED : Either party cancels
+
+    INSPECTION_COMPLETED --> QUOTATION_SENT : Technician sends formal quote
+    INSPECTION_COMPLETED --> CONFIRMED : Customer approves direct price agreement
+    INSPECTION_COMPLETED --> CANCELLED : Either party cancels
 
     QUOTATION_SENT --> CONFIRMED : Customer approves quote
     QUOTATION_SENT --> QUOTATION_REJECTED : Customer rejects quote
@@ -182,9 +185,9 @@ stateDiagram-v2
 
 ## Image & File Storage
 
-- **Technician verification documents:** Stored in private bucket (not publicly accessible). Admin-only access.
-- **Profile photos:** Stored in public bucket. CDN-served.
-- **Job photos (before/after):** Stored in public bucket. Accessible to both parties of that booking.
+- **Technician verification documents:** Stored in **private storage** (`PRIVATE_STORAGE_ROOT` outside `/media/` in local dev; private Cloudflare R2 / S3 bucket in production). Never publicly served — accessible **only** via admin-authenticated endpoint (`IsAdminRole`).
+- **Profile photos:** Stored in public media/bucket.
+- **Job photos (before/after):** Stored in public media/bucket. Accessible to both parties of that booking.
 
 Phase 1: Local file storage (`MEDIA_ROOT`) is acceptable for development and early staging.  
 Production: Cloudflare R2 (or Amazon S3) using `django-storages`.
