@@ -234,6 +234,30 @@ Each entry records:
 
 - Build the full Technician mobile flows (`TechnicianDashboardScreen`, ID document upload/resubmission, Services & Areas management, Incoming Requests, Inspection scheduling/completion, Quotation submission/revision, Direct Agreement proposal, Work Start/Complete, and Earnings summary).
 
+---
+
+## Session 009 — 2026-12-04 | Technician Mobile Flows & MVP Completion (Stage H)
+
+### Work Completed
+
+- ✅ Added `file_picker` (`13.4.1`) for cross-platform citizenship/NID document uploads and before/after job photos.
+- ✅ Built Technician domain models (`technician_models.dart`) and `TechnicianRepository` (`technician_repository.dart`).
+- ✅ Built `TechnicianVerificationScreen` (upload/resubmit JPG/PNG/PDF identity documents + audit log timeline), `TechnicianServicesAndAreasTab` (offered services + Ghorahi/Dang service areas), and `TechnicianEarningsScreen` (confirmed `NPR` earnings & payment records).
+- ✅ Built `TechnicianRequestsTab` and `TechnicianBookingDetailScreen` supporting Accept/Reject, Schedule & Complete Inspection (`INSPECTION_FIRST`), Propose Direct Price Agreement, Submit/Revise Itemized Quotation (`labour_cost` + `material_cost` + `additional_cost` + `valid_until`), Start/Complete Work, Before/After photo uploads, Cancel/Dispute, and Activity History timeline.
+- ✅ Updated `TechnicianDashboardScreen` (availability switch independent of verification status, bio/experience edit, navigation links) and `app_router.dart`.
+
+### Tests Performed
+
+- `flutter analyze` — **0 issues found** (`5.3s`).
+- `flutter test` — **6/6 tests passed**.
+
+### Phase 1 MVP Status
+
+- **Backend (`backend/`):** All 10 modular Django apps + PostgreSQL migrations + OpenAPI docs complete.
+- **Mobile (`mobile_app/`):** Customer and Technician roles connected end-to-end to `/api/v1/`.
+- **Next:** Manual end-to-end testing on Android Emulator / Chrome against local Django + PostgreSQL, configuring Firebase FCM credentials when ready for push notifications, and preparing Ghorahi pilot launch.
+
+
 
 
 

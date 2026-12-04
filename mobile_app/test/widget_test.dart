@@ -8,6 +8,8 @@ import 'package:gharsewa_app/core/networking/api_client.dart';
 import 'package:gharsewa_app/core/storage/token_storage.dart';
 import 'package:gharsewa_app/features/customer/bookings/booking_detail_screen.dart';
 import 'package:gharsewa_app/features/customer/models/customer_models.dart';
+import 'package:gharsewa_app/features/technician/models/technician_models.dart';
+import 'package:gharsewa_app/features/technician/requests/technician_booking_detail_screen.dart';
 import 'package:gharsewa_app/shared/models/user_model.dart';
 import 'package:gharsewa_app/shared/services/health_service.dart';
 import 'package:gharsewa_app/shared/widgets/async_state_view.dart';
@@ -220,5 +222,66 @@ void main() {
 
     await tester.tap(find.text('Try Again'));
     expect(retried, isTrue);
+  });
+
+  testWidgets('TechnicianBookingDetailScreen renders INSPECTION_COMPLETED direct agreement & quote actions', (tester) async {
+    final ownProfile = TechnicianOwnProfileModel.fromJson({
+      'id': 'tech-1',
+      'phone_number': '+9779841000202',
+      'full_name': 'Bikash Chaudhary',
+      'bio': 'AC Expert',
+      'years_experience': 5,
+      'verification_status': 'VERIFIED',
+      'verification_note': '',
+      'is_verified': true,
+      'id_document_type': 'CITIZENSHIP',
+      'has_id_document': true,
+      'is_available': true,
+      'average_rating': '4.75',
+      'total_reviews': 8,
+      'services': [],
+      'service_areas': [],
+    });
+    expect(ownProfile.isVerified, isTrue);
+
+    const inspectionBooking = BookingModel(
+      id: 'b-2',
+      bookingType: 'INSPECTION_FIRST',
+      status: 'INSPECTION_COMPLETED',
+      technicianId: 'tech-1',
+      technicianName: 'Bikash Chaudhary',
+      technicianVerified: true,
+      serviceName: 'AC Servicing & Cleaning',
+      address: AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      description: 'AC not cooling',
+      preferredDatetime: '2026-12-05T10:00:00Z',
+      createdAt: '2026-12-04T10:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookingDetailProvider('b-2').overrideWith((ref) async => inspectionBooking),
+          bookingQuotationsProvider('b-2').overrideWith((ref) async => []),
+          bookingHistoryProvider('b-2').overrideWith((ref) async => []),
+        ],
+        child: const MaterialApp(home: TechnicianBookingDetailScreen(bookingId: 'b-2')),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('AC Servicing & Cleaning'), findsOneWidget);
+    expect(find.text('Propose Direct Price Agreement'), findsOneWidget);
+    expect(find.text('Submit Itemized Quotation'), findsOneWidget);
   });
 }

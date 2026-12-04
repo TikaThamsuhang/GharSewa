@@ -14,6 +14,9 @@ import '../../features/customer/models/customer_models.dart';
 import '../../features/customer/notifications/notifications_screen.dart';
 import '../../features/customer/technician_profiles/technician_profile_screen.dart';
 import '../../features/technician/dashboard/technician_dashboard_screen.dart';
+import '../../features/technician/earnings/technician_earnings_screen.dart';
+import '../../features/technician/profile/technician_verification_screen.dart';
+import '../../features/technician/requests/technician_booking_detail_screen.dart';
 
 class _RouterRefreshListenable extends ChangeNotifier {
   _RouterRefreshListenable(this._ref) {
@@ -114,6 +117,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/technician',
         builder: (context, state) => const TechnicianDashboardScreen(),
+      ),
+      GoRoute(
+        path: '/technician/verification',
+        builder: (context, state) => const TechnicianVerificationScreen(),
+      ),
+      GoRoute(
+        path: '/technician/earnings',
+        builder: (context, state) => const TechnicianEarningsScreen(),
+      ),
+      GoRoute(
+        path: '/technician/notifications',
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/technician/bookings/:id',
+        builder: (context, state) => TechnicianBookingDetailScreen(
+          bookingId: state.pathParameters['id']!,
+        ),
       ),
     ],
   );
