@@ -14,18 +14,19 @@
 
 | # | Feature | Priority | Notes |
 |---|---------|----------|-------|
-| A1 | Register with phone number + password | M | Phone is the primary identifier |
-| A2 | Register with email + password | S | Optional alternative |
-| A3 | Log in with phone/email + password | M | |
-| A4 | JWT access + refresh token auth | M | Stateless, mobile-friendly |
-| A5 | Log out (token invalidation) | M | |
-| A6 | Change password | M | |
-| A7 | Forgot password / reset via OTP | S | SMS or email OTP |
-| A8 | Select role at registration (Customer / Technician) | M | |
-| A9 | Profile picture upload | S | |
-| A10 | Delete account (privacy) | S | GDPR-style |
-| A11 | Social login (Google) | F | Phase 2 |
-| A12 | Multi-role support (one user, multiple roles) | F | Phase 3 |
+| A1 | Register with Nepalese phone number + password | M | Phone required (`+977...`), primary identifier |
+| A2 | Optional email address on account | S | Unique when provided, nullable |
+| A3 | Phone OTP verification (`phone_verified`) | M | Required for account activation (console OTP in dev, SMS in prod) |
+| A4 | Log in with phone number + password | M | |
+| A5 | JWT access + refresh token auth | M | Stateless, mobile-friendly |
+| A6 | Log out (token invalidation) | M | |
+| A7 | Change password | M | |
+| A8 | Forgot password / reset via OTP | S | Phone OTP |
+| A9 | Select role at registration (Customer / Technician) | M | |
+| A10 | Profile picture upload | S | |
+| A11 | Delete account (privacy) | S | GDPR-style |
+| A12 | Social login (Google) | F | Phase 2 |
+| A13 | Multi-role support (one user, multiple roles) | F | Phase 3 |
 
 ---
 
@@ -118,18 +119,24 @@
 | B12 | Booking status history timeline | M | Every transition recorded |
 | B13 | Valid state transition enforcement (backend) | M | |
 
-### Booking States
+### Booking Types & States
+
+**Booking Types:** `QUOTE_REQUIRED`, `INSPECTION_FIRST`
 
 ```
-PENDING → ACCEPTED → QUOTATION_SUBMITTED → AWAITING_CUSTOMER_APPROVAL
-                                         ↓
-                              CONFIRMED → IN_PROGRESS → COMPLETED
-                                                             ↓
-                                                        (REVIEW)
+QUOTE_REQUIRED:
+REQUESTED → ACCEPTED → QUOTATION_SENT → CONFIRMED → IN_PROGRESS → COMPLETED
+                             ↓
+                    QUOTATION_REJECTED → QUOTATION_SENT (revised)
 
-Any state → REJECTED (by technician, early)
-Any state → CANCELLED (by customer or technician)
-Any confirmed/in-progress state → DISPUTED
+INSPECTION_FIRST:
+REQUESTED → ACCEPTED → INSPECTION_SCHEDULED → QUOTATION_SENT → CONFIRMED → IN_PROGRESS → COMPLETED
+                                      └───────→ CONFIRMED (direct agreement)
+
+Early termination / Escalation:
+REQUESTED → REJECTED (by technician)
+REQUESTED / ACCEPTED / INSPECTION_SCHEDULED / QUOTATION_SENT / QUOTATION_REJECTED / CONFIRMED → CANCELLED
+IN_PROGRESS → DISPUTED → COMPLETED / CANCELLED (by admin)
 ```
 
 ---
@@ -152,9 +159,9 @@ Any confirmed/in-progress state → DISPUTED
 | # | Feature | Priority | Notes |
 |---|---------|----------|-------|
 | V1 | Technician submits NID or citizenship scan | M | Secure file upload |
-| V2 | Admin reviews and approves/rejects | M | |
-| V3 | Unverified technicians visible but marked | M | Verification badge shown |
-| V4 | Unverified technicians can receive bookings | S | Business decision — optional |
+| V2 | Admin reviews and approves/rejects | M | Status: `PENDING_VERIFICATION`, `VERIFIED`, `REJECTED`, `SUSPENDED` |
+| V3 | Admin approval required before public visibility or bookings | M | Only `VERIFIED` technicians appear in search/receive bookings |
+| V4 | Verification badge shown on verified technician profiles | M | |
 | V5 | Background check integration | F | Phase 3 |
 
 ---

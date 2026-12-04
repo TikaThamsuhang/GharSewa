@@ -74,3 +74,27 @@ Each entry records:
 5. Initialise Django project with custom User model.
 
 ---
+
+## Session 002 — 2026-12-04 | Blueprint Finalisation & Django Foundation (Stage A)
+
+### Business Rules Locked In
+
+- **Technician verification:** `PENDING_VERIFICATION`, `VERIFIED`, `REJECTED`, `SUSPENDED` — admin approval required before public visibility or bookings.
+- **Booking types:** `QUOTE_REQUIRED`, `INSPECTION_FIRST`.
+- **Booking statuses:** `REQUESTED`, `ACCEPTED`, `INSPECTION_SCHEDULED`, `QUOTATION_SENT`, `QUOTATION_REJECTED`, `CONFIRMED`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`, `REJECTED`, `DISPUTED`.
+- **User accounts:** Nepalese mobile number required (`+977...` E.164), email optional, `phone_verified` required for activation.
+
+### Work Completed
+
+- ✅ Updated `DATABASE_DESIGN.md`, `REQUIREMENTS.md`, and `ARCHITECTURE.md` with finalized rules.
+- ✅ Created `backend/.venv` (Python 3.11.5) and installed pinned packages (`Django 5.2.20`, `DRF 3.16.1`, `SimpleJWT 5.5.1`, `psycopg2-binary 2.9.13`, `django-environ`, `django-cors-headers`, `django-filter`, `Pillow`, `drf-spectacular`, `coverage`).
+- ✅ Created Django project skeleton (`config/settings/{base,development,production}.py`, `config/urls.py`, `.env.example`, `.env`).
+- ✅ Created `common/` utilities (`TimeStampedModel`, Nepalese phone validator/normalizer, standard response envelope, custom exception handler, role permissions, `/api/v1/health/`).
+- ✅ Created custom `User` model (`apps/accounts/models.py`) and initial migration (`0001_initial.py`).
+- ✅ Added foundation unit & API tests (`tests/test_foundation.py`).
+
+### Remaining to Complete Stage A
+
+- Create PostgreSQL user (`gharsewa_user`) and database (`gharsewa`) using `postgres` password.
+- Run `python manage.py migrate`, `python manage.py test`, and verify `/api/v1/health/`.
+

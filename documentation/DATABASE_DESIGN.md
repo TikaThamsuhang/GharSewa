@@ -29,7 +29,7 @@ erDiagram
         string last_name
         string role
         bool is_active
-        bool is_verified
+        bool phone_verified
         string profile_photo_url
         datetime created_at
         datetime updated_at
@@ -123,10 +123,14 @@ erDiagram
         uuid technician_id FK
         uuid service_id FK
         uuid address_id FK
+        string booking_type
+        string fulfillment_mode
         string status
         string description
         datetime preferred_datetime
         datetime confirmed_datetime
+        datetime technician_completed_at
+        datetime customer_confirmed_at
         decimal final_price
         string cancellation_reason
         string cancelled_by
@@ -256,8 +260,10 @@ erDiagram
 
 ### `users`
 Central account table. All roles use the same User record.  
+`phone_number`: Required Nepalese phone number (normalized to E.164 `+97798XXXXXXXX`).  
+`email`: Optional, nullable, unique when provided.  
 `role` field: `CUSTOMER`, `TECHNICIAN` (initially; `ADMIN` = Django staff flag).  
-`is_verified` = email/phone verification. Separate from technician verification.
+`phone_verified`: Required for account activation (`is_active` / login gate). Separate from technician verification.
 
 ### `customer_profiles`
 One-to-one with users (CUSTOMER role only). Stores customer-specific preferences.  
@@ -265,7 +271,8 @@ Thin for Phase 1; will grow to store loyalty points, preferences in future.
 
 ### `technician_profiles`
 One-to-one with users (TECHNICIAN role only).  
-`verification_status`: `PENDING`, `APPROVED`, `REJECTED`, `SUSPENDED`.  
+`verification_status`: `PENDING_VERIFICATION`, `VERIFIED`, `REJECTED`, `SUSPENDED`.  
+**Business rule:** Only `VERIFIED` technicians are visible in public search and eligible to receive bookings.  
 `id_document_url`: private storage URL for NID/citizenship scan.  
 `average_rating` and `total_reviews` are denormalised for fast profile reads (recalculated when reviews are submitted).
 
@@ -292,8 +299,11 @@ Phase 2: PostGIS polygon or radius-based.
 
 ### `bookings`
 Core transactional entity.  
+`booking_type`: `QUOTE_REQUIRED` or `INSPECTION_FIRST`.  
+`fulfillment_mode`: `MARKETPLACE` (Phase 1; extensible to `MANAGED` in Phase 3).  
 `status` enforces the state machine (backend-validated transitions only).  
-`final_price` is set after quotation approval.  
+`technician_completed_at` & `customer_confirmed_at`: track two-step completion sign-off.  
+`final_price` is set after quotation approval or inspection agreement.  
 Soft reference to address (stored at booking creation time to avoid address change issues).
 
 ### `booking_status_history`
@@ -333,23 +343,28 @@ Tokens updated on each app login.
 
 ## Booking Status Transitions (Allowed)
 
-| From | To | Who |
-|------|----|-----|
-| PENDING | ACCEPTED | Technician |
-| PENDING | REJECTED | Technician |
-| PENDING | CANCELLED | Customer |
-| ACCEPTED | QUOTATION_SUBMITTED | Technician |
+| From | To | Who / Condition |
+|------|----|-----------------|
+| REQUESTED | ACCEPTED | Technician |
+| REQUESTED | REJECTED | Technician |
+| REQUESTED | CANCELLED | Customer |
+| ACCEPTED | INSPECTION_SCHEDULED | Technician (`INSPECTION_FIRST` flow) |
+| ACCEPTED | QUOTATION_SENT | Technician |
 | ACCEPTED | CANCELLED | Customer or Technician |
-| QUOTATION_SUBMITTED | CONFIRMED | Customer (approves quote) |
-| QUOTATION_SUBMITTED | QUOTATION_REJECTED | Customer (rejects quote) |
-| QUOTATION_REJECTED | QUOTATION_SUBMITTED | Technician (revises) |
+| INSPECTION_SCHEDULED | QUOTATION_SENT | Technician |
+| INSPECTION_SCHEDULED | CONFIRMED | Customer (`INSPECTION_FIRST` agreed price) |
+| INSPECTION_SCHEDULED | CANCELLED | Customer or Technician |
+| QUOTATION_SENT | CONFIRMED | Customer (approves quote) |
+| QUOTATION_SENT | QUOTATION_REJECTED | Customer (rejects quote) |
+| QUOTATION_SENT | CANCELLED | Customer or Technician |
+| QUOTATION_REJECTED | QUOTATION_SENT | Technician (revises quote) |
 | QUOTATION_REJECTED | CANCELLED | Customer or Technician |
 | CONFIRMED | IN_PROGRESS | Technician |
 | CONFIRMED | CANCELLED | Customer or Technician |
-| IN_PROGRESS | COMPLETED | Technician |
+| IN_PROGRESS | COMPLETED | Technician (customer confirms via `customer_confirmed_at`) |
 | IN_PROGRESS | DISPUTED | Customer or Technician |
-| COMPLETED | REVIEWED | Customer |
-| DISPUTED | RESOLVED | Administrator |
+| DISPUTED | COMPLETED | Administrator (resolves in favour of completion) |
+| DISPUTED | CANCELLED | Administrator (resolves via cancellation) |
 
 **All other transitions are invalid and will be rejected by the backend.**
 

@@ -141,19 +141,27 @@ Flutter only *shows* role-appropriate screens for usability. It never *enforces*
 
 ## Booking State Machine
 
+Supports `QUOTE_REQUIRED` and `INSPECTION_FIRST` booking types:
+
 ```mermaid
 stateDiagram-v2
-    [*] --> PENDING : Customer submits request
-    PENDING --> ACCEPTED : Technician accepts
-    PENDING --> REJECTED : Technician rejects
-    PENDING --> CANCELLED : Customer cancels
+    [*] --> REQUESTED : Customer submits request
+    REQUESTED --> ACCEPTED : Technician accepts
+    REQUESTED --> REJECTED : Technician rejects
+    REQUESTED --> CANCELLED : Customer cancels
 
-    ACCEPTED --> QUOTATION_SUBMITTED : Technician sends quote
+    ACCEPTED --> INSPECTION_SCHEDULED : Technician schedules inspection
+    ACCEPTED --> QUOTATION_SENT : Technician sends quote
     ACCEPTED --> CANCELLED : Either party cancels
 
-    QUOTATION_SUBMITTED --> CONFIRMED : Customer approves quote
-    QUOTATION_SUBMITTED --> QUOTATION_REJECTED : Customer rejects quote
-    QUOTATION_REJECTED --> QUOTATION_SUBMITTED : Technician revises quote
+    INSPECTION_SCHEDULED --> QUOTATION_SENT : Technician sends post-inspection quote
+    INSPECTION_SCHEDULED --> CONFIRMED : Customer confirms agreed inspection price
+    INSPECTION_SCHEDULED --> CANCELLED : Either party cancels
+
+    QUOTATION_SENT --> CONFIRMED : Customer approves quote
+    QUOTATION_SENT --> QUOTATION_REJECTED : Customer rejects quote
+    QUOTATION_SENT --> CANCELLED : Either party cancels
+    QUOTATION_REJECTED --> QUOTATION_SENT : Technician revises quote
     QUOTATION_REJECTED --> CANCELLED : Either party cancels
 
     CONFIRMED --> IN_PROGRESS : Technician starts work
@@ -162,11 +170,10 @@ stateDiagram-v2
     IN_PROGRESS --> COMPLETED : Technician marks done
     IN_PROGRESS --> DISPUTED : Either party raises dispute
 
-    COMPLETED --> REVIEWED : Customer submits review
-    DISPUTED --> RESOLVED : Admin resolves
+    DISPUTED --> COMPLETED : Admin resolves
+    DISPUTED --> CANCELLED : Admin cancels
 
-    REVIEWED --> [*]
-    RESOLVED --> [*]
+    COMPLETED --> [*]
     REJECTED --> [*]
     CANCELLED --> [*]
 ```
