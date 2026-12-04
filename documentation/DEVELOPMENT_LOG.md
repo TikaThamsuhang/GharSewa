@@ -92,9 +92,11 @@ Each entry records:
 - ✅ Created `common/` utilities (`TimeStampedModel`, Nepalese phone validator/normalizer, standard response envelope, custom exception handler, role permissions, `/api/v1/health/`).
 - ✅ Created custom `User` model (`apps/accounts/models.py`) and initial migration (`0001_initial.py`).
 - ✅ Added foundation unit & API tests (`tests/test_foundation.py`).
+- ✅ Created PostgreSQL database `gharsewa` and ran `python manage.py migrate` cleanly.
+- ✅ Ran `python manage.py test -v 2` — 7/7 tests passed against PostgreSQL.
+- ✅ Verified live `GET /api/v1/health/` (200 OK) and `GET /api/v1/docs/` (200 OK).
 
-### Remaining to Complete Stage A
+### Next Steps (Stage B)
 
-- Create PostgreSQL user (`gharsewa_user`) and database (`gharsewa`) using `postgres` password.
-- Run `python manage.py migrate`, `python manage.py test`, and verify `/api/v1/health/`.
+- Implement `accounts` authentication & OTP verification endpoints (`register`, `verify-phone`, `resend-otp`, `login`, `token/refresh`, `logout`, `me`, `password/change`) with full tests.
 
