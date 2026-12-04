@@ -146,5 +146,28 @@ Each entry records:
 
 - Implement `bookings` and `quotations` apps (`QUOTE_REQUIRED` & `INSPECTION_FIRST`, `INSPECTION_COMPLETED`, direct price agreements, `Quotation` breakdown + versioning + expiry, strict state transitions, `BookingActivityLog`, and admin dispute resolution).
 
+---
+
+## Session 005 — 2026-12-04 | Marketplace Engine: Bookings & Quotations (Stage D)
+
+### Work Completed
+
+- ✅ Added IDE Python path config (`pyrightconfig.json`, `.vscode/settings.json`).
+- ✅ Implemented `bookings` app (`Booking`, `BookingActivityLog`, `BookingAttachment`) supporting `QUOTE_REQUIRED` & `INSPECTION_FIRST`, `INSPECTION_COMPLETED`, direct price agreement proposal + customer approval, strict backend state machine validation, attachment validation, and admin-only dispute resolution (`COMPLETED` / `CANCELLED` with reason).
+- ✅ Implemented `quotations` app (`Quotation`) with itemized breakdown (`labour_cost`, `material_cost`, `additional_cost`, `total_amount`), immutable `version` history, `valid_until` expiry enforcement, and `customer_response_at` tracking.
+- ✅ Added full API endpoints under `/api/v1/bookings/` and `/api/v1/bookings/{booking_id}/quotations/` + Django Admin inlines.
+- ✅ Added Stage D workflow & security tests (`backend/tests/test_stage_d.py`) and updated `API_DOCUMENTATION.md`.
+
+### Tests Performed
+
+- `python manage.py migrate` — applied `bookings.0001_initial`, `quotations.0001_initial`.
+- `python manage.py spectacular --validate` — 0 errors, 0 warnings.
+- `python manage.py test -v 2` — **28/28 tests passed** in `39.671s`.
+
+### Next Steps (Stage E)
+
+- Implement `reviews`, `complaints`, `payments` (cash/manual confirmation with idempotency), and `notifications` (in-app notifications + `DeviceToken` registration) with full tests.
+
+
 
 

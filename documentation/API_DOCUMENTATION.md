@@ -107,27 +107,35 @@ Authorization: Bearer <access_token>
 
 ### Bookings
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/bookings/` | Create booking request | Yes (Customer) |
-| GET | `/bookings/` | List own bookings | Yes |
-| GET | `/bookings/{id}/` | Get booking detail | Yes (Owner) |
-| GET | `/bookings/{id}/history/` | Get booking status history | Yes (Owner) |
-| POST | `/bookings/{id}/cancel/` | Cancel a booking | Yes (Owner) |
-| POST | `/bookings/{id}/accept/` | Accept booking request | Yes (Technician) |
-| POST | `/bookings/{id}/reject/` | Reject booking request | Yes (Technician) |
-| POST | `/bookings/{id}/start/` | Mark booking In Progress | Yes (Technician) |
-| POST | `/bookings/{id}/complete/` | Mark booking Completed | Yes (Technician) |
-| POST | `/bookings/{id}/confirm-completion/` | Customer confirms completion | Yes (Customer) |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| POST | `/bookings/` | Create booking (`QUOTE_REQUIRED` or `INSPECTION_FIRST`) | Yes (Customer) | ✅ Implemented |
+| GET | `/bookings/` | List own bookings (filterable by `status`, `booking_type`) | Yes | ✅ Implemented |
+| GET | `/bookings/{id}/` | Get booking detail | Yes (Participant/Admin) | ✅ Implemented |
+| GET | `/bookings/{id}/history/` | Get booking activity & status audit log | Yes (Participant/Admin) | ✅ Implemented |
+| POST | `/bookings/{id}/accept/` | Accept booking request | Yes (Technician) | ✅ Implemented |
+| POST | `/bookings/{id}/reject/` | Reject booking request | Yes (Technician) | ✅ Implemented |
+| POST | `/bookings/{id}/schedule-inspection/` | Schedule inspection (`INSPECTION_FIRST`) | Yes (Technician) | ✅ Implemented |
+| POST | `/bookings/{id}/complete-inspection/` | Mark inspection completed (`INSPECTION_FIRST`) | Yes (Technician) | ✅ Implemented |
+| POST | `/bookings/{id}/direct-agreement/propose/` | Propose direct price after inspection | Yes (Technician) | ✅ Implemented |
+| POST | `/bookings/{id}/direct-agreement/approve/` | Approve proposed direct price (`→ CONFIRMED`) | Yes (Customer) | ✅ Implemented |
+| POST | `/bookings/{id}/start/` | Start work (`CONFIRMED → IN_PROGRESS`) | Yes (Technician) | ✅ Implemented |
+| POST | `/bookings/{id}/complete/` | Mark work completed (`IN_PROGRESS → COMPLETED`) | Yes (Technician) | ✅ Implemented |
+| POST | `/bookings/{id}/confirm-completion/` | Customer confirms completion | Yes (Customer) | ✅ Implemented |
+| POST | `/bookings/{id}/cancel/` | Cancel booking with reason | Yes (Participant) | ✅ Implemented |
+| POST | `/bookings/{id}/dispute/` | Raise a dispute with reason | Yes (Participant) | ✅ Implemented |
+| POST | `/bookings/{id}/resolve-dispute/` | Resolve dispute (`COMPLETED` or `CANCELLED`) | Yes (Admin) | ✅ Implemented |
+| POST | `/bookings/{id}/attachments/` | Upload problem or before/after photos | Yes (Participant) | ✅ Implemented |
 
 ### Quotations
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/bookings/{booking_id}/quotations/` | Submit quotation | Yes (Technician) |
-| GET | `/bookings/{booking_id}/quotations/` | List quotations for booking | Yes (Owner) |
-| POST | `/bookings/{booking_id}/quotations/{id}/approve/` | Approve quotation | Yes (Customer) |
-| POST | `/bookings/{booking_id}/quotations/{id}/reject/` | Reject quotation | Yes (Customer) |
+| Method | Endpoint | Description | Auth Required | Status |
+|--------|----------|-------------|---------------|--------|
+| POST | `/bookings/{booking_id}/quotations/` | Submit new/revised itemized quotation version | Yes (Technician) | ✅ Implemented |
+| GET | `/bookings/{booking_id}/quotations/` | List all immutable quotation versions | Yes (Participant/Admin) | ✅ Implemented |
+| GET | `/bookings/{booking_id}/quotations/{id}/` | View specific quotation version | Yes (Participant/Admin) | ✅ Implemented |
+| POST | `/bookings/{booking_id}/quotations/{id}/approve/` | Approve valid quotation (`→ CONFIRMED`) | Yes (Customer) | ✅ Implemented |
+| POST | `/bookings/{booking_id}/quotations/{id}/reject/` | Reject quotation (`→ QUOTATION_REJECTED`) | Yes (Customer) | ✅ Implemented |
 
 ### Reviews
 

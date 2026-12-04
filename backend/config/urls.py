@@ -19,6 +19,8 @@ urlpatterns = [
     path("api/v1/customers/", include("apps.customers.urls")),
     path("api/v1/services/", include("apps.services.urls")),
     path("api/v1/technicians/", include("apps.technicians.urls")),
+    path("api/v1/bookings/<uuid:booking_id>/quotations/", include("apps.quotations.urls")),
+    path("api/v1/bookings/", include("apps.bookings.urls")),
     # API Schema & Docs
     path("api/v1/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/v1/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="swagger-ui"),
