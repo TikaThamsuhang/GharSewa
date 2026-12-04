@@ -47,5 +47,7 @@ class ApiConstants {
 
   // Bookings & Notifications
   static const String bookings = '/bookings/';
+  static const String complaints = '/complaints/';
+  static const String payments = '/payments/';
   static const String notifications = '/notifications/';
 }

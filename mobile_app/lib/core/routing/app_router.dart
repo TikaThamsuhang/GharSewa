@@ -6,7 +6,13 @@ import '../../features/authentication/presentation/auth_controller.dart';
 import '../../features/authentication/presentation/login_screen.dart';
 import '../../features/authentication/presentation/register_screen.dart';
 import '../../features/authentication/presentation/verify_phone_screen.dart';
+import '../../features/customer/addresses/addresses_screen.dart';
+import '../../features/customer/bookings/booking_detail_screen.dart';
+import '../../features/customer/bookings/create_booking_screen.dart';
 import '../../features/customer/home/customer_home_screen.dart';
+import '../../features/customer/models/customer_models.dart';
+import '../../features/customer/notifications/notifications_screen.dart';
+import '../../features/customer/technician_profiles/technician_profile_screen.dart';
 import '../../features/technician/dashboard/technician_dashboard_screen.dart';
 
 class _RouterRefreshListenable extends ChangeNotifier {
@@ -77,6 +83,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/customer',
         builder: (context, state) => const CustomerHomeScreen(),
+      ),
+      GoRoute(
+        path: '/customer/addresses',
+        builder: (context, state) => const AddressesScreen(),
+      ),
+      GoRoute(
+        path: '/customer/notifications',
+        builder: (context, state) => const NotificationsScreen(),
+      ),
+      GoRoute(
+        path: '/customer/technicians/:id',
+        builder: (context, state) => TechnicianProfileScreen(
+          technicianId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/customer/book/:technicianId',
+        builder: (context, state) => CreateBookingScreen(
+          technicianId: state.pathParameters['technicianId']!,
+          initialTechnician: state.extra as PublicTechnicianModel?,
+        ),
+      ),
+      GoRoute(
+        path: '/customer/bookings/:id',
+        builder: (context, state) => BookingDetailScreen(
+          bookingId: state.pathParameters['id']!,
+        ),
       ),
       GoRoute(
         path: '/technician',

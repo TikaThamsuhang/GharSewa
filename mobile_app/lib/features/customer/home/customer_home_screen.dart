@@ -1,25 +1,20 @@
-import 'package:dio/dio.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
-import '../../../core/constants/api_constants.dart';
-import '../../../core/networking/api_client.dart';
 import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../authentication/presentation/auth_controller.dart';
+import '../bookings/bookings_list_screen.dart';
+import '../data/customer_repository.dart';
+import '../models/customer_models.dart';
+import '../service_search/technician_search_screen.dart';
 
-final customerCategoriesProvider = FutureProvider<List<Map<String, dynamic>>>((ref) async {
-  final client = ref.watch(apiClientProvider);
-  try {
-    final resp = await client.dio.get(ApiConstants.serviceCategories);
-    final raw = client.unwrapData<List<dynamic>>(resp);
-    return raw.cast<Map<String, dynamic>>();
-  } on DioException catch (e) {
-    throw ApiException.fromDioException(e);
-  }
+final customerCategoriesProvider = FutureProvider<List<ServiceCategoryModel>>((ref) {
+  return ref.watch(customerRepositoryProvider).fetchCategories();
 });
 
 class CustomerHomeScreen extends ConsumerStatefulWidget {
@@ -31,27 +26,33 @@ class CustomerHomeScreen extends ConsumerStatefulWidget {
 
 class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
   int _tabIndex = 0;
+  String? _selectedCategorySlug;
+
+  void _openCategoryInSearch(String slug) {
+    setState(() {
+      _selectedCategorySlug = slug;
+      _tabIndex = 1;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(authControllerProvider).user;
 
     final pages = [
-      _CustomerHomeTab(userName: user?.fullName ?? 'Customer'),
-      const AsyncStateView(
-        icon: Icons.search_rounded,
-        title: 'Service & Technician Search',
-        message: 'Verified technician discovery and filtering will be wired here next.',
+      _CustomerHomeTab(
+        userName: user?.fullName ?? 'Customer',
+        onCategoryTap: _openCategoryInSearch,
+        onFindTechnicianTap: () => setState(() => _tabIndex = 1),
       ),
-      const AsyncStateView(
-        icon: Icons.receipt_long_outlined,
-        title: 'My Bookings',
-        message: 'Your QUOTE_REQUIRED and INSPECTION_FIRST bookings will appear here.',
-      ),
+      TechnicianSearchView(initialCategorySlug: _selectedCategorySlug),
+      const CustomerBookingsTab(),
       _ProfileTab(
         name: user?.fullName ?? '',
         phone: user?.phoneNumber ?? '',
         role: user?.role ?? 'CUSTOMER',
+        onAddressesTap: () => context.push('/customer/addresses'),
+        onNotificationsTap: () => context.push('/customer/notifications'),
         onLogout: () => ref.read(authControllerProvider.notifier).logout(),
       ),
     ];
@@ -68,6 +69,13 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             ),
           ],
         ),
+        actions: [
+          IconButton(
+            tooltip: 'Notifications',
+            icon: const Icon(Icons.notifications_outlined),
+            onPressed: () => context.push('/customer/notifications'),
+          ),
+        ],
       ),
       body: pages[_tabIndex],
       bottomNavigationBar: NavigationBar(
@@ -75,7 +83,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
         destinations: const [
           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'Services'),
+          NavigationDestination(icon: Icon(Icons.search_outlined), selectedIcon: Icon(Icons.search), label: 'Find Tech'),
           NavigationDestination(icon: Icon(Icons.calendar_today_outlined), selectedIcon: Icon(Icons.calendar_today), label: 'Bookings'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
         ],
@@ -85,9 +93,15 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 }
 
 class _CustomerHomeTab extends ConsumerWidget {
-  const _CustomerHomeTab({required this.userName});
+  const _CustomerHomeTab({
+    required this.userName,
+    required this.onCategoryTap,
+    required this.onFindTechnicianTap,
+  });
 
   final String userName;
+  final ValueChanged<String> onCategoryTap;
+  final VoidCallback onFindTechnicianTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -113,14 +127,25 @@ class _CustomerHomeTab extends ConsumerWidget {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 const Text(
-                  'Trusted local professionals in Ghorahi for plumbing, electrical, appliances & more.',
+                  'Trusted verified professionals in Ghorahi for plumbing, electrical, appliances & more.',
                   style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                ElevatedButton.icon(
+                  onPressed: onFindTechnicianTap,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppColors.primary,
+                    minimumSize: const Size(0, 40),
+                  ),
+                  icon: const Icon(Icons.verified_user_outlined, size: 18),
+                  label: const Text('Browse Verified Technicians'),
                 ),
               ],
             ),
           ),
           const SizedBox(height: AppSpacing.xl),
-          Text('Available Categories', style: Theme.of(context).textTheme.titleMedium),
+          Text('Service Categories', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: AppSpacing.md),
           categoriesAsync.when(
             loading: () => const Padding(
@@ -149,16 +174,18 @@ class _CustomerHomeTab extends ConsumerWidget {
                         padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                         child: Card(
                           child: ListTile(
-                            leading: CircleAvatar(
+                            leading: const CircleAvatar(
                               backgroundColor: AppColors.primarySoft,
-                              child: const Icon(Icons.handyman_outlined, color: AppColors.primary, size: 20),
+                              child: Icon(Icons.handyman_outlined, color: AppColors.primary, size: 20),
                             ),
-                            title: Text(cat['name']?.toString() ?? ''),
+                            title: Text(cat.name),
                             subtitle: Text(
-                              cat['description']?.toString() ?? '',
+                              cat.description,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                             ),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                            onTap: () => onCategoryTap(cat.slug),
                           ),
                         ),
                       ),
@@ -178,12 +205,16 @@ class _ProfileTab extends StatelessWidget {
     required this.name,
     required this.phone,
     required this.role,
+    required this.onAddressesTap,
+    required this.onNotificationsTap,
     required this.onLogout,
   });
 
   final String name;
   final String phone;
   final String role;
+  final VoidCallback onAddressesTap;
+  final VoidCallback onNotificationsTap;
   final VoidCallback onLogout;
 
   @override
@@ -204,6 +235,28 @@ class _ProfileTab extends StatelessWidget {
                 Text('Role: $role', style: Theme.of(context).textTheme.bodySmall),
               ],
             ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Card(
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined, color: AppColors.primary),
+                title: const Text('Saved Addresses'),
+                subtitle: const Text('Manage Ghorahi home & office locations'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: onAddressesTap,
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.notifications_outlined, color: AppColors.primary),
+                title: const Text('Notifications'),
+                subtitle: const Text('Booking & quotation updates'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: onNotificationsTap,
+              ),
+            ],
           ),
         ),
         const SizedBox(height: AppSpacing.xl),

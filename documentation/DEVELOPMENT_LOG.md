@@ -212,6 +212,29 @@ Each entry records:
 
 - Build the full Customer mobile features (`Services` & `Verified Technician` search/filter, `Technician Public Profile`, `Addresses` CRUD, `Create Booking` for `QUOTE_REQUIRED`/`INSPECTION_FIRST`, `Quotation` breakdown + approve/reject, `Direct Agreement` approval, `Confirm Completion`, `Review` & `Complaint` submission).
 
+---
+
+## Session 008 — 2026-12-04 | Customer Mobile Flows (Stage G)
+
+### Work Completed
+
+- ✅ Added typed Customer domain models (`customer_models.dart`) and full API repository (`customer_repository.dart`).
+- ✅ Built Verified Technician search & category/availability filtering (`TechnicianSearchView`) and public technician profile + reviews (`TechnicianProfileScreen`).
+- ✅ Built Ghorahi saved addresses CRUD (`AddressesScreen` with ward/tole support and default switching).
+- ✅ Built `CreateBookingScreen` supporting `QUOTE_REQUIRED` and `INSPECTION_FIRST`, address selection, and preferred date/time picker.
+- ✅ Built `CustomerBookingsTab`, `BookingDetailScreen` (itemized quotation cost breakdown, approve/reject quote, direct price agreement approval, confirm completion, 1–5 star review, complaint submission, dispute/cancel, and activity history timeline), and `NotificationsScreen`.
+- ✅ Wired all Customer routes in `app_router.dart` and `CustomerHomeScreen`.
+
+### Tests Performed
+
+- `flutter analyze` — **0 issues found**.
+- `flutter test` — **5/5 tests passed**.
+
+### Next Steps (Stage H)
+
+- Build the full Technician mobile flows (`TechnicianDashboardScreen`, ID document upload/resubmission, Services & Areas management, Incoming Requests, Inspection scheduling/completion, Quotation submission/revision, Direct Agreement proposal, Work Start/Complete, and Earnings summary).
+
+
 
 
 
