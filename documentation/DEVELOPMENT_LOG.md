@@ -286,3 +286,27 @@ Each entry records:
 
 
 
+
+
+---
+
+## Session 011 — 2026-12-04 (Dedicated Admin Portal — Part 2)
+
+### Completed
+- Scaffolded `admin_portal/` using Vite (`react-ts`), Tailwind CSS v4 (`@tailwindcss/vite`), TanStack Query, React Router v7, Axios, and Lucide React icons.
+- Implemented typed API client (`src/api/client.ts`, `src/api/adminApi.ts`, `src/types/admin.ts`) with JWT access/refresh persistence, automatic 401 refresh interceptor, error normalization, and `ADMIN`-role authentication enforcement (`src/auth/AuthContext.tsx`).
+- Built shared layout and UI components (`src/components/Layout.tsx`, `src/components/ui.tsx`, `src/pages/LoginPage.tsx`).
+- Implemented all 8 operational modules under `src/pages/`:
+  - `DashboardPage.tsx`: Live operational stats and action queues across users, technicians, bookings, complaints, and confirmed NPR revenue.
+  - `TechniciansPage.tsx`: Verification queue filtering/search, secure authenticated ID document blob preview modal (image & PDF), and Approve / Reject / Suspend actions with mandatory reason validation.
+  - `BookingsPage.tsx`: Booking filter views, activity timeline modal, `DISPUTED` booking resolution (`COMPLETED` / `CANCELLED` with required reason), and deterministic idempotent cash payment confirmation.
+  - `CatalogPage.tsx`: Service Categories and Services management modals (create, edit, reorder, activate/deactivate).
+  - `UsersPage.tsx`: Role/active filters, search, and account suspension/reactivation modal with audit reasons.
+  - `ComplaintsPage.tsx`: Complaint inspection and `IN_REVIEW` / `RESOLVED` / `CLOSED` resolution workflow.
+  - `QuotationsPaymentsPage.tsx`: Versioned quotations ledger and payments table.
+  - `ReviewsAuditPage.tsx`: Customer review visibility moderation alongside immutable `AdminAuditLog` and `TechnicianVerificationLog` tables.
+- Updated root `.gitignore` (`node_modules/`, `admin_portal/dist/`, `admin_portal/.vite/`), `README.md`, and `documentation/SETUP_GUIDE.md`.
+
+### Verified
+- `admin_portal`: `npm run lint` passed (0 errors, 1 Fast-Refresh warning on `AuthContext.tsx`).
+- `admin_portal`: `npm run build` (`tsc -b && vite build`) exited 0 and generated `dist/`.

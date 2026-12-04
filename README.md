@@ -22,7 +22,7 @@ GHARSEWA is a trusted home-services marketplace connecting customers in Ghorahi,
 | State Management | Riverpod |
 | Navigation | GoRouter |
 | Authentication | JWT (SimpleJWT) |
-| Admin Dashboard | Django Admin (Phase 1) |
+| Admin Dashboard | React + TypeScript + Vite + Tailwind CSS (`admin_portal/`) + Django Admin |
 
 ---
 
@@ -32,6 +32,7 @@ GHARSEWA is a trusted home-services marketplace connecting customers in Ghorahi,
 GharSewa/
 ├── backend/          # Django REST API
 ├── mobile_app/       # Flutter application
+├── admin_portal/     # Dedicated React + TypeScript Admin Operations Portal
 ├── documentation/    # Architecture, design, and planning docs
 └── README.md
 ```

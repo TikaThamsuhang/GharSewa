@@ -160,7 +160,48 @@ flutter run
 
 ---
 
-## 3. Running Tests
+## 3. Admin Operations Portal Setup (`admin_portal/`)
+
+### 3.1 Install Node dependencies
+
+Requires Node.js 20+.
+
+```bash
+cd admin_portal
+npm install
+```
+
+### 3.2 Configure environment variables
+
+Copy `.env.example` to `.env` if you need a custom backend API URL (defaults to `http://127.0.0.1:8000/api/v1`):
+
+```bash
+copy .env.example .env  # Windows
+cp .env.example .env    # macOS/Linux
+```
+
+### 3.3 Run the Admin Portal dev server
+
+Ensure the Django backend (`python manage.py runserver`) is running, then:
+
+```bash
+cd admin_portal
+npm run dev
+```
+
+Open `http://localhost:5173` and sign in with an `ADMIN`-role account (`ADMIN` phone number + password).
+
+### 3.4 Lint and production build
+
+```bash
+cd admin_portal
+npm run lint
+npm run build
+```
+
+---
+
+## 4. Running Tests
 
 ### Backend tests
 
@@ -179,7 +220,7 @@ coverage report
 
 ---
 
-## 4. Common Issues
+## 5. Common Issues
 
 | Issue | Solution |
 |-------|----------|
