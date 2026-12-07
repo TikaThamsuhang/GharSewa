@@ -125,8 +125,18 @@ class _TechnicianVerificationScreenState extends ConsumerState<TechnicianVerific
               profile.verificationStatus == 'PENDING_VERIFICATION' ||
               profile.verificationStatus == 'REJECTED';
 
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(
+          return RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () async {
+              ref.invalidate(techVerificationLogsProvider);
+              ref.invalidate(techOwnProfileProvider);
+              try {
+                await ref.read(techOwnProfileProvider.future);
+              } catch (_) {}
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
               AppSpacing.lg,
               AppSpacing.sm,
               AppSpacing.lg,
@@ -345,6 +355,7 @@ class _TechnicianVerificationScreenState extends ConsumerState<TechnicianVerific
                 },
               ),
             ],
+            ),
           );
         },
       ),

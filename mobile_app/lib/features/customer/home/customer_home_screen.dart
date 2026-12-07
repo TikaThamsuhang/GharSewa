@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/guest_auth_prompt.dart';
+import '../../../shared/widgets/notification_bell_bar.dart';
 import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/profile_photo_picker.dart';
 import '../../authentication/presentation/auth_controller.dart';
@@ -20,7 +21,9 @@ import '../notifications/notifications_screen.dart';
 import '../service_search/technician_search_screen.dart';
 import 'categories_list_screen.dart';
 
-final customerCategoriesProvider = FutureProvider<List<ServiceCategoryModel>>((ref) {
+final customerCategoriesProvider = FutureProvider<List<ServiceCategoryModel>>((
+  ref,
+) {
   return ref.watch(customerRepositoryProvider).fetchCategories();
 });
 
@@ -57,7 +60,10 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     return addresses.first;
   }
 
-  void _showLocationQuickSheet(BuildContext context, List<AddressModel> addresses) {
+  void _showLocationQuickSheet(
+    BuildContext context,
+    List<AddressModel> addresses,
+  ) {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: AppColors.surface,
@@ -92,11 +98,16 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                     ),
                     child: const Text(
                       'No saved address yet. Add your Ghorahi ward address for faster bookings.',
-                      style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.textSecondary,
+                      ),
                     ),
                   )
                 else
-                  ...addresses.take(3).map(
+                  ...addresses
+                      .take(3)
+                      .map(
                         (addr) => Container(
                           margin: const EdgeInsets.only(bottom: AppSpacing.sm),
                           padding: const EdgeInsets.symmetric(
@@ -104,10 +115,16 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                             vertical: AppSpacing.sm,
                           ),
                           decoration: BoxDecoration(
-                            color: addr.isDefault ? AppColors.primarySoft : AppColors.surfaceSoft,
+                            color: addr.isDefault
+                                ? AppColors.primarySoft
+                                : AppColors.surfaceSoft,
                             borderRadius: BorderRadius.circular(12),
                             border: addr.isDefault
-                                ? Border.all(color: AppColors.primary.withValues(alpha: 0.35))
+                                ? Border.all(
+                                    color: AppColors.primary.withValues(
+                                      alpha: 0.35,
+                                    ),
+                                  )
                                 : null,
                           ),
                           child: Row(
@@ -115,7 +132,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                               Icon(
                                 Icons.location_on_outlined,
                                 size: 18,
-                                color: addr.isDefault ? AppColors.primary : AppColors.textSecondary,
+                                color: addr.isDefault
+                                    ? AppColors.primary
+                                    : AppColors.textSecondary,
                               ),
                               const SizedBox(width: AppSpacing.sm),
                               Expanded(
@@ -123,7 +142,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      addr.label.isNotEmpty ? addr.label : 'Saved Address',
+                                      addr.label.isNotEmpty
+                                          ? addr.label
+                                          : 'Saved Address',
                                       style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w700,
@@ -157,7 +178,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
                       ),
                 const SizedBox(height: AppSpacing.md),
                 GharSewaButton(
-                  label: addresses.isEmpty ? 'Add Address' : 'Manage Saved Addresses',
+                  label: addresses.isEmpty
+                      ? 'Add Address'
+                      : 'Manage Saved Addresses',
                   icon: Icons.edit_location_alt_outlined,
                   onPressed: () {
                     Navigator.of(sheetCtx).pop();
@@ -181,6 +204,38 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     };
   }
 
+  void _refreshTabData(int idx, {required bool isGuest}) {
+    switch (idx) {
+      case 0:
+        ref.invalidate(customerCategoriesProvider);
+        ref.invalidate(
+          verifiedTechniciansProvider(const TechnicianSearchParams()),
+        );
+        if (!isGuest) {
+          ref.invalidate(customerBookingsProvider);
+          ref.invalidate(customerAddressesProvider);
+          ref.invalidate(notificationsListProvider);
+        }
+        break;
+      case 1:
+        ref.invalidate(searchCategoriesProvider);
+        ref.invalidate(verifiedTechniciansProvider);
+        break;
+      case 2:
+        if (!isGuest) {
+          ref.invalidate(customerBookingsProvider);
+        }
+        break;
+      case 3:
+        if (!isGuest) {
+          ref.invalidate(customerBookingsProvider);
+          ref.invalidate(customerAddressesProvider);
+          ref.invalidate(notificationsListProvider);
+        }
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen<AuthState>(authControllerProvider, (prev, next) {
@@ -195,17 +250,19 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 
     final addresses = isGuest
         ? const <AddressModel>[]
-        : (ref.watch(customerAddressesProvider).value ?? const <AddressModel>[]);
+        : (ref.watch(customerAddressesProvider).value ??
+              const <AddressModel>[]);
     final defaultAddress = _pickDefaultAddress(addresses);
     final notifications = isGuest
         ? const <NotificationModel>[]
-        : (ref.watch(notificationsListProvider).value ?? const <NotificationModel>[]);
+        : (ref.watch(notificationsListProvider).value ??
+              const <NotificationModel>[]);
     final hasUnreadNotifs = notifications.any((n) => !n.isRead);
 
     final locationChipText = defaultAddress != null
         ? (defaultAddress.wardNumber != null
-            ? 'Ghorahi-${defaultAddress.wardNumber}'
-            : defaultAddress.city)
+              ? 'Ghorahi-${defaultAddress.wardNumber}'
+              : defaultAddress.city)
         : 'Ghorahi, Dang';
 
     final bookingsList = isGuest
@@ -260,7 +317,20 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         onNotificationsTap: () => context.push('/customer/notifications'),
         onLoginTap: () => context.push('/login'),
         onRegisterTap: () => context.push('/register'),
-        onEditPhotoTap: () => pickCropAndUploadProfilePhoto(context: context, ref: ref),
+        onEditPhotoTap: () =>
+            pickCropAndUploadProfilePhoto(context: context, ref: ref),
+        onRefreshProfile: () async {
+          if (isGuest) return;
+          ref.invalidate(customerBookingsProvider);
+          ref.invalidate(customerAddressesProvider);
+          ref.invalidate(notificationsListProvider);
+          try {
+            await Future.wait([
+              ref.read(customerBookingsProvider.future),
+              ref.read(customerAddressesProvider.future),
+            ]);
+          } catch (_) {}
+        },
         onLogout: () => ref.read(authControllerProvider.notifier).logout(),
       ),
     ];
@@ -273,16 +343,20 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
               title: Text(_tabTitle(_tabIndex)),
               bottom: const PreferredSize(
                 preferredSize: Size.fromHeight(1),
-                child: Divider(height: 1, thickness: 1, color: AppColors.borderSoft),
+                child: Divider(
+                  height: 1,
+                  thickness: 1,
+                  color: AppColors.borderSoft,
+                ),
               ),
               actions: [
                 if (_tabIndex == 3 && !isGuest)
                   Padding(
                     padding: const EdgeInsets.only(right: AppSpacing.sm),
-                    child: IconButton(
-                      tooltip: 'Notifications',
-                      onPressed: () => context.push('/customer/notifications'),
-                      icon: const Icon(Icons.notifications_outlined, color: AppColors.hearth),
+                    child: NotificationBellWithPopup(
+                      isGuest: isGuest,
+                      isTechnician: false,
+                      onTap: () => context.push('/customer/notifications'),
                     ),
                   ),
               ],
@@ -294,7 +368,12 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         ),
         child: NavigationBar(
           selectedIndex: _tabIndex,
-          onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+          onDestinationSelected: (idx) {
+            if (_tabIndex != idx) {
+              setState(() => _tabIndex = idx);
+            }
+            _refreshTabData(idx, isGuest: isGuest);
+          },
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.home_outlined),
@@ -420,7 +499,9 @@ class _CustomerHomeTab extends ConsumerWidget {
     );
 
     final bookings = bookingsAsync?.value;
-    final activeBooking = bookings != null ? _pickActiveBooking(bookings) : null;
+    final activeBooking = bookings != null
+        ? _pickActiveBooking(bookings)
+        : null;
 
     return RefreshIndicator(
       color: AppColors.primary,
@@ -429,11 +510,15 @@ class _CustomerHomeTab extends ConsumerWidget {
         if (!isGuest) {
           ref.invalidate(customerBookingsProvider);
           ref.invalidate(customerAddressesProvider);
+          ref.invalidate(notificationsListProvider);
         }
-        ref.invalidate(verifiedTechniciansProvider(const TechnicianSearchParams()));
+        ref.invalidate(
+          verifiedTechniciansProvider(const TechnicianSearchParams()),
+        );
         await ref.read(customerCategoriesProvider.future);
       },
       child: CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
           // Top Hearth Teal Hero Header Band (Sajilo Sewa Guest Home proportion + GHARSEWA Brand)
           SliverToBoxAdapter(
@@ -441,28 +526,13 @@ class _CustomerHomeTab extends ConsumerWidget {
               color: AppColors.hearth,
               padding: EdgeInsets.fromLTRB(
                 AppSpacing.lg,
-                MediaQuery.paddingOf(context).top + 10,
+                MediaQuery.paddingOf(context).top + 12,
                 AppSpacing.lg,
                 20,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Image.asset(
-                      'assets/images/main_logo.png',
-                      height: 28,
-                      fit: BoxFit.contain,
-                      semanticLabel: 'GHARSEWA Logo',
-                      errorBuilder: (_, _, _) => const SizedBox(height: 28),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -512,44 +582,11 @@ class _CustomerHomeTab extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(width: 10),
-                      Material(
-                        color: AppColors.surface,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: onNotificationsTap,
-                          child: SizedBox(
-                            width: 42,
-                            height: 42,
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                const Icon(
-                                  Icons.notifications_none_rounded,
-                                  color: AppColors.accent,
-                                  size: 22,
-                                ),
-                                if (hasUnreadNotifs)
-                                  Positioned(
-                                    right: 9,
-                                    top: 9,
-                                    child: Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.accent,
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: AppColors.surface,
-                                          width: 1.5,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ),
+                      NotificationBellWithPopup(
+                        isGuest: isGuest,
+                        isTechnician: false,
+                        boxedSurface: true,
+                        onTap: onNotificationsTap,
                       ),
                     ],
                   ),
@@ -657,7 +694,8 @@ class _CustomerHomeTab extends ConsumerWidget {
                     booking: activeBooking,
                     statusLabel: _activeBookingLabel(activeBooking.status),
                     urgent: _needsCustomerAction(activeBooking.status),
-                    onTap: () => context.push('/customer/bookings/${activeBooking.id}'),
+                    onTap: () =>
+                        context.push('/customer/bookings/${activeBooking.id}'),
                   ),
                   const SizedBox(height: AppSpacing.lg),
                 ],
@@ -678,7 +716,10 @@ class _CustomerHomeTab extends ConsumerWidget {
                     TextButton(
                       onPressed: onSeeAllCategoriesTap,
                       style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
@@ -693,12 +734,13 @@ class _CustomerHomeTab extends ConsumerWidget {
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     itemCount: 8,
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 4,
-                      crossAxisSpacing: 10,
-                      mainAxisSpacing: 14,
-                      childAspectRatio: 0.72,
-                    ),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 14,
+                          childAspectRatio: 0.72,
+                        ),
                     itemBuilder: (_, _) => Column(
                       children: [
                         Container(
@@ -759,12 +801,13 @@ class _CustomerHomeTab extends ConsumerWidget {
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       itemCount: preview.length,
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 4,
-                        crossAxisSpacing: 10,
-                        mainAxisSpacing: 14,
-                        childAspectRatio: 0.72,
-                      ),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 4,
+                            crossAxisSpacing: 10,
+                            mainAxisSpacing: 14,
+                            childAspectRatio: 0.72,
+                          ),
                       itemBuilder: (context, index) {
                         final cat = preview[index];
                         return InkWell(
@@ -838,7 +881,10 @@ class _CustomerHomeTab extends ConsumerWidget {
                     TextButton(
                       onPressed: onFindTechnicianTap,
                       style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
@@ -851,7 +897,9 @@ class _CustomerHomeTab extends ConsumerWidget {
                 techniciansAsync.when(
                   loading: () => const SizedBox(
                     height: 140,
-                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                    child: Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   ),
                   error: (_, _) => Container(
                     padding: const EdgeInsets.all(AppSpacing.md),
@@ -865,12 +913,17 @@ class _CustomerHomeTab extends ConsumerWidget {
                         const Expanded(
                           child: Text(
                             'Could not load verified technicians.',
-                            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                            ),
                           ),
                         ),
                         TextButton(
                           onPressed: () => ref.invalidate(
-                            verifiedTechniciansProvider(const TechnicianSearchParams()),
+                            verifiedTechniciansProvider(
+                              const TechnicianSearchParams(),
+                            ),
                           ),
                           child: const Text('Retry'),
                         ),
@@ -892,7 +945,10 @@ class _CustomerHomeTab extends ConsumerWidget {
                         ),
                         child: const Text(
                           'Verified technicians will appear here once approved by GHARSEWA.',
-                          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.textSecondary,
+                          ),
                         ),
                       );
                     }
@@ -907,7 +963,9 @@ class _CustomerHomeTab extends ConsumerWidget {
                           final tech = showcase[idx];
                           return _FeaturedTechTile(
                             technician: tech,
-                            onTap: () => context.push('/customer/technicians/${tech.id}'),
+                            onTap: () => context.push(
+                              '/customer/technicians/${tech.id}',
+                            ),
                           );
                         },
                       ),
@@ -928,7 +986,10 @@ class _CustomerHomeTab extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.surface,
                           borderRadius: BorderRadius.circular(10),
@@ -944,7 +1005,8 @@ class _CustomerHomeTab extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.md),
                       Text(
                         'Transparent pricing before work starts',
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
                               color: Colors.white,
                               fontWeight: FontWeight.w700,
                             ),
@@ -996,7 +1058,9 @@ class _ActiveBookingStrip extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: urgent ? AppColors.accent.withValues(alpha: 0.45) : AppColors.borderSoft,
+              color: urgent
+                  ? AppColors.accent.withValues(alpha: 0.45)
+                  : AppColors.borderSoft,
             ),
           ),
           child: IntrinsicHeight(
@@ -1006,12 +1070,17 @@ class _ActiveBookingStrip extends StatelessWidget {
                   width: 4,
                   decoration: BoxDecoration(
                     color: accentColor,
-                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
+                    borderRadius: const BorderRadius.horizontal(
+                      left: Radius.circular(12),
+                    ),
                   ),
                 ),
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -1043,7 +1112,10 @@ class _ActiveBookingStrip extends StatelessWidget {
                 ),
                 const Padding(
                   padding: EdgeInsets.only(right: 10),
-                  child: Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ],
             ),
@@ -1056,17 +1128,16 @@ class _ActiveBookingStrip extends StatelessWidget {
 
 /// Editorial visual tile modeled on Sajilo Sewa's Guest Home 2 horizontal showcase cards.
 class _FeaturedTechTile extends StatelessWidget {
-  const _FeaturedTechTile({
-    required this.technician,
-    required this.onTap,
-  });
+  const _FeaturedTechTile({required this.technician, required this.onTap});
 
   final PublicTechnicianModel technician;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final primaryService = technician.services.isNotEmpty ? technician.services.first : null;
+    final primaryService = technician.services.isNotEmpty
+        ? technician.services.first
+        : null;
     final wardSummary = technician.serviceAreas.isNotEmpty
         ? technician.serviceAreas.first.label
         : 'Ghorahi, Dang';
@@ -1079,31 +1150,34 @@ class _FeaturedTechTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Visual Emblem Frame (replaces empty grey image box cleanly)
+            // Full-cover rectangular technician photo container
             Container(
               height: 112,
               width: double.infinity,
-              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: AppColors.primarySoft,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: AppColors.borderSoft),
               ),
+              clipBehavior: Clip.antiAlias,
               child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  Center(
-                    child: ProfileAvatar(
-                      name: technician.fullName,
-                      photoUrl: technician.profilePhoto,
-                      radius: 26,
-                    ),
+                  RectangularProfilePhoto(
+                    name: technician.fullName,
+                    photoUrl: technician.profilePhoto,
+                    borderRadius: 11,
+                    initialsSize: 16,
                   ),
                   if (technician.isVerified)
                     Positioned(
-                      left: 0,
-                      bottom: 0,
+                      left: 8,
+                      bottom: 8,
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 3,
+                        ),
                         decoration: BoxDecoration(
                           color: AppColors.surface,
                           borderRadius: BorderRadius.circular(6),
@@ -1111,7 +1185,11 @@ class _FeaturedTechTile extends StatelessWidget {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Icon(Icons.verified_rounded, size: 12, color: AppColors.primary),
+                            Icon(
+                              Icons.verified_rounded,
+                              size: 12,
+                              color: AppColors.primary,
+                            ),
                             SizedBox(width: 3),
                             Text(
                               'Verified',
@@ -1126,10 +1204,13 @@ class _FeaturedTechTile extends StatelessWidget {
                       ),
                     ),
                   Positioned(
-                    right: 0,
-                    top: 0,
+                    right: 8,
+                    top: 8,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.surface,
                         borderRadius: BorderRadius.circular(6),
@@ -1184,7 +1265,11 @@ class _FeaturedTechTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 4),
                 if (technician.totalReviews > 0) ...[
-                  const Icon(Icons.star_rounded, size: 13, color: AppColors.accent),
+                  const Icon(
+                    Icons.star_rounded,
+                    size: 13,
+                    color: AppColors.accent,
+                  ),
                   const SizedBox(width: 2),
                   Text(
                     '${technician.averageRating} (${technician.totalReviews})',
@@ -1210,7 +1295,10 @@ class _FeaturedTechTile extends StatelessWidget {
               '${primaryService?.serviceName ?? 'Home Services'} • $wardSummary',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppColors.textSecondary,
+              ),
             ),
             const SizedBox(height: 3),
             Text(
@@ -1246,6 +1334,7 @@ class _ProfileTab extends StatelessWidget {
     required this.onLoginTap,
     required this.onRegisterTap,
     required this.onEditPhotoTap,
+    required this.onRefreshProfile,
     required this.onLogout,
   });
 
@@ -1263,6 +1352,7 @@ class _ProfileTab extends StatelessWidget {
   final VoidCallback onLoginTap;
   final VoidCallback onRegisterTap;
   final VoidCallback onEditPhotoTap;
+  final Future<void> Function() onRefreshProfile;
   final VoidCallback onLogout;
 
   @override
@@ -1302,10 +1392,7 @@ class _ProfileTab extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                GharSewaButton(
-                  label: 'Sign In',
-                  onPressed: onLoginTap,
-                ),
+                GharSewaButton(label: 'Sign In', onPressed: onLoginTap),
                 const SizedBox(height: AppSpacing.sm),
                 GharSewaButton(
                   label: 'Create New Account',
@@ -1321,314 +1408,364 @@ class _ProfileTab extends StatelessWidget {
 
     final totalCount = bookings.length;
     final activeCount = bookings
-        .where((b) => !{'COMPLETED', 'CANCELLED', 'REJECTED', 'DISPUTED'}.contains(b.status))
+        .where(
+          (b) => !{
+            'COMPLETED',
+            'CANCELLED',
+            'REJECTED',
+            'DISPUTED',
+          }.contains(b.status),
+        )
         .length;
-    final completedCount = bookings.where((b) => b.status == 'COMPLETED').length;
+    final completedCount = bookings
+        .where((b) => b.status == 'COMPLETED')
+        .length;
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.md,
-        AppSpacing.lg,
-        AppSpacing.xl,
-      ),
-      children: [
-        // User Header Card with Profile Photo Editing
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.borderSoft),
-          ),
-          child: Row(
-            children: [
-              ProfileAvatar(
-                name: name,
-                photoUrl: profilePhoto,
-                radius: 30,
-                onEditTap: onEditPhotoTap,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name.isNotEmpty ? name : 'GHARSEWA Customer',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      phone,
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: AppColors.primarySoft,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: const Text(
-                            'Customer Account',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ),
-                        InkWell(
-                          borderRadius: BorderRadius.circular(6),
-                          onTap: onEditPhotoTap,
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.edit_outlined, size: 13, color: AppColors.primary),
-                                SizedBox(width: 4),
-                                Text(
-                                  'Edit Photo',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.primary,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: onRefreshProfile,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.xl,
         ),
-
-        const SizedBox(height: AppSpacing.md),
-
-        // 3-Column Booking Summary Counter Bar (Profile Page 1 counters)
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: AppColors.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.borderSoft),
-          ),
-          child: IntrinsicHeight(
+        children: [
+          // User Header Card with Profile Photo Editing
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderSoft),
+            ),
             child: Row(
               children: [
-                Expanded(
-                  child: _ProfileStatCell(
-                    value: '$totalCount',
-                    label: 'TOTAL',
-                    valueColor: AppColors.hearth,
-                  ),
+                ProfileAvatar(
+                  name: name,
+                  photoUrl: profilePhoto,
+                  radius: 30,
+                  onEditTap: onEditPhotoTap,
                 ),
-                const VerticalDivider(width: 1, color: AppColors.borderSoft),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
-                  child: _ProfileStatCell(
-                    value: '$activeCount',
-                    label: 'ACTIVE',
-                    valueColor: AppColors.primary,
-                  ),
-                ),
-                const VerticalDivider(width: 1, color: AppColors.borderSoft),
-                Expanded(
-                  child: _ProfileStatCell(
-                    value: '$completedCount',
-                    label: 'COMPLETED',
-                    valueColor: AppColors.accent,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name.isNotEmpty ? name : 'GHARSEWA Customer',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        phone,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'Customer Account',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(6),
+                            onTap: onEditPhotoTap,
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 3,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.edit_outlined,
+                                    size: 13,
+                                    color: AppColors.primary,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Edit Photo',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ),
 
-        const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
 
-        // Address Book Section (Profile Page 1)
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                'Address book',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
+          // 3-Column Booking Summary Counter Bar (Profile Page 1 counters)
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderSoft),
             ),
-            TextButton(
-              onPressed: onAddressesTap,
-              child: const Text('Manage addresses →'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 4),
-        Material(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: onAddressesTap,
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: AppColors.borderSoft),
-              ),
+            child: IntrinsicHeight(
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.location_on_outlined,
-                    size: 20,
-                    color: AppColors.primary,
-                  ),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Text(
-                      defaultAddress != null
-                          ? '${defaultAddress!.label} • ${defaultAddress!.fullLine}'
-                          : 'No address saved yet. Tap to add your Ghorahi address.',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium,
+                    child: _ProfileStatCell(
+                      value: '$totalCount',
+                      label: 'TOTAL',
+                      valueColor: AppColors.hearth,
+                    ),
+                  ),
+                  const VerticalDivider(width: 1, color: AppColors.borderSoft),
+                  Expanded(
+                    child: _ProfileStatCell(
+                      value: '$activeCount',
+                      label: 'ACTIVE',
+                      valueColor: AppColors.primary,
+                    ),
+                  ),
+                  const VerticalDivider(width: 1, color: AppColors.borderSoft),
+                  Expanded(
+                    child: _ProfileStatCell(
+                      value: '$completedCount',
+                      label: 'COMPLETED',
+                      valueColor: AppColors.accent,
                     ),
                   ),
                 ],
               ),
             ),
           ),
-        ),
 
-        const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.lg),
 
-        // Grouped Activity Menu (Profile Page 1 & 2)
-        Text(
-          'ACTIVITY',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.7),
-        ),
-        const SizedBox(height: 8),
-        Material(
-          color: AppColors.surface,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: AppColors.borderSoft),
-          ),
-          child: Column(
+          // Address Book Section (Profile Page 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              ListTile(
-                leading: const Icon(Icons.calendar_today_outlined, color: AppColors.hearth, size: 20),
-                title: const Text('Booking history'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$totalCount',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.chevron_right_rounded, color: AppColors.textSubtle),
-                  ],
+              Expanded(
+                child: Text(
+                  'Address book',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
-                onTap: onBookingsTap,
               ),
-              const Divider(height: 1, color: AppColors.borderSoft),
-              ListTile(
-                leading: const Icon(Icons.notifications_outlined, color: AppColors.hearth, size: 20),
-                title: const Text('Notifications'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (unreadNotifsCount > 0)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.accentSoft,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          '$unreadNotifsCount new',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.accent,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.chevron_right_rounded, color: AppColors.textSubtle),
-                  ],
-                ),
-                onTap: onNotificationsTap,
-              ),
-              const Divider(height: 1, color: AppColors.borderSoft),
-              ListTile(
-                leading: const Icon(Icons.location_on_outlined, color: AppColors.hearth, size: 20),
-                title: const Text('Saved addresses'),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      '$addressCount',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.chevron_right_rounded, color: AppColors.textSubtle),
-                  ],
-                ),
-                onTap: onAddressesTap,
+              TextButton(
+                onPressed: onAddressesTap,
+                child: const Text('Manage addresses →'),
               ),
             ],
           ),
-        ),
-
-        const SizedBox(height: AppSpacing.xl),
-
-        Text(
-          'ACCOUNT',
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.7),
-        ),
-        const SizedBox(height: 8),
-        GharSewaButton(
-          label: 'Sign Out',
-          variant: GharSewaButtonVariant.danger,
-          icon: Icons.logout_rounded,
-          onPressed: onLogout,
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Center(
-          child: Image.asset(
-            'assets/images/main_logo.png',
-            height: 28,
-            fit: BoxFit.contain,
-            errorBuilder: (_, _, _) => const SizedBox(height: 28),
+          const SizedBox(height: 4),
+          Material(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onAddressesTap,
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.borderSoft),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 20,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        defaultAddress != null
+                            ? '${defaultAddress!.label} • ${defaultAddress!.fullLine}'
+                            : 'No address saved yet. Tap to add your Ghorahi address.',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
-      ],
+
+          const SizedBox(height: AppSpacing.lg),
+
+          // Grouped Activity Menu (Profile Page 1 & 2)
+          Text(
+            'ACTIVITY',
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(letterSpacing: 0.7),
+          ),
+          const SizedBox(height: 8),
+          Material(
+            color: AppColors.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: AppColors.borderSoft),
+            ),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(
+                    Icons.calendar_today_outlined,
+                    color: AppColors.hearth,
+                    size: 20,
+                  ),
+                  title: const Text('Booking history'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$totalCount',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.textSubtle,
+                      ),
+                    ],
+                  ),
+                  onTap: onBookingsTap,
+                ),
+                const Divider(height: 1, color: AppColors.borderSoft),
+                ListTile(
+                  leading: const Icon(
+                    Icons.notifications_outlined,
+                    color: AppColors.hearth,
+                    size: 20,
+                  ),
+                  title: const Text('Notifications'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (unreadNotifsCount > 0)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.accentSoft,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            '$unreadNotifsCount new',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.accent,
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.textSubtle,
+                      ),
+                    ],
+                  ),
+                  onTap: onNotificationsTap,
+                ),
+                const Divider(height: 1, color: AppColors.borderSoft),
+                ListTile(
+                  leading: const Icon(
+                    Icons.location_on_outlined,
+                    color: AppColors.hearth,
+                    size: 20,
+                  ),
+                  title: const Text('Saved addresses'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '$addressCount',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.textSubtle,
+                      ),
+                    ],
+                  ),
+                  onTap: onAddressesTap,
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: AppSpacing.xl),
+
+          Text(
+            'ACCOUNT',
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(letterSpacing: 0.7),
+          ),
+          const SizedBox(height: 8),
+          GharSewaButton(
+            label: 'Sign Out',
+            variant: GharSewaButtonVariant.danger,
+            icon: Icons.logout_rounded,
+            onPressed: onLogout,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          Center(
+            child: Image.asset(
+              'assets/images/main_logo.png',
+              height: 28,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const SizedBox(height: 28),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

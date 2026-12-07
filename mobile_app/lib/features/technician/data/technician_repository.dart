@@ -241,7 +241,8 @@ class TechnicianRepository {
     required String labourCost,
     required String materialCost,
     required String additionalCost,
-    required String description,
+    List<QuotationItemModel> items = const [],
+    String description = '',
     required DateTime validUntil,
   }) async {
     try {
@@ -251,7 +252,8 @@ class TechnicianRepository {
           'labour_cost': labourCost,
           'material_cost': materialCost,
           'additional_cost': additionalCost,
-          'description': description,
+          if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
+          'description': description.trim(),
           'valid_until': validUntil.toUtc().toIso8601String(),
         },
       );

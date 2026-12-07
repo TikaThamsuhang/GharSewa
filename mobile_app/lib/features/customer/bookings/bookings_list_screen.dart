@@ -4,11 +4,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
-import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_loading_view.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/urgency_badge.dart';
 import '../../authentication/presentation/auth_controller.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
@@ -31,25 +32,6 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
     final cleaned = id.replaceAll('-', '');
     if (cleaned.length <= 6) return '#${cleaned.toUpperCase()}';
     return '#${cleaned.substring(0, 6).toUpperCase()}';
-  }
-
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
-
-  String _formatDateShort(String iso) {
-    final dt = DateTime.tryParse(iso)?.toLocal();
-    if (dt == null) return iso;
-    const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-    ];
-    final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
-    final m = dt.minute.toString().padLeft(2, '0');
-    final period = dt.hour >= 12 ? 'PM' : 'AM';
-    return '${dt.day} ${months[dt.month - 1]} ${dt.year} • $h:$m $period';
   }
 
   @override
@@ -155,39 +137,47 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
               }).toList();
 
               if (filtered.isEmpty) {
-                return Center(
-                  child: SingleChildScrollView(
+                return RefreshIndicator(
+                  color: AppColors.primary,
+                  onRefresh: () => ref.refresh(customerBookingsProvider.future),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(AppSpacing.xl),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 72,
-                          height: 72,
-                          decoration: const BoxDecoration(
-                            color: AppColors.surfaceSoft,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.receipt_long_outlined,
-                            size: 30,
-                            color: AppColors.textSubtle,
-                          ),
+                    children: [
+                      const SizedBox(height: 60),
+                      Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 72,
+                              height: 72,
+                              decoration: const BoxDecoration(
+                                color: AppColors.surfaceSoft,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.receipt_long_outlined,
+                                size: 30,
+                                color: AppColors.textSubtle,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Text(
+                              'No bookings yet',
+                              style: Theme.of(context).textTheme.headlineSmall,
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'Find a verified technician from Home and your quotes and jobs will appear here.',
+                              style: Theme.of(context).textTheme.bodyMedium,
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          'No bookings yet',
-                          style: Theme.of(context).textTheme.headlineSmall,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          'Find a verified technician from Home and your quotes and jobs will appear here.',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 );
               }
@@ -196,6 +186,7 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                 color: AppColors.primary,
                 onRefresh: () => ref.refresh(customerBookingsProvider.future),
                 child: ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg,
                     AppSpacing.xs,
@@ -249,7 +240,16 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                                     ),
                                     const SizedBox(width: 8),
                                     Flexible(
-                                      child: AppStatusBadge(status: b.status),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          UrgencyBadge(urgency: b.urgency, compact: true),
+                                          const SizedBox(width: 6),
+                                          Flexible(
+                                            child: AppStatusBadge(status: b.status),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -261,24 +261,15 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Container(
-                                      width: 50,
-                                      height: 50,
-                                      decoration: BoxDecoration(
-                                        color: AppColors.primarySoft,
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          _initials(b.technicianName),
-                                          style: const TextStyle(
-                                            fontFamily: AppFontFamily.display,
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.hearth,
-                                          ),
-                                        ),
-                                      ),
+                                    ProfileAvatar(
+                                      name: b.technicianName.isNotEmpty
+                                          ? b.technicianName
+                                          : 'Assigned Pro',
+                                      photoUrl: b.technicianPhoto,
+                                      radius: 25,
+                                      backgroundColor: b.technicianName.isNotEmpty
+                                          ? AppColors.hearth
+                                          : AppColors.textSubtle,
                                     ),
                                     const SizedBox(width: 12),
                                     Expanded(
@@ -287,7 +278,9 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            b.serviceName,
+                                            b.problemName.trim().isNotEmpty
+                                                ? '${b.problemName} · ${b.serviceName}'
+                                                : b.serviceName,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
@@ -333,9 +326,7 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                                               const SizedBox(width: 5),
                                               Expanded(
                                                 child: Text(
-                                                  _formatDateShort(
-                                                    b.preferredDatetime,
-                                                  ),
+                                                  '${b.bookingTypeLabel} · ${formatPreferredSchedule(b.preferredDatetime)}',
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,

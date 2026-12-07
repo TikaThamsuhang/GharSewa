@@ -37,7 +37,8 @@ class Quotation(TimeStampedModel):
     material_cost = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
     additional_cost = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
     total_amount = models.DecimalField(max_digits=12, decimal_places=2)
-    description = models.TextField()
+    items = models.JSONField(default=list, blank=True)
+    description = models.TextField(blank=True, default="")
     valid_until = models.DateTimeField()
     status = models.CharField(
         max_length=20,

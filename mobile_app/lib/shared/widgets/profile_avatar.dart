@@ -2,10 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/api_constants.dart';
 import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_theme.dart';
 
 /// Circular user/technician profile avatar that displays a resolved network
-/// photo when available and falls back cleanly to crisp monogram initials.
+/// photo when available and falls back cleanly to a default person icon.
 class ProfileAvatar extends StatelessWidget {
   const ProfileAvatar({
     super.key,
@@ -22,25 +21,15 @@ class ProfileAvatar extends StatelessWidget {
   final Color backgroundColor;
   final VoidCallback? onEditTap;
 
-  String _initials(String raw) {
-    final parts = raw.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
-
   @override
   Widget build(BuildContext context) {
     final resolved = ApiConstants.resolveMediaUrl(photoUrl);
     final diameter = radius * 2;
-    final initialsWidget = Center(
-      child: Text(
-        _initials(name),
-        style: TextStyle(
-          fontFamily: AppFontFamily.display,
-          fontSize: radius * 0.62,
-          fontWeight: FontWeight.w800,
-          color: Colors.white,
-        ),
+    final defaultAvatar = Center(
+      child: Icon(
+        Icons.person_rounded,
+        size: radius * 1.05,
+        color: Colors.white,
       ),
     );
 
@@ -59,13 +48,13 @@ class ProfileAvatar extends StatelessWidget {
               fit: BoxFit.cover,
               width: diameter,
               height: diameter,
-              errorBuilder: (_, _, _) => initialsWidget,
+              errorBuilder: (_, _, _) => defaultAvatar,
               loadingBuilder: (context, child, loadingProgress) {
                 if (loadingProgress == null) return child;
-                return initialsWidget;
+                return defaultAvatar;
               },
             )
-          : initialsWidget,
+          : defaultAvatar,
     );
 
     if (onEditTap == null) {
@@ -102,6 +91,68 @@ class ProfileAvatar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Full-bleed rectangular photo presentation for technician cards and detail
+/// pages. Centers and proportionally fills the frame (`BoxFit.cover`) without
+/// stretching or empty letterboxing, falling back cleanly to initials when
+/// no photo is uploaded yet.
+class RectangularProfilePhoto extends StatelessWidget {
+  const RectangularProfilePhoto({
+    super.key,
+    required this.name,
+    this.photoUrl,
+    this.borderRadius = 12,
+    this.backgroundColor = AppColors.primarySoft,
+    this.initialsSize = 22,
+  });
+
+  final String name;
+  final String? photoUrl;
+  final double borderRadius;
+  final Color backgroundColor;
+  final double initialsSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final resolved = ApiConstants.resolveMediaUrl(photoUrl);
+
+    final fallback = ColoredBox(
+      color: backgroundColor,
+      child: Center(
+        child: Container(
+          padding: EdgeInsets.all(initialsSize * 0.6),
+          decoration: const BoxDecoration(
+            color: AppColors.hearth,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            Icons.person_rounded,
+            size: initialsSize * 1.15,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: resolved != null
+          ? SizedBox.expand(
+              child: Image.network(
+                resolved,
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                errorBuilder: (_, _, _) => fallback,
+                loadingBuilder: (context, child, loadingProgress) {
+                  if (loadingProgress == null) return child;
+                  return fallback;
+                },
+              ),
+            )
+          : SizedBox.expand(child: fallback),
     );
   }
 }

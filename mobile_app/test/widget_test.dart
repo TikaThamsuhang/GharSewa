@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:gharsewa_app/app.dart';
+import 'package:gharsewa_app/core/constants/api_constants.dart';
 import 'package:gharsewa_app/core/networking/api_client.dart';
 import 'package:gharsewa_app/core/networking/api_exception.dart';
 import 'package:gharsewa_app/core/storage/token_storage.dart';
@@ -39,8 +40,11 @@ import 'package:gharsewa_app/shared/models/user_model.dart';
 import 'package:gharsewa_app/shared/services/health_service.dart';
 import 'package:gharsewa_app/shared/widgets/async_state_view.dart';
 import 'package:gharsewa_app/shared/widgets/gharsewa_loading_view.dart';
+import 'package:gharsewa_app/shared/widgets/notification_bell_bar.dart';
+import 'package:gharsewa_app/shared/widgets/profile_avatar.dart';
 import 'package:gharsewa_app/shared/widgets/profile_photo_editor_screen.dart';
 import 'package:gharsewa_app/shared/widgets/status_badge.dart';
+import 'package:gharsewa_app/shared/widgets/urgency_badge.dart';
 
 class _FakeTokenStorage extends TokenStorage {
   _FakeTokenStorage() : super(const FlutterSecureStorage());
@@ -94,8 +98,13 @@ class _FakeBookingCustomerRepository extends CustomerRepository {
     required String serviceId,
     required String addressId,
     required String bookingType,
-    required String description,
-    required DateTime preferredDatetime,
+    String problemName = '',
+    String description = '',
+    String customerNotes = '',
+    String urgency = 'NORMAL',
+    DateTime? preferredDatetime,
+    double? serviceLatitude,
+    double? serviceLongitude,
   }) async {
     return BookingModel(
       id: 'b-new',
@@ -105,6 +114,7 @@ class _FakeBookingCustomerRepository extends CustomerRepository {
       technicianName: 'Ramesh Tharu',
       technicianVerified: true,
       serviceName: 'Pipe Leak Repair',
+      problemName: problemName,
       address: const AddressModel(
         id: 'addr-1',
         label: 'Home',
@@ -116,7 +126,11 @@ class _FakeBookingCustomerRepository extends CustomerRepository {
         isDefault: true,
       ),
       description: description,
-      preferredDatetime: preferredDatetime.toUtc().toIso8601String(),
+      customerNotes: customerNotes,
+      urgency: urgency,
+      preferredDatetime: preferredDatetime?.toUtc().toIso8601String(),
+      serviceLatitude: serviceLatitude,
+      serviceLongitude: serviceLongitude,
       createdAt: '2026-12-07T10:00:00Z',
     );
   }
@@ -280,8 +294,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Pipe Leak Repair'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Quotation v1'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Quotation v1'), findsOneWidget);
     expect(find.text('NPR 1250.00'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Approve'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Approve'), findsOneWidget);
     expect(find.text('Reject'), findsOneWidget);
   });
@@ -590,8 +614,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('TRY SEARCHING'), findsOneWidget);
+    expect(find.byType(Wrap), findsOneWidget);
+    final chips = tester.widgetList<ActionChip>(find.byType(ActionChip)).toList();
+    expect(chips.length, inInclusiveRange(1, 8));
     expect(find.text('Pipe leak'), findsOneWidget);
     expect(find.text('All trades'), findsOneWidget);
+    expect(find.byType(RectangularProfilePhoto), findsOneWidget);
     expect(find.text('Ramesh Tharu'), findsOneWidget);
     expect(find.text('NPR 500 – 1200'), findsOneWidget);
   });
@@ -752,12 +780,24 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('Quote First'), findsOneWidget);
-    expect(find.text('Inspect First'), findsOneWidget);
+    expect(find.text('Booking Type'), findsOneWidget);
+    expect(find.text('Quote Required'), findsOneWidget);
+    expect(find.text('Inspection First'), findsOneWidget);
+    expect(find.text('Urgency'), findsOneWidget);
+    expect(find.text('Add Photos of the Problem'), findsWidgets);
     expect(find.text('Cash after completion'), findsOneWidget);
 
     await tester.enterText(
-      find.byType(TextFormField).last,
+      find.byType(TextFormField).first,
+      'Kitchen tap leak',
+    );
+    await tester.scrollUntilVisible(
+      find.byType(TextFormField).at(1),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
       'Kitchen tap is leaking continuously',
     );
     await tester.tap(find.text('Submit Booking Request'));
@@ -1287,9 +1327,9 @@ void main() {
     );
 
     await tester.pumpAndSettle();
-    // Guest lands on CustomerHomeScreen with main logo branding
+    // Guest lands on CustomerHomeScreen without top-header main logo
     expect(find.text('Namaste, Guest'), findsOneWidget);
-    expect(find.bySemanticsLabel('GHARSEWA Logo'), findsOneWidget);
+    expect(find.bySemanticsLabel('GHARSEWA Logo'), findsNothing);
 
     // Go to Guest Profile -> centered layout + push('/login')
     await tester.tap(find.text('Profile'));
@@ -1304,6 +1344,7 @@ void main() {
     await tester.tap(find.text('Sign In'));
     await tester.pumpAndSettle();
     expect(find.text('Welcome back'), findsOneWidget);
+    expect(find.bySemanticsLabel('GHARSEWA Logo'), findsOneWidget);
 
     // 1. Invalid credentials stay on Login and show error
     await tester.enterText(find.widgetWithText(TextFormField, 'Mobile Number'), '9800000009');
@@ -1479,6 +1520,544 @@ void main() {
     await tester.pumpAndSettle();
     expect(fakeTechRepo.deleteCalls, 1);
   });
+
+  testWidgets('NotificationBellWithPopup shows unread badge, temporary 4.5s detail tag, and keeps unread', (tester) async {
+    final container = ProviderContainer(
+      overrides: [
+        notificationsListProvider.overrideWith((ref) async {
+          return [
+            NotificationModel(
+              id: 'n-old',
+              title: 'Earlier Alert',
+              body: 'Previous update',
+              notificationType: 'GENERAL',
+              isRead: true,
+              createdAt: DateTime.now().subtract(const Duration(hours: 2)).toIso8601String(),
+            ),
+            NotificationModel(
+              id: 'n-new',
+              title: 'Quote Received',
+              body: 'Plumber sent NPR 1200 quote.',
+              notificationType: 'QUOTATION_SENT',
+              referenceId: 'b-1',
+              referenceType: 'BOOKING',
+              isRead: false,
+              createdAt: DateTime.now().toIso8601String(),
+            ),
+          ];
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            appBar: AppBar(
+              actions: [
+                NotificationBellWithPopup(
+                  isGuest: false,
+                  isTechnician: false,
+                  onTap: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Quote Received'), findsOneWidget);
+    expect(find.text('Plumber sent NPR 1200 quote.'), findsOneWidget);
+    expect(find.text('Just now'), findsOneWidget);
+
+    // Wait 5 seconds -> temporary popup auto-dismisses, unread count remains 1
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('Quote Received'), findsNothing);
+    expect(find.text('1'), findsOneWidget);
+  });
+
+  testWidgets('CustomerBookingsTab shows technician photo avatar and refreshes on pull & tab re-tap', (tester) async {
+    int fetchCount = 0;
+    const custUser = UserModel(
+      id: 'cust-r',
+      phoneNumber: '+9779800000010',
+      firstName: 'Nabin',
+      lastName: 'KC',
+      fullName: 'Nabin KC',
+      role: 'CUSTOMER',
+      phoneVerified: true,
+      isActive: true,
+    );
+    const addr = AddressModel(
+      id: 'a-1',
+      label: 'Home',
+      streetAddress: 'New Road',
+      wardNumber: 15,
+      city: 'Ghorahi',
+      district: 'Dang',
+      province: 'Lumbini',
+      isDefault: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(const AuthState(status: AuthStatus.authenticated, user: custUser)),
+          ),
+          customerCategoriesProvider.overrideWith((ref) async => const []),
+          customerAddressesProvider.overrideWith((ref) async => [addr]),
+          notificationsListProvider.overrideWith((ref) async => const []),
+          verifiedTechniciansProvider(const TechnicianSearchParams()).overrideWith((ref) async => const []),
+          customerBookingsProvider.overrideWith((ref) async {
+            fetchCount++;
+            return [
+              const BookingModel(
+                id: 'bk-photo-1',
+                bookingType: 'QUOTE_REQUIRED',
+                status: 'CONFIRMED',
+                technicianId: 't-1',
+                technicianName: 'Ramesh Tharu',
+                technicianVerified: true,
+                technicianPhoto: '/media/profiles/photos/ramesh.png',
+                serviceName: 'Pipe Repair',
+                address: addr,
+                description: 'Fix kitchen sink',
+                preferredDatetime: '2026-12-08T10:00:00Z',
+                createdAt: '2026-12-07T08:00:00Z',
+              ),
+            ];
+          }),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const CustomerHomeScreen()),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    final initialFetches = fetchCount;
+
+    // Tap Bookings tab -> fetches latest data
+    await tester.tap(find.text('Bookings'));
+    await tester.pumpAndSettle();
+    expect(fetchCount, greaterThan(initialFetches));
+    expect(find.text('Ramesh Tharu'), findsOneWidget);
+    expect(find.byType(ProfileAvatar), findsOneWidget);
+
+    // Re-tap active Bookings tab -> triggers fresh fetch
+    final beforeRetap = fetchCount;
+    await tester.tap(find.text('Bookings'));
+    await tester.pumpAndSettle();
+    expect(fetchCount, greaterThan(beforeRetap));
+  });
+
+  testWidgets('Before and After Photos remain visible on Completed BookingDetail and TechnicianBookingDetail', (tester) async {
+    const addr = AddressModel(
+      id: 'a-2',
+      label: 'Home',
+      streetAddress: 'Sahid Gate',
+      wardNumber: 14,
+      city: 'Ghorahi',
+      district: 'Dang',
+      province: 'Lumbini',
+      isDefault: true,
+    );
+    const completedBooking = BookingModel(
+      id: 'b-comp-photos',
+      bookingType: 'INSPECTION_FIRST',
+      status: 'COMPLETED',
+      technicianId: 't-1',
+      technicianName: 'Hari Oli',
+      technicianVerified: true,
+      serviceName: 'AC Servicing',
+      address: addr,
+      description: 'Annual AC clean',
+      preferredDatetime: '2026-12-07T09:00:00Z',
+      finalPrice: '1500.00',
+      attachments: [
+        BookingAttachmentModel(
+          id: 'att-1',
+          uploadedByName: 'Hari Oli',
+          fileUrl: '/media/bookings/before.jpg',
+          attachmentType: 'BEFORE_PHOTO',
+          description: 'Dirty filter before cleaning',
+          createdAt: '2026-12-07T09:15:00Z',
+        ),
+        BookingAttachmentModel(
+          id: 'att-2',
+          uploadedByName: 'Hari Oli',
+          fileUrl: '/media/bookings/after.jpg',
+          attachmentType: 'AFTER_PHOTO',
+          description: 'Clean fins after service',
+          createdAt: '2026-12-07T10:30:00Z',
+        ),
+      ],
+      createdAt: '2026-12-07T08:00:00Z',
+    );
+
+    // 1. Customer BookingDetailScreen in COMPLETED state shows Before & After sections
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookingDetailProvider('b-comp-photos').overrideWith((ref) async => completedBooking),
+          bookingQuotationsProvider('b-comp-photos').overrideWith((ref) async => const []),
+          bookingHistoryProvider('b-comp-photos').overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const BookingDetailScreen(bookingId: 'b-comp-photos'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('After Work Photos'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Before Work Photos'), findsOneWidget);
+    expect(find.text('After Work Photos'), findsOneWidget);
+    expect(find.text('BEFORE'), findsOneWidget);
+    expect(find.text('AFTER'), findsOneWidget);
+
+    // 2. TechnicianBookingDetailScreen in COMPLETED state retains both photo sections (read-only)
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookingDetailProvider('b-comp-photos').overrideWith((ref) async => completedBooking),
+          bookingQuotationsProvider('b-comp-photos').overrideWith((ref) async => const []),
+          bookingHistoryProvider('b-comp-photos').overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const TechnicianBookingDetailScreen(bookingId: 'b-comp-photos'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('After Work Photos'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Before Work Photos'), findsOneWidget);
+    expect(find.text('After Work Photos'), findsOneWidget);
+    expect(find.text('Add Before Photo'), findsNothing);
+    expect(find.text('Add After Photo'), findsNothing);
+  });
+
+  test('resolveMediaUrl normalizes loopback hosts and models parse new booking/quotation fields', () {
+    final baseUri = Uri.parse(ApiConstants.baseUrl);
+    final normalized = ApiConstants.resolveMediaUrl('http://127.0.0.1:8000/media/profiles/tech.jpg');
+    expect(normalized, isNotNull);
+    final resolvedUri = Uri.parse(normalized!);
+    expect(resolvedUri.host, baseUri.host);
+    expect(resolvedUri.path, '/media/profiles/tech.jpg');
+
+    final parsedBooking = BookingModel.fromJson({
+      'id': 'b-101',
+      'booking_type': 'QUOTE_REQUIRED',
+      'status': 'ACCEPTED',
+      'customer_name': 'Sita Pun',
+      'customer_photo': 'http://localhost:8000/media/profiles/sita.jpg',
+      'technician': 'tech-1',
+      'technician_name': 'Ramesh Tharu',
+      'technician_verified': true,
+      'service_name': 'Electrical Repair',
+      'problem_name': 'MCB Tripping',
+      'address': {
+        'id': 'addr-1',
+        'label': 'Home',
+        'street_address': 'Tulsipur Chowk',
+        'ward_number': 15,
+        'city': 'Ghorahi',
+        'district': 'Dang',
+        'province': 'Lumbini',
+        'is_default': true,
+      },
+      'description': 'Breaker trips every morning',
+      'customer_notes': 'Call before arrival',
+      'urgency': 'HIGH',
+      'preferred_datetime': null,
+      'service_latitude': '28.045000',
+      'service_longitude': '82.490000',
+      'created_at': '2026-12-07T09:00:00Z',
+    });
+
+    expect(parsedBooking.customerName, 'Sita Pun');
+    expect(parsedBooking.problemName, 'MCB Tripping');
+    expect(parsedBooking.customerNotes, 'Call before arrival');
+    expect(parsedBooking.urgency, 'HIGH');
+    expect(parsedBooking.preferredDatetime, isNull);
+    expect(parsedBooking.serviceLatitude, 28.045);
+    expect(parsedBooking.bookingTypeLabel, 'Quote Required');
+    expect(formatPreferredSchedule(parsedBooking.preferredDatetime), 'Not specified');
+
+    final parsedQuote = QuotationModel.fromJson({
+      'id': 'q-101',
+      'booking_id': 'b-101',
+      'version': 1,
+      'labour_cost': '500.00',
+      'material_cost': '700.00',
+      'additional_cost': '0.00',
+      'total_amount': '1200.00',
+      'description': '',
+      'valid_until': '2026-12-09T12:00:00Z',
+      'status': 'PENDING',
+      'items': [
+        {
+          'name': 'PVC Valve',
+          'description': 'Brass 1-inch',
+          'quantity': 2,
+          'unit_price': '350.00',
+          'total': '700.00',
+        },
+      ],
+    });
+    expect(parsedQuote.description, '');
+    expect(parsedQuote.items.length, 1);
+    expect(parsedQuote.items.first.name, 'PVC Valve');
+    expect(parsedQuote.items.first.total, '700.00');
+  });
+
+  testWidgets('Default profile avatars show person icon instead of text initials', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(
+          body: Row(
+            children: [
+              ProfileAvatar(name: 'Sita Pun', photoUrl: null, radius: 22),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: RectangularProfilePhoto(name: 'Ramesh Tharu', photoUrl: null),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.person_rounded), findsNWidgets(2));
+    expect(find.text('SP'), findsNothing);
+    expect(find.text('RT'), findsNothing);
+  });
+
+  testWidgets('Quotation dialog confirms summary, preserves inputs on Cancel, and submits empty message', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final fakeRepo = _FakeQuotationTechnicianRepo();
+    const booking = BookingModel(
+      id: 'b-quote-99',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'ACCEPTED',
+      customerName: 'Sita Pun',
+      customerPhone: '+9779800000001',
+      technicianId: 'tech-1',
+      technicianName: 'Hari Oli',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      problemName: 'Kitchen Pipe Leak',
+      address: AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      description: 'Leaking under sink',
+      customerNotes: 'Call before arriving',
+      urgency: 'URGENT',
+      preferredDatetime: null,
+      createdAt: '2026-12-07T08:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          technicianRepositoryProvider.overrideWithValue(fakeRepo),
+          bookingDetailProvider('b-quote-99').overrideWith((ref) async => booking),
+          bookingQuotationsProvider('b-quote-99').overrideWith((ref) async => const []),
+          bookingHistoryProvider('b-quote-99').overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const TechnicianBookingDetailScreen(bookingId: 'b-quote-99'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sita Pun'), findsOneWidget);
+    expect(find.text('Kitchen Pipe Leak'), findsOneWidget);
+    expect(find.text('Urgent'), findsOneWidget);
+    expect(find.text('Call before arriving'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Submit Itemized Quotation'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('Submit Itemized Quotation'));
+    await tester.pumpAndSettle();
+
+    // Fill Item 1 & Labour, leave Optional Message / Note empty
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Item Name'),
+      'PVC Valve',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Item Description (optional)'),
+      'Brass 1-inch valve',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Qty'),
+      '2',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Unit Price (NPR)'),
+      '350',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Labour / Service Charge (NPR, optional)'),
+      '300',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Send Quotation'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Are you sure you want to send this quotation?'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog).last,
+        matching: find.text('PVC Valve'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog).last,
+        matching: find.text('Brass 1-inch valve'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('NPR 700.00'), findsWidgets);
+    expect(find.text('NPR 300.00'), findsOneWidget);
+    expect(find.text('NPR 1000.00'), findsOneWidget);
+    expect(fakeRepo.submitCalls, 0);
+
+    // Cancel confirmation and verify values remain on form
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Are you sure you want to send this quotation?'), findsNothing);
+    expect(find.text('PVC Valve'), findsWidgets);
+    expect(find.text('350'), findsOneWidget);
+    expect(fakeRepo.submitCalls, 0);
+
+    // Edit labour to 500 and confirm submission with empty optional message
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Labour / Service Charge (NPR, optional)'),
+      '500',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Send Quotation'));
+    await tester.pumpAndSettle();
+    expect(find.text('NPR 1200.00'), findsOneWidget);
+
+    await tester.tap(find.text('Confirm & Send'));
+    await tester.pumpAndSettle();
+
+    expect(fakeRepo.submitCalls, 1);
+    expect(fakeRepo.lastDescription, '');
+    expect(fakeRepo.lastLabourCost, '500.00');
+    expect(fakeRepo.lastMaterialCost, '700.00');
+    expect(fakeRepo.lastItems.length, 1);
+    expect(find.text('Quotation sent to customer!'), findsOneWidget);
+  });
+
+  testWidgets('BookingDetailScreen renders Problem Name, Urgency, Important Notes, and Problem Photos', (tester) async {
+    const booking = BookingModel(
+      id: 'b-cust-full',
+      bookingType: 'INSPECTION_FIRST',
+      status: 'REQUESTED',
+      technicianId: 'tech-1',
+      technicianName: 'Ramesh Tharu',
+      technicianVerified: true,
+      serviceName: 'AC Servicing',
+      problemName: 'Indoor Unit Leaking',
+      address: AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      description: 'Water dripping onto wall',
+      customerNotes: 'Gate code 1234',
+      urgency: 'HIGH',
+      preferredDatetime: null,
+      attachments: [
+        BookingAttachmentModel(
+          id: 'att-cust-1',
+          fileUrl: '/media/bookings/leak.jpg',
+          attachmentType: 'CUSTOMER_PHOTO',
+          createdAt: '2026-12-07T09:00:00Z',
+        ),
+      ],
+      createdAt: '2026-12-07T09:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookingDetailProvider('b-cust-full').overrideWith((ref) async => booking),
+          bookingQuotationsProvider('b-cust-full').overrideWith((ref) async => const []),
+          bookingHistoryProvider('b-cust-full').overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const BookingDetailScreen(bookingId: 'b-cust-full'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Indoor Unit Leaking'), findsOneWidget);
+    expect(find.text('Inspection First'), findsOneWidget);
+    expect(find.text('High'), findsOneWidget);
+    expect(find.text('Not specified'), findsOneWidget);
+    expect(find.text('Gate code 1234'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Customer Problem Photos'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Customer Problem Photos'), findsOneWidget);
+  });
 }
 
 class _ScriptedAuthRepository extends AuthRepository {
@@ -1625,5 +2204,34 @@ class _FakeTechnicianRepo extends TechnicianRepository {
   Future<void> deleteServiceOffering(String id) async {
     deleteCalls++;
     _services = _services.where((s) => s.id != id).toList();
+  }
+}
+
+class _FakeQuotationTechnicianRepo extends TechnicianRepository {
+  _FakeQuotationTechnicianRepo() : super(ApiClient(_FakeTokenStorage()));
+
+  int submitCalls = 0;
+  String lastLabourCost = '';
+  String lastMaterialCost = '';
+  String lastAdditionalCost = '';
+  String lastDescription = '';
+  List<QuotationItemModel> lastItems = const [];
+
+  @override
+  Future<void> submitQuotation(
+    String bookingId, {
+    required String labourCost,
+    required String materialCost,
+    required String additionalCost,
+    List<QuotationItemModel> items = const [],
+    String description = '',
+    required DateTime validUntil,
+  }) async {
+    submitCalls++;
+    lastLabourCost = labourCost;
+    lastMaterialCost = materialCost;
+    lastAdditionalCost = additionalCost;
+    lastDescription = description;
+    lastItems = items;
   }
 }

@@ -235,6 +235,7 @@ class AppTheme {
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
+        height: 84,
         backgroundColor: AppColors.surface,
         indicatorColor: AppColors.primarySoft,
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
@@ -242,6 +243,7 @@ class AppTheme {
           return TextStyle(
             fontFamily: AppFontFamily.body,
             fontSize: 12,
+            height: 1.1,
             fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
             color: isSelected ? AppColors.primary : AppColors.textSecondary,
           );

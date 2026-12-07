@@ -18,15 +18,32 @@ class ApiConstants {
     return 'http://127.0.0.1:8000/api/v1';
   }
 
-  /// Resolves relative Django `/media/...` paths into full URLs using the active server origin.
+  /// Resolves relative Django `/media/...` paths and rewrites local loopback hosts
+  /// (`127.0.0.1` / `localhost`) to match the active server origin (e.g. `10.0.2.2`).
   static String? resolveMediaUrl(String? rawUrl) {
     if (rawUrl == null || rawUrl.trim().isEmpty) return null;
     final trimmed = rawUrl.trim();
+    final baseUri = Uri.parse(baseUrl);
+    final origin = '${baseUri.scheme}://${baseUri.host}${baseUri.hasPort ? ':${baseUri.port}' : ''}';
+
     if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      final parsed = Uri.tryParse(trimmed);
+      if (parsed != null &&
+          (parsed.host == '127.0.0.1' ||
+              parsed.host == 'localhost' ||
+              parsed.host == '10.0.2.2') &&
+          parsed.host != baseUri.host) {
+        return parsed
+            .replace(
+              scheme: baseUri.scheme,
+              host: baseUri.host,
+              port: baseUri.hasPort ? baseUri.port : null,
+            )
+            .toString();
+      }
       return trimmed;
     }
-    final uri = Uri.parse(baseUrl);
-    final origin = '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}';
+
     final path = trimmed.startsWith('/') ? trimmed : '/$trimmed';
     return '$origin$path';
   }

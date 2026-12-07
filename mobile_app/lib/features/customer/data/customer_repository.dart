@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -147,8 +149,13 @@ class CustomerRepository {
     required String serviceId,
     required String addressId,
     required String bookingType,
-    required String description,
-    required DateTime preferredDatetime,
+    String problemName = '',
+    String description = '',
+    String customerNotes = '',
+    String urgency = 'NORMAL',
+    DateTime? preferredDatetime,
+    double? serviceLatitude,
+    double? serviceLongitude,
   }) async {
     try {
       final resp = await _client.dio.post(
@@ -158,11 +165,41 @@ class CustomerRepository {
           'service_id': serviceId,
           'address_id': addressId,
           'booking_type': bookingType,
+          'problem_name': problemName,
           'description': description,
-          'preferred_datetime': preferredDatetime.toUtc().toIso8601String(),
+          'customer_notes': customerNotes,
+          'urgency': urgency,
+          if (preferredDatetime != null)
+            'preferred_datetime': preferredDatetime.toUtc().toIso8601String(),
+          if (serviceLatitude != null)
+            'service_latitude': serviceLatitude.toStringAsFixed(6),
+          if (serviceLongitude != null)
+            'service_longitude': serviceLongitude.toStringAsFixed(6),
         },
       );
       return BookingModel.fromJson(_client.unwrapData<Map<String, dynamic>>(resp));
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<void> uploadCustomerProblemPhoto(
+    String bookingId, {
+    required Uint8List bytes,
+    required String fileName,
+    String description = '',
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+        'attachment_type': 'CUSTOMER_PHOTO',
+        'description': description,
+      });
+      await _client.dio.post(
+        '${ApiConstants.bookings}$bookingId/attachments/',
+        data: formData,
+        options: Options(contentType: 'multipart/form-data'),
+      );
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
     }

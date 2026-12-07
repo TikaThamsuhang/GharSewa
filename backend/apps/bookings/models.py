@@ -39,6 +39,13 @@ class AttachmentType(models.TextChoices):
     AFTER_PHOTO = "AFTER_PHOTO", "After Work Photo"
 
 
+class UrgencyLevel(models.TextChoices):
+    LOW = "LOW", "Low"
+    NORMAL = "NORMAL", "Normal"
+    HIGH = "HIGH", "High"
+    URGENT = "URGENT", "Urgent"
+
+
 class Booking(TimeStampedModel):
     """
     Core service booking connecting a customer, verified technician, service, and address.
@@ -83,8 +90,17 @@ class Booking(TimeStampedModel):
         default=BookingStatus.REQUESTED,
         db_index=True,
     )
-    description = models.TextField()
-    preferred_datetime = models.DateTimeField()
+    problem_name = models.CharField(max_length=160, blank=True, default="")
+    description = models.TextField(blank=True, default="")
+    customer_notes = models.TextField(blank=True, default="")
+    urgency = models.CharField(
+        max_length=16,
+        choices=UrgencyLevel.choices,
+        default=UrgencyLevel.NORMAL,
+    )
+    preferred_datetime = models.DateTimeField(null=True, blank=True)
+    service_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    service_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     inspection_scheduled_at = models.DateTimeField(null=True, blank=True)
     inspection_completed_at = models.DateTimeField(null=True, blank=True)
     inspection_notes = models.TextField(blank=True)

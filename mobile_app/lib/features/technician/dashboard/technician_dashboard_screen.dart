@@ -9,10 +9,12 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_loading_view.dart';
+import '../../../shared/widgets/notification_bell_bar.dart';
 import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/profile_photo_picker.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../authentication/presentation/auth_controller.dart';
+import '../../customer/notifications/notifications_screen.dart';
 import '../data/technician_repository.dart';
 import '../profile/technician_verification_screen.dart';
 import '../requests/technician_requests_tab.dart';
@@ -37,6 +39,28 @@ class _TechnicianDashboardScreenState
       3 => 'Profile',
       _ => 'GHARSEWA Technician',
     };
+  }
+
+  void _refreshTabData(int idx) {
+    switch (idx) {
+      case 0:
+        ref.invalidate(techOwnProfileProvider);
+        ref.invalidate(technicianBookingsProvider);
+        ref.invalidate(notificationsListProvider);
+        break;
+      case 1:
+        ref.invalidate(technicianBookingsProvider);
+        ref.invalidate(notificationsListProvider);
+        break;
+      case 2:
+        ref.invalidate(techOwnProfileProvider);
+        ref.invalidate(activeServicesCatalogProvider);
+        break;
+      case 3:
+        ref.invalidate(techOwnProfileProvider);
+        ref.invalidate(notificationsListProvider);
+        break;
+    }
   }
 
   @override
@@ -66,6 +90,11 @@ class _TechnicianDashboardScreenState
             ref.invalidate(techOwnProfileProvider);
           }
         },
+        onRefreshProfile: () async {
+          ref.invalidate(techOwnProfileProvider);
+          ref.invalidate(notificationsListProvider);
+          await ref.read(techOwnProfileProvider.future).catchError((_) => throw Exception());
+        },
         onLogout: () => ref.read(authControllerProvider.notifier).logout(),
       ),
     ];
@@ -87,13 +116,10 @@ class _TechnicianDashboardScreenState
           child: Divider(height: 1, thickness: 1, color: AppColors.borderSoft),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Notifications',
-            icon: const Icon(
-              Icons.notifications_outlined,
-              color: AppColors.hearth,
-            ),
-            onPressed: () => context.push('/technician/notifications'),
+          NotificationBellWithPopup(
+            isGuest: false,
+            isTechnician: true,
+            onTap: () => context.push('/technician/notifications'),
           ),
         ],
       ),
@@ -104,7 +130,12 @@ class _TechnicianDashboardScreenState
         ),
         child: NavigationBar(
           selectedIndex: _tabIndex,
-          onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+          onDestinationSelected: (idx) {
+            if (_tabIndex != idx) {
+              setState(() => _tabIndex = idx);
+            }
+            _refreshTabData(idx);
+          },
           destinations: const [
             NavigationDestination(
               icon: Icon(Icons.dashboard_outlined),
@@ -153,9 +184,11 @@ class _TechnicianOverviewTab extends ConsumerWidget {
       onRefresh: () async {
         ref.invalidate(technicianBookingsProvider);
         ref.invalidate(techOwnProfileProvider);
+        ref.invalidate(notificationsListProvider);
         await ref.read(techOwnProfileProvider.future);
       },
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.lg,
           AppSpacing.md,
@@ -164,9 +197,9 @@ class _TechnicianOverviewTab extends ConsumerWidget {
         ),
         children: [
           profileAsync.when(
-            loading: () => const SizedBox(
-              height: 260,
-              child: GharSewaLoadingView(),
+            loading: () => ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 260),
+              child: const GharSewaLoadingView(),
             ),
             error: (err, _) => AsyncStateView(
               icon: Icons.wifi_off_rounded,
@@ -547,6 +580,7 @@ class _TechnicianProfileTab extends ConsumerWidget {
     required this.phone,
     this.profilePhoto,
     required this.onEditPhotoTap,
+    required this.onRefreshProfile,
     required this.onLogout,
   });
 
@@ -554,6 +588,7 @@ class _TechnicianProfileTab extends ConsumerWidget {
   final String phone;
   final String? profilePhoto;
   final VoidCallback onEditPhotoTap;
+  final Future<void> Function() onRefreshProfile;
   final VoidCallback onLogout;
 
   Future<void> _editBioDialog(BuildContext context, WidgetRef ref) async {
@@ -613,8 +648,16 @@ class _TechnicianProfileTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: () async {
+        try {
+          await onRefreshProfile();
+        } catch (_) {}
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
         AppSpacing.lg,
         AppSpacing.md,
         AppSpacing.lg,
@@ -786,7 +829,8 @@ class _TechnicianProfileTab extends ConsumerWidget {
           icon: Icons.logout_rounded,
           onPressed: onLogout,
         ),
-      ],
+        ],
+      ),
     );
   }
 }

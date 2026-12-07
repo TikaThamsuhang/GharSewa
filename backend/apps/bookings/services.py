@@ -18,6 +18,7 @@ from .models import (
     BookingAttachment,
     BookingStatus,
     BookingType,
+    UrgencyLevel,
 )
 
 CANCELLABLE_STATUSES = {
@@ -123,8 +124,13 @@ def create_booking(
     service,
     address,
     booking_type: str,
-    description: str,
-    preferred_datetime,
+    problem_name: str = "",
+    description: str = "",
+    customer_notes: str = "",
+    urgency: str = UrgencyLevel.NORMAL,
+    preferred_datetime=None,
+    service_latitude=None,
+    service_longitude=None,
 ) -> Booking:
     """Create a booking request after validating verified technician, active service, and address ownership."""
     if customer.role != UserRole.CUSTOMER:
@@ -179,8 +185,13 @@ def create_booking(
         service=service,
         address=address,
         booking_type=booking_type,
-        description=description.strip(),
+        problem_name=(problem_name or "").strip(),
+        description=(description or "").strip(),
+        customer_notes=(customer_notes or "").strip(),
+        urgency=urgency or UrgencyLevel.NORMAL,
         preferred_datetime=preferred_datetime,
+        service_latitude=service_latitude,
+        service_longitude=service_longitude,
         status=BookingStatus.REQUESTED,
     )
     record_booking_activity(

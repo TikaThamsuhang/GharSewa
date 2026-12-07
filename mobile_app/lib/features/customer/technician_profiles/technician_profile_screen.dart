@@ -145,11 +145,22 @@ class _TechnicianProfileScreenState
                               ),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          ProfileAvatar(
-                            name: tech.fullName,
-                            photoUrl: tech.profilePhoto,
-                            radius: 36,
+                          const SizedBox(height: 12),
+                          Container(
+                            height: 176,
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: RectangularProfilePhoto(
+                              name: tech.fullName,
+                              photoUrl: tech.profilePhoto,
+                              borderRadius: 15,
+                              initialsSize: 28,
+                            ),
                           ),
                         ],
                       ),

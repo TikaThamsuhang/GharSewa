@@ -22,6 +22,7 @@ class QuotationSerializer(serializers.ModelSerializer):
             "material_cost",
             "additional_cost",
             "total_amount",
+            "items",
             "description",
             "valid_until",
             "status",
@@ -33,11 +34,34 @@ class QuotationSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class QuotationItemSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=160)
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+    quantity = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        default=Decimal("1"),
+    )
+    unit_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+    )
+    total = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.00"),
+        required=False,
+    )
+
+
 class QuotationCreateSerializer(serializers.Serializer):
     labour_cost = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
         min_value=Decimal("0.00"),
+        default=Decimal("0.00"),
     )
     material_cost = serializers.DecimalField(
         max_digits=12,
@@ -51,7 +75,8 @@ class QuotationCreateSerializer(serializers.Serializer):
         min_value=Decimal("0.00"),
         default=Decimal("0.00"),
     )
-    description = serializers.CharField()
+    items = QuotationItemSerializer(many=True, required=False, default=list)
+    description = serializers.CharField(required=False, allow_blank=True, allow_null=True, default="")
     valid_until = serializers.DateTimeField()
 
 

@@ -209,6 +209,8 @@ class AddressModel {
     required this.city,
     required this.district,
     required this.province,
+    this.latitude,
+    this.longitude,
     required this.isDefault,
   });
 
@@ -219,6 +221,8 @@ class AddressModel {
   final String city;
   final String district;
   final String province;
+  final double? latitude;
+  final double? longitude;
   final bool isDefault;
 
   String get fullLine {
@@ -235,7 +239,42 @@ class AddressModel {
       city: (json['city'] ?? 'Ghorahi').toString(),
       district: (json['district'] ?? 'Dang').toString(),
       province: (json['province'] ?? 'Lumbini').toString(),
+      latitude: json['latitude'] == null
+          ? null
+          : double.tryParse(json['latitude'].toString()),
+      longitude: json['longitude'] == null
+          ? null
+          : double.tryParse(json['longitude'].toString()),
       isDefault: json['is_default'] == true,
+    );
+  }
+}
+
+class BookingAttachmentModel {
+  const BookingAttachmentModel({
+    required this.id,
+    this.uploadedByName,
+    required this.fileUrl,
+    required this.attachmentType,
+    this.description = '',
+    required this.createdAt,
+  });
+
+  final String id;
+  final String? uploadedByName;
+  final String fileUrl;
+  final String attachmentType;
+  final String description;
+  final String createdAt;
+
+  factory BookingAttachmentModel.fromJson(Map<String, dynamic> json) {
+    return BookingAttachmentModel(
+      id: json['id'].toString(),
+      uploadedByName: json['uploaded_by_name']?.toString(),
+      fileUrl: (json['file'] ?? '').toString(),
+      attachmentType: (json['attachment_type'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      createdAt: (json['created_at'] ?? '').toString(),
     );
   }
 }
@@ -245,13 +284,22 @@ class BookingModel {
     required this.id,
     required this.bookingType,
     required this.status,
+    this.customerName = '',
+    this.customerPhone = '',
+    this.customerPhoto,
     required this.technicianId,
     required this.technicianName,
     required this.technicianVerified,
+    this.technicianPhoto,
     required this.serviceName,
+    this.problemName = '',
     required this.address,
-    required this.description,
-    required this.preferredDatetime,
+    this.description = '',
+    this.customerNotes = '',
+    this.urgency = 'NORMAL',
+    this.preferredDatetime,
+    this.serviceLatitude,
+    this.serviceLongitude,
     this.inspectionScheduledAt,
     this.inspectionCompletedAt,
     this.inspectionNotes = '',
@@ -266,19 +314,29 @@ class BookingModel {
     this.cancellationReason = '',
     this.disputeReason = '',
     this.resolutionNote = '',
+    this.attachments = const [],
     required this.createdAt,
   });
 
   final String id;
   final String bookingType;
   final String status;
+  final String customerName;
+  final String customerPhone;
+  final String? customerPhoto;
   final String technicianId;
   final String technicianName;
   final bool technicianVerified;
+  final String? technicianPhoto;
   final String serviceName;
+  final String problemName;
   final AddressModel address;
   final String description;
-  final String preferredDatetime;
+  final String customerNotes;
+  final String urgency;
+  final String? preferredDatetime;
+  final double? serviceLatitude;
+  final double? serviceLongitude;
   final String? inspectionScheduledAt;
   final String? inspectionCompletedAt;
   final String inspectionNotes;
@@ -293,20 +351,42 @@ class BookingModel {
   final String cancellationReason;
   final String disputeReason;
   final String resolutionNote;
+  final List<BookingAttachmentModel> attachments;
   final String createdAt;
+
+  String get bookingTypeLabel =>
+      bookingType == 'INSPECTION_FIRST' ? 'Inspection First' : 'Quote Required';
+
+  List<BookingAttachmentModel> get beforePhotos =>
+      attachments.where((a) => a.attachmentType == 'BEFORE_PHOTO').toList();
+
+  List<BookingAttachmentModel> get afterPhotos =>
+      attachments.where((a) => a.attachmentType == 'AFTER_PHOTO').toList();
+
+  List<BookingAttachmentModel> get customerPhotos =>
+      attachments.where((a) => a.attachmentType == 'CUSTOMER_PHOTO').toList();
 
   factory BookingModel.fromJson(Map<String, dynamic> json) {
     return BookingModel(
       id: json['id'].toString(),
       bookingType: (json['booking_type'] ?? 'QUOTE_REQUIRED').toString(),
       status: (json['status'] ?? 'REQUESTED').toString(),
+      customerName: (json['customer_name'] ?? '').toString(),
+      customerPhone: (json['customer_phone'] ?? '').toString(),
+      customerPhoto: json['customer_photo']?.toString(),
       technicianId: (json['technician_id'] ?? '').toString(),
       technicianName: (json['technician_name'] ?? '').toString(),
       technicianVerified: json['technician_verified'] == true,
+      technicianPhoto: json['technician_photo']?.toString(),
       serviceName: (json['service_name'] ?? '').toString(),
+      problemName: (json['problem_name'] ?? '').toString(),
       address: AddressModel.fromJson(json['address'] as Map<String, dynamic>),
       description: (json['description'] ?? '').toString(),
-      preferredDatetime: (json['preferred_datetime'] ?? '').toString(),
+      customerNotes: (json['customer_notes'] ?? '').toString(),
+      urgency: (json['urgency'] ?? 'NORMAL').toString(),
+      preferredDatetime: json['preferred_datetime']?.toString(),
+      serviceLatitude: double.tryParse((json['service_latitude'] ?? '').toString()),
+      serviceLongitude: double.tryParse((json['service_longitude'] ?? '').toString()),
       inspectionScheduledAt: json['inspection_scheduled_at']?.toString(),
       inspectionCompletedAt: json['inspection_completed_at']?.toString(),
       inspectionNotes: (json['inspection_notes'] ?? '').toString(),
@@ -321,6 +401,9 @@ class BookingModel {
       cancellationReason: (json['cancellation_reason'] ?? '').toString(),
       disputeReason: (json['dispute_reason'] ?? '').toString(),
       resolutionNote: (json['resolution_note'] ?? '').toString(),
+      attachments: (json['attachments'] as List<dynamic>? ?? [])
+          .map((e) => BookingAttachmentModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
       createdAt: (json['created_at'] ?? '').toString(),
     );
   }
@@ -358,6 +441,40 @@ class BookingActivityLogModel {
   }
 }
 
+class QuotationItemModel {
+  const QuotationItemModel({
+    required this.name,
+    this.description = '',
+    this.quantity = 1,
+    required this.unitPrice,
+    required this.total,
+  });
+
+  final String name;
+  final String description;
+  final double quantity;
+  final String unitPrice;
+  final String total;
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'description': description,
+        'quantity': quantity,
+        'unit_price': unitPrice,
+        'total': total,
+      };
+
+  factory QuotationItemModel.fromJson(Map<String, dynamic> json) {
+    return QuotationItemModel(
+      name: (json['name'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+      quantity: double.tryParse((json['quantity'] ?? '1').toString()) ?? 1,
+      unitPrice: (json['unit_price'] ?? '0.00').toString(),
+      total: (json['total'] ?? '0.00').toString(),
+    );
+  }
+}
+
 class QuotationModel {
   const QuotationModel({
     required this.id,
@@ -367,7 +484,8 @@ class QuotationModel {
     required this.materialCost,
     required this.additionalCost,
     required this.totalAmount,
-    required this.description,
+    this.items = const [],
+    this.description = '',
     required this.validUntil,
     required this.status,
     this.rejectionReason = '',
@@ -381,6 +499,7 @@ class QuotationModel {
   final String materialCost;
   final String additionalCost;
   final String totalAmount;
+  final List<QuotationItemModel> items;
   final String description;
   final String validUntil;
   final String status;
@@ -396,6 +515,9 @@ class QuotationModel {
       materialCost: (json['material_cost'] ?? '0.00').toString(),
       additionalCost: (json['additional_cost'] ?? '0.00').toString(),
       totalAmount: (json['total_amount'] ?? '0.00').toString(),
+      items: (json['items'] as List<dynamic>? ?? [])
+          .map((e) => QuotationItemModel.fromJson(e as Map<String, dynamic>))
+          .toList(),
       description: (json['description'] ?? '').toString(),
       validUntil: (json['valid_until'] ?? '').toString(),
       status: (json['status'] ?? 'PENDING').toString(),

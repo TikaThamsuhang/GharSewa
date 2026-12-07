@@ -49,6 +49,7 @@ class TechnicianEarningsScreen extends ConsumerWidget {
             color: AppColors.primary,
             onRefresh: () => ref.refresh(technicianEarningsProvider.future),
             child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.lg,
                 AppSpacing.sm,

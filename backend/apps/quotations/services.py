@@ -28,10 +28,11 @@ def submit_quotation(
     *,
     booking: Booking,
     technician_user,
-    labour_cost: Decimal,
-    material_cost: Decimal,
-    additional_cost: Decimal,
-    description: str,
+    labour_cost: Decimal = Decimal("0.00"),
+    material_cost: Decimal = Decimal("0.00"),
+    additional_cost: Decimal = Decimal("0.00"),
+    items: list | None = None,
+    description: str | None = "",
     valid_until,
 ) -> Quotation:
     """Submit a new or revised immutable quotation version for a booking."""
@@ -79,7 +80,25 @@ def submit_quotation(
             message="Cost breakdown values cannot be negative.",
         )
 
-    total_amount = labour_cost + material_cost + additional_cost
+    normalized_items = []
+    items_sum = Decimal("0.00")
+    for raw_item in items or []:
+        qty = Decimal(str(raw_item.get("quantity", 1)))
+        unit_price = Decimal(str(raw_item.get("unit_price", "0.00")))
+        line_total = (qty * unit_price).quantize(Decimal("0.01"))
+        items_sum += line_total
+        normalized_items.append(
+            {
+                "name": str(raw_item.get("name", "")).strip(),
+                "description": str(raw_item.get("description", "") or "").strip(),
+                "quantity": float(qty),
+                "unit_price": f"{unit_price:.2f}",
+                "total": f"{line_total:.2f}",
+            }
+        )
+
+    effective_material_cost = items_sum if normalized_items and material_cost == Decimal("0.00") else material_cost
+    total_amount = labour_cost + effective_material_cost + additional_cost
     if total_amount <= Decimal("0.00"):
         raise ServiceError(
             code="INVALID_TOTAL_AMOUNT",
@@ -103,10 +122,11 @@ def submit_quotation(
         technician=booking.technician,
         version=new_version,
         labour_cost=labour_cost,
-        material_cost=material_cost,
+        material_cost=effective_material_cost,
         additional_cost=additional_cost,
         total_amount=total_amount,
-        description=description.strip(),
+        items=normalized_items,
+        description=(description or "").strip(),
         valid_until=valid_until,
         status=QuotationStatus.PENDING,
     )

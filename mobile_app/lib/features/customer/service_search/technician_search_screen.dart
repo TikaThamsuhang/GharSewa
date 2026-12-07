@@ -205,7 +205,7 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
           ),
         ),
 
-        // Quick-Issue Shortcut Pills when search query & category are blank
+        // Quick-Issue Shortcut Pills when search query & category are blank (wrapped, max 8)
         if (!hasFilters) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -221,33 +221,38 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
                   ),
             ),
           ),
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              itemCount: _quickIssuePrompts.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, idx) {
-                final prompt = _quickIssuePrompts[idx];
-                return ActionChip(
-                  label: Text(
-                    prompt,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.hearth,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              2,
+              AppSpacing.lg,
+              AppSpacing.sm,
+            ),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _quickIssuePrompts
+                  .take(8)
+                  .map(
+                    (prompt) => ActionChip(
+                      label: Text(
+                        prompt,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.hearth,
+                        ),
+                      ),
+                      backgroundColor: AppColors.surface,
+                      side: const BorderSide(color: AppColors.borderSoft),
+                      shape: const StadiumBorder(),
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onPressed: () => _applyQuickPrompt(prompt),
                     ),
-                  ),
-                  backgroundColor: AppColors.surface,
-                  side: const BorderSide(color: AppColors.borderSoft),
-                  shape: const StadiumBorder(),
-                  onPressed: () => _applyQuickPrompt(prompt),
-                );
-              },
+                  )
+                  .toList(),
             ),
           ),
-          const SizedBox(height: AppSpacing.xs),
         ],
 
         // Horizontal Category & Availability Strip
@@ -398,39 +403,45 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
             ),
             data: (techs) {
               if (techs.isEmpty) {
-                return Center(
-                  child: Padding(
+                return RefreshIndicator(
+                  color: AppColors.primary,
+                  onRefresh: () => ref.refresh(verifiedTechniciansProvider(params).future),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(AppSpacing.xl),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.engineering_outlined,
-                          size: 42,
-                          color: AppColors.textSubtle,
-                        ),
-                        const SizedBox(height: AppSpacing.md),
-                        Text(
-                          'No verified technicians match',
-                          style: Theme.of(context).textTheme.titleMedium,
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          'Try clearing filters or searching another trade in Ghorahi.',
-                          style: Theme.of(context).textTheme.bodyMedium,
-                          textAlign: TextAlign.center,
-                        ),
-                        if (hasFilters) ...[
-                          const SizedBox(height: AppSpacing.lg),
-                          OutlinedButton.icon(
-                            onPressed: _clearAll,
-                            icon: const Icon(Icons.refresh_rounded, size: 18),
-                            label: const Text('Reset Filters'),
+                    children: [
+                      const SizedBox(height: 40),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.engineering_outlined,
+                            size: 42,
+                            color: AppColors.textSubtle,
                           ),
+                          const SizedBox(height: AppSpacing.md),
+                          Text(
+                            'No verified technicians match',
+                            style: Theme.of(context).textTheme.titleMedium,
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            'Try clearing filters or searching another trade in Ghorahi.',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                            textAlign: TextAlign.center,
+                          ),
+                          if (hasFilters) ...[
+                            const SizedBox(height: AppSpacing.lg),
+                            OutlinedButton.icon(
+                              onPressed: _clearAll,
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('Reset Filters'),
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 );
               }
@@ -438,6 +449,7 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
                 color: AppColors.primary,
                 onRefresh: () => ref.refresh(verifiedTechniciansProvider(params).future),
                 child: ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg,
                     AppSpacing.xs,
@@ -552,23 +564,24 @@ class _TechnicianDiscoveryRow extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Left Emblem Frame
+              // Left Rectangular Full-Cover Photo Frame
               Stack(
                 clipBehavior: Clip.none,
                 children: [
                   Container(
-                    width: 64,
-                    height: 64,
+                    width: 72,
+                    height: 72,
                     decoration: BoxDecoration(
                       color: AppColors.primarySoft,
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.borderSoft),
                     ),
-                    child: Center(
-                      child: ProfileAvatar(
-                        name: technician.fullName,
-                        photoUrl: technician.profilePhoto,
-                        radius: 22,
-                      ),
+                    clipBehavior: Clip.antiAlias,
+                    child: RectangularProfilePhoto(
+                      name: technician.fullName,
+                      photoUrl: technician.profilePhoto,
+                      borderRadius: 11,
+                      initialsSize: 15,
                     ),
                   ),
                   if (technician.isVerified)

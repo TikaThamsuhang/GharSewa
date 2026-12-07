@@ -7,12 +7,17 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
+import '../../../shared/widgets/booking_map_widget.dart';
+import '../../../shared/widgets/booking_photos_section.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../../../shared/widgets/gharsewa_loading_view.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/urgency_badge.dart';
 import '../../customer/bookings/booking_detail_screen.dart';
 import '../../customer/data/customer_repository.dart';
+import '../../customer/models/customer_models.dart';
 import '../data/technician_repository.dart';
 
 class TechnicianBookingDetailScreen extends ConsumerStatefulWidget {
@@ -28,10 +33,17 @@ class TechnicianBookingDetailScreen extends ConsumerStatefulWidget {
 class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookingDetailScreen> {
   bool _busy = false;
 
-  void _refreshAll() {
+  Future<void> _refreshAll() async {
     ref.invalidate(bookingDetailProvider(widget.bookingId));
     ref.invalidate(bookingQuotationsProvider(widget.bookingId));
     ref.invalidate(bookingHistoryProvider(widget.bookingId));
+    try {
+      await Future.wait([
+        ref.read(bookingDetailProvider(widget.bookingId).future),
+        ref.read(bookingQuotationsProvider(widget.bookingId).future),
+        ref.read(bookingHistoryProvider(widget.bookingId).future),
+      ]);
+    } catch (_) {}
   }
 
   Future<void> _runAction(Future<void> Function() fn, String message) async {
@@ -170,91 +182,27 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
     }
   }
 
-  Future<void> _showQuotationDialog() async {
-    final labourCtrl = TextEditingController();
-    final materialCtrl = TextEditingController(text: '0');
-    final additionalCtrl = TextEditingController(text: '0');
-    final descCtrl = TextEditingController();
-    int validHours = 48;
-
-    final ok = await showDialog<bool>(
+  Future<void> _showQuotationDialog(BookingModel booking) async {
+    if (_busy) return;
+    final payload = await showDialog<_QuotationDraftPayload>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) {
-          final labour = double.tryParse(labourCtrl.text) ?? 0;
-          final material = double.tryParse(materialCtrl.text) ?? 0;
-          final extra = double.tryParse(additionalCtrl.text) ?? 0;
-          final total = labour + material + extra;
-
-          return AlertDialog(
-            title: const Text('Submit Itemized Quotation'),
-            content: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: labourCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Labour Cost (NPR)'),
-                    onChanged: (_) => setDlgState(() {}),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextField(
-                    controller: materialCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Material Cost (NPR)'),
-                    onChanged: (_) => setDlgState(() {}),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextField(
-                    controller: additionalCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Additional Cost (NPR)'),
-                    onChanged: (_) => setDlgState(() {}),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    'Total: NPR ${total.toStringAsFixed(2)}',
-                    style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  DropdownButtonFormField<int>(
-                    initialValue: validHours,
-                    decoration: const InputDecoration(labelText: 'Valid For'),
-                    items: const [
-                      DropdownMenuItem(value: 24, child: Text('24 hours')),
-                      DropdownMenuItem(value: 48, child: Text('48 hours')),
-                      DropdownMenuItem(value: 72, child: Text('3 days')),
-                    ],
-                    onChanged: (v) => setDlgState(() => validHours = v ?? 48),
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  TextField(
-                    controller: descCtrl,
-                    maxLines: 3,
-                    decoration: const InputDecoration(labelText: 'Work & Materials Breakdown'),
-                  ),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Send Quote')),
-            ],
-          );
-        },
+      barrierDismissible: false,
+      builder: (_) => _QuotationFormDialog(
+        booking: booking,
+        bookingRef: _shortRef(booking.id),
       ),
     );
 
-    if (ok == true && descCtrl.text.trim().isNotEmpty) {
+    if (payload != null && mounted) {
       await _runAction(
         () => ref.read(technicianRepositoryProvider).submitQuotation(
               widget.bookingId,
-              labourCost: labourCtrl.text.trim().isEmpty ? '0' : labourCtrl.text.trim(),
-              materialCost: materialCtrl.text.trim().isEmpty ? '0' : materialCtrl.text.trim(),
-              additionalCost: additionalCtrl.text.trim().isEmpty ? '0' : additionalCtrl.text.trim(),
-              description: descCtrl.text.trim(),
-              validUntil: DateTime.now().add(Duration(hours: validHours)),
+              labourCost: payload.labourCost.toStringAsFixed(2),
+              materialCost: payload.materialCost.toStringAsFixed(2),
+              additionalCost: payload.additionalCost.toStringAsFixed(2),
+              items: payload.items,
+              description: payload.note,
+              validUntil: DateTime.now().add(Duration(hours: payload.validHours)),
             ),
         'Quotation sent to customer!',
       );
@@ -386,8 +334,9 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
 
           return RefreshIndicator(
             color: AppColors.primary,
-            onRefresh: () async => _refreshAll(),
+            onRefresh: _refreshAll,
             child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.lg,
                 AppSpacing.sm,
@@ -458,27 +407,94 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Customer details
+                      Row(
+                        children: [
+                          ProfileAvatar(
+                            name: b.customerName.isNotEmpty ? b.customerName : 'Customer',
+                            photoUrl: b.customerPhoto,
+                            radius: 22,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  b.customerName.isNotEmpty ? b.customerName : 'Customer',
+                                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (b.customerPhone.trim().isNotEmpty)
+                                  Text(
+                                    b.customerPhone,
+                                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          UrgencyBadge(urgency: b.urgency),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      const Divider(height: 1, color: AppColors.borderSoft),
+                      const SizedBox(height: 14),
                       Text(
-                        b.serviceName,
+                        b.problemName.trim().isNotEmpty ? b.problemName : b.serviceName,
                         style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                               fontFamily: AppFontFamily.display,
                               fontWeight: FontWeight.w700,
                             ),
                       ),
-                      const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: AppColors.surfaceSoft,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'Workflow: ${b.bookingType.replaceAll('_', ' ')}',
-                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                color: AppColors.textPrimary,
+                      if (b.problemName.trim().isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Service: ${b.serviceName}',
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: AppColors.primary,
                                 fontWeight: FontWeight.w600,
                               ),
                         ),
+                      ],
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceSoft,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Booking Type: ${b.bookingTypeLabel}',
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceSoft,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              'Preferred: ${formatPreferredSchedule(b.preferredDatetime)}',
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: AppColors.textSecondary,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 12),
                       Row(
@@ -500,6 +516,15 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                           ),
                         ],
                       ),
+                      if (b.serviceLatitude != null && b.serviceLongitude != null) ...[
+                        const SizedBox(height: 12),
+                        BookingMapWidget(
+                          latitude: b.serviceLatitude!,
+                          longitude: b.serviceLongitude!,
+                          interactive: false,
+                          height: 180,
+                        ),
+                      ],
                       if (b.description.trim().isNotEmpty) ...[
                         const SizedBox(height: 12),
                         Container(
@@ -509,12 +534,63 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                             color: AppColors.surfaceSoft,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Text(
-                            b.description,
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.textSecondary,
-                                  height: 1.45,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'PROBLEM DESCRIPTION',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textSubtle,
+                                  letterSpacing: 0.6,
                                 ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                b.description,
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                      color: AppColors.textSecondary,
+                                      height: 1.45,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (b.customerNotes.trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.warningSoft,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: AppColors.warning.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'CUSTOMER IMPORTANT NOTES',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.warning,
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                b.customerNotes,
+                                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                      color: AppColors.textPrimary,
+                                      height: 1.4,
+                                    ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
@@ -552,6 +628,11 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                     ],
                   ),
                 ),
+
+                if (b.customerPhotos.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  CustomerProblemPhotosSection(photos: b.customerPhotos),
+                ],
 
                 const SizedBox(height: AppSpacing.lg),
                 // Context-aware Technician Actions
@@ -627,7 +708,7 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                         ? 'Submit Revised Quotation'
                         : 'Submit Itemized Quotation',
                     isLoading: _busy,
-                    onPressed: _showQuotationDialog,
+                    onPressed: () => _showQuotationDialog(b),
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
@@ -642,29 +723,20 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
-                if (b.status == 'IN_PROGRESS') ...[
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GharSewaButton(
-                          label: 'Before Photo',
-                          variant: GharSewaButtonVariant.outlined,
-                          isLoading: _busy,
-                          onPressed: () => _uploadPhoto('BEFORE_PHOTO'),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: GharSewaButton(
-                          label: 'After Photo',
-                          variant: GharSewaButtonVariant.outlined,
-                          isLoading: _busy,
-                          onPressed: () => _uploadPhoto('AFTER_PHOTO'),
-                        ),
-                      ),
-                    ],
+                if (b.status == 'IN_PROGRESS' ||
+                    b.beforePhotos.isNotEmpty ||
+                    b.afterPhotos.isNotEmpty) ...[
+                  BookingPhotosSection(
+                    beforePhotos: b.beforePhotos,
+                    afterPhotos: b.afterPhotos,
+                    canUpload: b.status == 'IN_PROGRESS',
+                    busy: _busy,
+                    onUploadBefore: () => _uploadPhoto('BEFORE_PHOTO'),
+                    onUploadAfter: () => _uploadPhoto('AFTER_PHOTO'),
                   ),
                   const SizedBox(height: AppSpacing.md),
+                ],
+                if (b.status == 'IN_PROGRESS') ...[
                   GharSewaButton(
                     label: 'Mark Work Completed',
                     isLoading: _busy,
@@ -739,19 +811,76 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                               .map(
                                 (q) => Padding(
                                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                                  child: Material(
-                                    color: AppColors.surface,
-                                    shape: RoundedRectangleBorder(
+                                  child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface,
                                       borderRadius: BorderRadius.circular(14),
-                                      side: const BorderSide(color: AppColors.borderSoft),
+                                      border: Border.all(color: AppColors.borderSoft),
                                     ),
-                                    child: ListTile(
-                                      title: Text(
-                                        'v${q.version} — NPR ${q.totalAmount}',
-                                        style: const TextStyle(fontWeight: FontWeight.w600),
-                                      ),
-                                      subtitle: Text(q.description),
-                                      trailing: AppStatusBadge(status: q.status),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                'v${q.version} — NPR ${q.totalAmount}',
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: 15,
+                                                ),
+                                              ),
+                                            ),
+                                            AppStatusBadge(status: q.status),
+                                          ],
+                                        ),
+                                        if (q.items.isNotEmpty) ...[
+                                          const SizedBox(height: 8),
+                                          for (final item in q.items)
+                                            Padding(
+                                              padding: const EdgeInsets.only(bottom: 4),
+                                              child: Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      '${item.name} (${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity} × NPR ${item.unitPrice})',
+                                                      style: const TextStyle(
+                                                        fontSize: 13,
+                                                        color: AppColors.textSecondary,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    'NPR ${item.total}',
+                                                    style: const TextStyle(
+                                                      fontSize: 13,
+                                                      fontWeight: FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                        ],
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'Labour NPR ${q.labourCost} · Materials NPR ${q.materialCost} · Extra NPR ${q.additionalCost}',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textSubtle,
+                                          ),
+                                        ),
+                                        if (q.description.trim().isNotEmpty) ...[
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            q.description,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
                                 ),
@@ -825,6 +954,606 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
           );
         },
       ),
+    );
+  }
+}
+
+class _QuotationDraftPayload {
+  const _QuotationDraftPayload({
+    required this.items,
+    required this.labourCost,
+    required this.materialCost,
+    required this.additionalCost,
+    required this.totalAmount,
+    required this.validHours,
+    required this.note,
+  });
+
+  final List<QuotationItemModel> items;
+  final double labourCost;
+  final double materialCost;
+  final double additionalCost;
+  final double totalAmount;
+  final int validHours;
+  final String note;
+}
+
+class _QuotationItemControllers {
+  final nameCtrl = TextEditingController();
+  final descCtrl = TextEditingController();
+  final qtyCtrl = TextEditingController(text: '1');
+  final unitPriceCtrl = TextEditingController();
+
+  double get lineTotal {
+    final qty = double.tryParse(qtyCtrl.text.trim()) ?? 0;
+    final price = double.tryParse(unitPriceCtrl.text.trim()) ?? 0;
+    if (qty <= 0 || price < 0) return 0;
+    return qty * price;
+  }
+
+  void dispose() {
+    nameCtrl.dispose();
+    descCtrl.dispose();
+    qtyCtrl.dispose();
+    unitPriceCtrl.dispose();
+  }
+}
+
+class _QuotationFormDialog extends StatefulWidget {
+  const _QuotationFormDialog({
+    required this.booking,
+    required this.bookingRef,
+  });
+
+  final BookingModel booking;
+  final String bookingRef;
+
+  @override
+  State<_QuotationFormDialog> createState() => _QuotationFormDialogState();
+}
+
+class _QuotationFormDialogState extends State<_QuotationFormDialog> {
+  final List<_QuotationItemControllers> _itemRows = [_QuotationItemControllers()];
+  final _labourCtrl = TextEditingController(text: '0');
+  final _additionalCtrl = TextEditingController(text: '0');
+  final _descCtrl = TextEditingController();
+  int _validHours = 48;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final row in _itemRows) {
+      row.dispose();
+    }
+    _labourCtrl.dispose();
+    _additionalCtrl.dispose();
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  double get _itemsSubtotal => _itemRows.fold(0.0, (sum, r) => sum + r.lineTotal);
+
+  double get _labourAmount {
+    final v = double.tryParse(_labourCtrl.text.trim().isEmpty ? '0' : _labourCtrl.text.trim());
+    return (v != null && v >= 0) ? v : 0;
+  }
+
+  double get _additionalAmount {
+    final v = double.tryParse(
+      _additionalCtrl.text.trim().isEmpty ? '0' : _additionalCtrl.text.trim(),
+    );
+    return (v != null && v >= 0) ? v : 0;
+  }
+
+  double get _grandTotal => _itemsSubtotal + _labourAmount + _additionalAmount;
+
+  Future<void> _reviewAndConfirm() async {
+    final builtItems = <QuotationItemModel>[];
+
+    for (int i = 0; i < _itemRows.length; i++) {
+      final row = _itemRows[i];
+      final name = row.nameCtrl.text.trim();
+      final desc = row.descCtrl.text.trim();
+      final priceRaw = row.unitPriceCtrl.text.trim();
+      final qtyRaw = row.qtyCtrl.text.trim();
+      final parsedPrice = double.tryParse(priceRaw.isEmpty ? '0' : priceRaw);
+
+      final isBlankRow = name.isEmpty && desc.isEmpty && priceRaw.isEmpty;
+      if (isBlankRow) continue;
+
+      if (name.isEmpty) {
+        setState(() => _error = 'Please enter a name for Item #${i + 1}.');
+        return;
+      }
+      final qty = double.tryParse(qtyRaw);
+      if (qty == null || qty <= 0) {
+        setState(() => _error = 'Quantity for "$name" must be greater than 0.');
+        return;
+      }
+      if (parsedPrice == null || parsedPrice < 0) {
+        setState(() => _error = 'Unit price for "$name" must be 0 or higher.');
+        return;
+      }
+      final lineTotal = qty * parsedPrice;
+      builtItems.add(
+        QuotationItemModel(
+          name: name,
+          description: desc,
+          quantity: qty,
+          unitPrice: parsedPrice.toStringAsFixed(2),
+          total: lineTotal.toStringAsFixed(2),
+        ),
+      );
+    }
+
+    final labourText = _labourCtrl.text.trim();
+    final additionalText = _additionalCtrl.text.trim();
+    final labour = double.tryParse(labourText.isEmpty ? '0' : labourText);
+    final additional = double.tryParse(additionalText.isEmpty ? '0' : additionalText);
+
+    if (labour == null || labour < 0) {
+      setState(() => _error = 'Labour charge must be 0 or higher.');
+      return;
+    }
+    if (additional == null || additional < 0) {
+      setState(() => _error = 'Additional charge must be 0 or higher.');
+      return;
+    }
+
+    final materialSum = builtItems.fold<double>(
+      0.0,
+      (sum, item) => sum + (double.tryParse(item.total) ?? 0),
+    );
+    final grandTotal = materialSum + labour + additional;
+
+    if (grandTotal <= 0) {
+      setState(
+        () => _error = 'Add at least one item or enter a labour/additional charge above NPR 0.',
+      );
+      return;
+    }
+
+    setState(() => _error = null);
+
+    final payload = _QuotationDraftPayload(
+      items: builtItems,
+      labourCost: labour,
+      materialCost: materialSum,
+      additionalCost: additional,
+      totalAmount: grandTotal,
+      validHours: _validHours,
+      note: _descCtrl.text.trim(),
+    );
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _QuotationConfirmationDialog(
+        booking: widget.booking,
+        bookingRef: widget.bookingRef,
+        payload: payload,
+      ),
+    );
+
+    if (confirmed == true && mounted) {
+      Navigator.pop(context, payload);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Submit Itemized Quotation'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'QUOTATION ITEMS',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSubtle,
+                  letterSpacing: 0.6,
+                ),
+              ),
+              const SizedBox(height: 8),
+              for (int i = 0; i < _itemRows.length; i++) ...[
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSoft,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.borderSoft),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Item #${i + 1}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                          if (_itemRows.length > 1)
+                            IconButton(
+                              onPressed: () {
+                                setState(() {
+                                  final removed = _itemRows.removeAt(i);
+                                  removed.dispose();
+                                });
+                              },
+                              icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                              color: AppColors.error,
+                              constraints: const BoxConstraints(),
+                              padding: const EdgeInsets.all(4),
+                              tooltip: 'Remove item',
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: _itemRows[i].nameCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Item Name',
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _itemRows[i].descCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Item Description (optional)',
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _itemRows[i].qtyCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: const InputDecoration(
+                                labelText: 'Qty',
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            flex: 2,
+                            child: TextField(
+                              controller: _itemRows[i].unitPriceCtrl,
+                              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                              decoration: const InputDecoration(
+                                labelText: 'Unit Price (NPR)',
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          'Line Total: NPR ${_itemRows[i].lineTotal.toStringAsFixed(2)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: () => setState(() => _itemRows.add(_QuotationItemControllers())),
+                  icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                  label: const Text('Add Item'),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              TextField(
+                controller: _labourCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Labour / Service Charge (NPR, optional)',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                controller: _additionalCtrl,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Additional Charges (NPR, optional)',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Items Subtotal: NPR ${_itemsSubtotal.toStringAsFixed(2)}',
+                      style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Total Quotation: NPR ${_grandTotal.toStringAsFixed(2)}',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<int>(
+                initialValue: _validHours,
+                decoration: const InputDecoration(labelText: 'Valid For'),
+                items: const [
+                  DropdownMenuItem(value: 24, child: Text('24 hours')),
+                  DropdownMenuItem(value: 48, child: Text('48 hours')),
+                  DropdownMenuItem(value: 72, child: Text('3 days')),
+                ],
+                onChanged: (v) => setState(() => _validHours = v ?? 48),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              TextField(
+                controller: _descCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Optional Message / Note',
+                  hintText: 'Add an optional note for the customer (can be left blank)',
+                ),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  _error!,
+                  style: const TextStyle(color: AppColors.error, fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            minimumSize: const Size(0, 42),
+          ),
+          onPressed: _reviewAndConfirm,
+          child: const Text('Send Quotation'),
+        ),
+      ],
+    );
+  }
+}
+
+class _QuotationConfirmationDialog extends StatefulWidget {
+  const _QuotationConfirmationDialog({
+    required this.booking,
+    required this.bookingRef,
+    required this.payload,
+  });
+
+  final BookingModel booking;
+  final String bookingRef;
+  final _QuotationDraftPayload payload;
+
+  @override
+  State<_QuotationConfirmationDialog> createState() => _QuotationConfirmationDialogState();
+}
+
+class _QuotationConfirmationDialogState extends State<_QuotationConfirmationDialog> {
+  bool _submitting = false;
+
+  Widget _summaryRow(String label, String value, {bool bold = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 112,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textSubtle,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+                color: bold ? AppColors.primary : AppColors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.booking;
+    final p = widget.payload;
+    final customerName = b.customerName.trim().isNotEmpty ? b.customerName : 'Customer';
+    final problemName = b.problemName.trim().isNotEmpty ? b.problemName : b.serviceName;
+
+    return AlertDialog(
+      title: const Text('Are you sure you want to send this quotation?'),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _summaryRow('Customer', customerName),
+              _summaryRow('Booking Ref', widget.bookingRef),
+              _summaryRow('Service Type', b.serviceName),
+              _summaryRow('Problem Name', problemName),
+              if (p.items.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                const Text(
+                  'QUOTATION ITEMS',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSubtle,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                for (final item in p.items)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSoft,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: AppColors.borderSoft),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              'NPR ${item.total}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (item.description.trim().isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            item.description,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 2),
+                        Text(
+                          'Qty: ${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity} × Unit Price: NPR ${item.unitPrice}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSubtle,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              const Divider(height: 18, color: AppColors.borderSoft),
+              if (p.labourCost > 0)
+                _summaryRow('Labour Charges', 'NPR ${p.labourCost.toStringAsFixed(2)}'),
+              if (p.additionalCost > 0)
+                _summaryRow('Additional Charges', 'NPR ${p.additionalCost.toStringAsFixed(2)}'),
+              _summaryRow(
+                'Final Total',
+                'NPR ${p.totalAmount.toStringAsFixed(2)}',
+                bold: true,
+              ),
+              if (p.note.trim().isNotEmpty) ...[
+                const SizedBox(height: 6),
+                const Text(
+                  'TECHNICIAN NOTE',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textSubtle,
+                    letterSpacing: 0.6,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  p.note,
+                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context, false),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            minimumSize: const Size(0, 42),
+          ),
+          onPressed: _submitting
+              ? null
+              : () {
+                  setState(() => _submitting = true);
+                  Navigator.pop(context, true);
+                },
+          child: const Text('Confirm & Send'),
+        ),
+      ],
     );
   }
 }

@@ -1,3 +1,6 @@
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -5,11 +8,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
-import '../../../core/theme/app_theme.dart';
+import '../../../shared/widgets/booking_map_widget.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../../../shared/widgets/gharsewa_loading_view.dart';
 import '../../../shared/widgets/gharsewa_text_field.dart';
+import '../../../shared/widgets/profile_avatar.dart';
+import '../../../shared/widgets/urgency_badge.dart';
 import '../addresses/addresses_screen.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
@@ -33,17 +38,51 @@ class CreateBookingScreen extends ConsumerStatefulWidget {
 
 class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _problemNameCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
 
   String? _selectedServiceId;
   String? _selectedAddressId;
   String _bookingType = 'QUOTE_REQUIRED';
+  String _urgency = 'NORMAL';
+  bool _specifyPreferredTime = true;
   DateTime _preferredDatetime = DateTime.now().add(const Duration(hours: 3));
   int _selectedDayIndex = 0;
   int _selectedSlotIndex = 0;
+  double? _pinLatitude;
+  double? _pinLongitude;
+  final List<({String name, Uint8List bytes})> _problemPhotos = [];
   bool _submitting = false;
   String? _error;
   BookingModel? _createdBooking;
+
+  static const _urgencyOptions = [
+    (
+      value: 'LOW',
+      label: 'Low',
+      subtitle: 'Flexible timing, within a few days',
+      color: AppColors.textSecondary,
+    ),
+    (
+      value: 'NORMAL',
+      label: 'Normal',
+      subtitle: 'Standard response, 1–2 days',
+      color: AppColors.primary,
+    ),
+    (
+      value: 'HIGH',
+      label: 'High',
+      subtitle: 'Priority service, within 24 hours',
+      color: AppColors.warning,
+    ),
+    (
+      value: 'URGENT',
+      label: 'Urgent',
+      subtitle: 'Immediate assistance needed',
+      color: AppColors.error,
+    ),
+  ];
 
   static const _timeSlots = [
     (label: '9 AM – 11 AM', hour: 9, minute: 30),
@@ -59,8 +98,26 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
 
   @override
   void dispose() {
+    _problemNameCtrl.dispose();
     _descCtrl.dispose();
+    _notesCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickProblemPhotos() async {
+    final files = await FilePicker.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp'],
+    );
+    if (files.isEmpty || !mounted) return;
+    final picked = <({String name, Uint8List bytes})>[];
+    for (final file in files) {
+      if (_problemPhotos.length + picked.length >= 6) break;
+      final bytes = await file.xFile.readAsBytes();
+      picked.add((name: file.name, bytes: bytes));
+    }
+    if (!mounted || picked.isEmpty) return;
+    setState(() => _problemPhotos.addAll(picked));
   }
 
   void _syncSlotFromDayAndSlot() {
@@ -145,7 +202,11 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                     child: InkWell(
                       borderRadius: BorderRadius.circular(12),
                       onTap: () {
-                        setState(() => _selectedAddressId = a.id);
+                        setState(() {
+                          _selectedAddressId = a.id;
+                          _pinLatitude = a.latitude ?? kGhorahiCenter.latitude;
+                          _pinLongitude = a.longitude ?? kGhorahiCenter.longitude;
+                        });
                         Navigator.of(sheetCtx).pop();
                       },
                       child: Container(
@@ -228,14 +289,33 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
     });
 
     try {
-      final booking = await ref.read(customerRepositoryProvider).createBooking(
-            technicianId: tech.id,
-            serviceId: serviceId,
-            addressId: _selectedAddressId!,
-            bookingType: _bookingType,
-            description: _descCtrl.text.trim(),
-            preferredDatetime: _preferredDatetime,
-          );
+      final repo = ref.read(customerRepositoryProvider);
+      var booking = await repo.createBooking(
+        technicianId: tech.id,
+        serviceId: serviceId,
+        addressId: _selectedAddressId!,
+        bookingType: _bookingType,
+        problemName: _problemNameCtrl.text.trim(),
+        description: _descCtrl.text.trim(),
+        customerNotes: _notesCtrl.text.trim(),
+        urgency: _urgency,
+        preferredDatetime: _specifyPreferredTime ? _preferredDatetime : null,
+        serviceLatitude: _pinLatitude,
+        serviceLongitude: _pinLongitude,
+      );
+
+      for (final photo in _problemPhotos) {
+        await repo.uploadCustomerProblemPhoto(
+          booking.id,
+          bytes: photo.bytes,
+          fileName: photo.name,
+        );
+      }
+
+      if (_problemPhotos.isNotEmpty) {
+        booking = await repo.fetchBookingDetail(booking.id);
+      }
+
       if (!mounted) return;
       ref.invalidate(customerBookingsProvider);
       setState(() {
@@ -250,18 +330,14 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
     }
   }
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
-
   @override
   Widget build(BuildContext context) {
     if (_createdBooking != null) {
       return _BookingConfirmationView(
         booking: _createdBooking!,
-        formattedSchedule: _formatDateLabel(_preferredDatetime),
+        formattedSchedule: _specifyPreferredTime
+            ? _formatDateLabel(_preferredDatetime)
+            : 'Not specified',
         onBackHome: () => context.go('/customer'),
         onViewBooking: () => context.pushReplacement(
           '/customer/bookings/${_createdBooking!.id}',
@@ -315,23 +391,13 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                           ),
                           child: Row(
                             children: [
-                              Container(
-                                width: 48,
-                                height: 48,
-                                decoration: BoxDecoration(
-                                  color: AppColors.primarySoft,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    _initials(tech.fullName),
-                                    style: const TextStyle(
-                                      fontFamily: AppFontFamily.display,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 16,
-                                      color: AppColors.hearth,
-                                    ),
-                                  ),
+                              SizedBox(
+                                width: 52,
+                                height: 52,
+                                child: RectangularProfilePhoto(
+                                  name: tech.fullName,
+                                  photoUrl: tech.profilePhoto,
+                                  borderRadius: 12,
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -437,14 +503,26 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
 
                         const SizedBox(height: AppSpacing.lg),
 
-                        // GHARSEWA Authoritative Booking Type Selection
+                        // Problem Name (required)
+                        GharSewaTextField(
+                          controller: _problemNameCtrl,
+                          label: 'Problem Name *',
+                          hintText: 'e.g., Leaking kitchen pipe, MCB tripping',
+                          validator: (v) => (v == null || v.trim().length < 3)
+                              ? 'Please enter a short problem name'
+                              : null,
+                        ),
+
+                        const SizedBox(height: AppSpacing.lg),
+
+                        // GHARSEWA Booking Type Selection
                         Text(
-                          'How should pricing work?',
+                          'Booking Type',
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Choose upfront quotation or on-site diagnosis.',
+                          'Choose Quote Required or Inspection First.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: AppSpacing.sm),
@@ -452,7 +530,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                           children: [
                             Expanded(
                               child: _WorkflowOptionCard(
-                                title: 'Quote First',
+                                title: 'Quote Required',
                                 subtitle: 'Itemized quote before repair',
                                 icon: Icons.request_quote_outlined,
                                 selected: _bookingType == 'QUOTE_REQUIRED',
@@ -463,7 +541,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: _WorkflowOptionCard(
-                                title: 'Inspect First',
+                                title: 'Inspection First',
                                 subtitle: 'Diagnose on-site, agree later',
                                 icon: Icons.search_rounded,
                                 selected: _bookingType == 'INSPECTION_FIRST',
@@ -476,20 +554,108 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
 
                         const SizedBox(height: AppSpacing.lg),
 
-                        // Select Date Strip (Making a Booking 1 horizontal day pills)
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Select date',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleLarge,
+                        // Urgency selector
+                        Text(
+                          'Urgency',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Select how quickly this service is needed.',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        GridView.count(
+                          crossAxisCount: 2,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          childAspectRatio: 2.35,
+                          children: _urgencyOptions.map((opt) {
+                            final selected = _urgency == opt.value;
+                            return InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => setState(() => _urgency = opt.value),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? AppColors.primarySoft
+                                      : AppColors.surface,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: selected
+                                        ? AppColors.primary
+                                        : AppColors.borderSoft,
+                                    width: selected ? 1.5 : 1,
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      opt.label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: selected
+                                            ? AppColors.primary
+                                            : opt.color,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      opt.subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
+                            );
+                          }).toList(),
+                        ),
+
+                        const SizedBox(height: AppSpacing.lg),
+
+                        // Preferred Date & Time (Optional)
+                        Text(
+                          'Preferred date & time (Optional)',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            if (_specifyPreferredTime)
+                              TextButton(
+                                onPressed: _pickCustomDateTime,
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Text('Custom time'),
+                              ),
                             TextButton(
-                              onPressed: _pickCustomDateTime,
+                              onPressed: () => setState(
+                                () => _specifyPreferredTime = !_specifyPreferredTime,
+                              ),
                               style: TextButton.styleFrom(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 6,
@@ -498,10 +664,21 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                                 minimumSize: Size.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               ),
-                              child: const Text('Custom time'),
+                              child: Text(
+                                _specifyPreferredTime ? 'Not specified' : 'Pick time',
+                              ),
                             ),
                           ],
                         ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Preferred date and time help the technician plan, and are not a confirmed appointment until accepted.',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textSubtle,
+                          ),
+                        ),
+                        if (_specifyPreferredTime) ...[
                         const SizedBox(height: AppSpacing.sm),
                         SizedBox(
                           height: 62,
@@ -599,6 +776,29 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                           'Selected: ${_formatDateLabel(_preferredDatetime)}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
+                        ] else ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.surfaceSoft,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.borderSoft),
+                            ),
+                            child: const Text(
+                              'Preferred schedule: Not specified (Flexible)',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
 
                         const SizedBox(height: AppSpacing.lg),
 
@@ -677,6 +877,11 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                                     .where((a) => a.id == _selectedAddressId)
                                     .firstOrNull ??
                                 addresses.first;
+
+                            _pinLatitude ??=
+                                selectedAddr.latitude ?? kGhorahiCenter.latitude;
+                            _pinLongitude ??=
+                                selectedAddr.longitude ?? kGhorahiCenter.longitude;
 
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -773,6 +978,42 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                                     ],
                                   ),
                                 ),
+                                const SizedBox(height: AppSpacing.md),
+                                Text(
+                                  'Pin exact service location on map',
+                                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text(
+                                  'Tap anywhere on the map to adjust the service pin (static location selection only).',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSubtle,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                BookingMapWidget(
+                                  latitude: _pinLatitude ?? kGhorahiCenter.latitude,
+                                  longitude: _pinLongitude ?? kGhorahiCenter.longitude,
+                                  interactive: true,
+                                  height: 190,
+                                  onLocationSelected: (lat, lng) => setState(() {
+                                    _pinLatitude = lat;
+                                    _pinLongitude = lng;
+                                  }),
+                                ),
+                                if (_pinLatitude != null && _pinLongitude != null) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Pin: ${_pinLatitude!.toStringAsFixed(5)}, ${_pinLongitude!.toStringAsFixed(5)}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
                               ],
                             );
                           },
@@ -780,16 +1021,95 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
 
                         const SizedBox(height: AppSpacing.lg),
 
-                        // Issue Notes
+                        // Problem Description & Customer Important Notes
                         GharSewaTextField(
                           controller: _descCtrl,
-                          label: 'Issue Note',
+                          label: 'Problem Description *',
                           hintText:
-                              'Anything the technician should know before arriving?',
+                              'Describe the problem, symptoms, or what needs repair...',
                           maxLines: 3,
                           validator: (v) => (v == null || v.trim().length < 5)
-                              ? 'Please describe the issue (at least 5 characters)'
+                              ? 'Please describe the problem (at least 5 characters)'
                               : null,
+                        ),
+
+                        const SizedBox(height: AppSpacing.md),
+
+                        GharSewaTextField(
+                          controller: _notesCtrl,
+                          label: 'Customer Important Notes (Optional)',
+                          hintText:
+                              'Access instructions, gate info, landmark, safety notes...',
+                          maxLines: 2,
+                        ),
+
+                        const SizedBox(height: AppSpacing.lg),
+
+                        // Add Photos of the Problem
+                        Text(
+                          'Add Photos of the Problem',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Optional photos help the technician diagnose the issue accurately before arriving.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        if (_problemPhotos.isNotEmpty) ...[
+                          Wrap(
+                            spacing: 10,
+                            runSpacing: 10,
+                            children: [
+                              for (int i = 0; i < _problemPhotos.length; i++)
+                                Stack(
+                                  children: [
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Image.memory(
+                                        _problemPhotos[i].bytes,
+                                        width: 82,
+                                        height: 82,
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                    Positioned(
+                                      top: 2,
+                                      right: 2,
+                                      child: GestureDetector(
+                                        onTap: () => setState(
+                                          () => _problemPhotos.removeAt(i),
+                                        ),
+                                        child: Container(
+                                          padding: const EdgeInsets.all(3),
+                                          decoration: const BoxDecoration(
+                                            color: Colors.black54,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: const Icon(
+                                            Icons.close_rounded,
+                                            color: Colors.white,
+                                            size: 14,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                        GharSewaButton(
+                          label: _problemPhotos.isEmpty
+                              ? 'Add Photos of the Problem'
+                              : 'Add More Photos (${_problemPhotos.length}/6)',
+                          variant: GharSewaButtonVariant.outlined,
+                          icon: Icons.add_photo_alternate_outlined,
+                          onPressed: _problemPhotos.length >= 6 ? null : _pickProblemPhotos,
                         ),
 
                         const SizedBox(height: AppSpacing.lg),
@@ -1059,12 +1379,22 @@ class _BookingConfirmationView extends StatelessWidget {
                             label: 'SERVICE',
                             value: booking.serviceName,
                           ),
+                          if (booking.problemName.trim().isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            _SummaryRow(
+                              label: 'PROBLEM',
+                              value: booking.problemName,
+                            ),
+                          ],
                           const SizedBox(height: 10),
                           _SummaryRow(
-                            label: 'WORKFLOW',
-                            value: booking.bookingType == 'QUOTE_REQUIRED'
-                                ? 'Quote First'
-                                : 'Inspection First',
+                            label: 'BOOKING TYPE',
+                            value: booking.bookingTypeLabel,
+                          ),
+                          const SizedBox(height: 10),
+                          _SummaryRow(
+                            label: 'URGENCY',
+                            value: urgencyLabel(booking.urgency),
                           ),
                           const SizedBox(height: 10),
                           _SummaryRow(

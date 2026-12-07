@@ -57,7 +57,7 @@ class _ProfilePhotoEditorScreenState extends State<ProfilePhotoEditorScreen> {
     final boundary = _cropBoundaryKey.currentContext?.findRenderObject()
         as RenderRepaintBoundary?;
     if (boundary == null) return null;
-    final image = await boundary.toImage(pixelRatio: 2.0);
+    final image = await boundary.toImage(pixelRatio: 2.5);
     final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
     return byteData?.buffer.asUint8List();
   }
@@ -203,29 +203,27 @@ class _ProfilePhotoEditorScreenState extends State<ProfilePhotoEditorScreen> {
                           children: [
                             RepaintBoundary(
                               key: _cropBoundaryKey,
-                              child: ClipOval(
-                                child: InteractiveViewer(
-                                  transformationController: _transformCtrl,
-                                  minScale: 1.0,
-                                  maxScale: 4.0,
-                                  boundaryMargin: const EdgeInsets.all(140),
-                                  onInteractionEnd: (_) {
-                                    setState(() {
-                                      _zoom = _transformCtrl.value
-                                          .getMaxScaleOnAxis()
-                                          .clamp(1.0, 4.0);
-                                    });
-                                  },
-                                  child: Image.memory(
-                                    widget.imageBytes,
-                                    fit: BoxFit.cover,
-                                    width: cropSize,
-                                    height: cropSize,
-                                    errorBuilder: (_, _, _) => const Center(
-                                      child: Text(
-                                        'Unsupported or corrupted image file',
-                                        style: TextStyle(color: Colors.white),
-                                      ),
+                              child: InteractiveViewer(
+                                transformationController: _transformCtrl,
+                                minScale: 1.0,
+                                maxScale: 4.0,
+                                boundaryMargin: const EdgeInsets.all(140),
+                                onInteractionEnd: (_) {
+                                  setState(() {
+                                    _zoom = _transformCtrl.value
+                                        .getMaxScaleOnAxis()
+                                        .clamp(1.0, 4.0);
+                                  });
+                                },
+                                child: Image.memory(
+                                  widget.imageBytes,
+                                  fit: BoxFit.cover,
+                                  width: cropSize,
+                                  height: cropSize,
+                                  errorBuilder: (_, _, _) => const Center(
+                                    child: Text(
+                                      'Unsupported or corrupted image file',
+                                      style: TextStyle(color: Colors.white),
                                     ),
                                   ),
                                 ),

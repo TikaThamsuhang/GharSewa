@@ -6,7 +6,9 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_loading_view.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/urgency_badge.dart';
 import '../../customer/models/customer_models.dart';
 import '../data/technician_repository.dart';
 
@@ -80,11 +82,22 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
               }).toList();
 
               if (filtered.isEmpty) {
-                return const AsyncStateView(
-                  icon: Icons.inbox_outlined,
-                  title: 'No matching job requests',
-                  message:
-                      'Verified technicians receive customer booking requests here.',
+                return RefreshIndicator(
+                  color: AppColors.primary,
+                  onRefresh: () => ref.refresh(technicianBookingsProvider.future),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    children: const [
+                      SizedBox(height: 60),
+                      AsyncStateView(
+                        icon: Icons.inbox_outlined,
+                        title: 'No matching job requests',
+                        message:
+                            'Verified technicians receive customer booking requests here.',
+                      ),
+                    ],
+                  ),
                 );
               }
 
@@ -92,6 +105,7 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
                 color: AppColors.primary,
                 onRefresh: () => ref.refresh(technicianBookingsProvider.future),
                 child: ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(
                     AppSpacing.lg,
                     AppSpacing.xs,
@@ -136,7 +150,7 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
                                   children: [
                                     Flexible(
                                       child: Text(
-                                        '${_shortRef(b.id)} • ${b.bookingType == 'QUOTE_REQUIRED' ? 'QUOTE' : 'INSPECTION'}',
+                                        '${_shortRef(b.id)} • ${b.bookingTypeLabel}',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
@@ -148,7 +162,14 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
                                     ),
                                     const SizedBox(width: 8),
                                     Flexible(
-                                      child: AppStatusBadge(status: b.status),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          UrgencyBadge(urgency: b.urgency, compact: true),
+                                          const SizedBox(width: 6),
+                                          Flexible(child: AppStatusBadge(status: b.status)),
+                                        ],
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -158,8 +179,37 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
+                                    Row(
+                                      children: [
+                                        ProfileAvatar(
+                                          name: b.customerName.isNotEmpty
+                                              ? b.customerName
+                                              : 'Customer',
+                                          photoUrl: b.customerPhoto,
+                                          radius: 17,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Expanded(
+                                          child: Text(
+                                            b.customerName.isNotEmpty
+                                                ? b.customerName
+                                                : 'Customer',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
                                     Text(
-                                      b.serviceName,
+                                      b.problemName.trim().isNotEmpty
+                                          ? '${b.problemName} · ${b.serviceName}'
+                                          : b.serviceName,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
@@ -167,6 +217,27 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
                                         fontWeight: FontWeight.w700,
                                         color: AppColors.hearth,
                                       ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.schedule_rounded,
+                                          size: 14,
+                                          color: AppColors.textSubtle,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            'Preferred: ${formatPreferredSchedule(b.preferredDatetime)}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                     const SizedBox(height: 4),
                                     Row(

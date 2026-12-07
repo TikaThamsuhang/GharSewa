@@ -13,6 +13,7 @@ from .models import (
     BookingAttachment,
     BookingStatus,
     BookingType,
+    UrgencyLevel,
 )
 
 
@@ -35,8 +36,10 @@ class BookingAttachmentSerializer(serializers.ModelSerializer):
 class BookingSerializer(serializers.ModelSerializer):
     customer_name = serializers.CharField(source="customer.full_name", read_only=True)
     customer_phone = serializers.CharField(source="customer.phone_number", read_only=True)
+    customer_photo = serializers.ImageField(source="customer.profile_photo", read_only=True)
     technician_name = serializers.CharField(source="technician.user.full_name", read_only=True)
     technician_verified = serializers.BooleanField(source="technician.is_verified", read_only=True)
+    technician_photo = serializers.ImageField(source="technician.user.profile_photo", read_only=True)
     service_name = serializers.CharField(source="service.name", read_only=True)
     address = AddressSerializer(read_only=True)
     attachments = BookingAttachmentSerializer(many=True, read_only=True)
@@ -51,14 +54,21 @@ class BookingSerializer(serializers.ModelSerializer):
             "customer_id",
             "customer_name",
             "customer_phone",
+            "customer_photo",
             "technician_id",
             "technician_name",
             "technician_verified",
+            "technician_photo",
             "service_id",
             "service_name",
+            "problem_name",
             "address",
             "description",
+            "customer_notes",
+            "urgency",
             "preferred_datetime",
+            "service_latitude",
+            "service_longitude",
             "inspection_scheduled_at",
             "inspection_completed_at",
             "inspection_notes",
@@ -99,8 +109,20 @@ class BookingCreateSerializer(serializers.Serializer):
         choices=BookingType.choices,
         default=BookingType.QUOTE_REQUIRED,
     )
-    description = serializers.CharField()
-    preferred_datetime = serializers.DateTimeField()
+    problem_name = serializers.CharField(max_length=160, required=False, allow_blank=True, default="")
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+    customer_notes = serializers.CharField(required=False, allow_blank=True, default="")
+    urgency = serializers.ChoiceField(
+        choices=UrgencyLevel.choices,
+        default=UrgencyLevel.NORMAL,
+    )
+    preferred_datetime = serializers.DateTimeField(required=False, allow_null=True, default=None)
+    service_latitude = serializers.DecimalField(
+        max_digits=9, decimal_places=6, required=False, allow_null=True, default=None
+    )
+    service_longitude = serializers.DecimalField(
+        max_digits=9, decimal_places=6, required=False, allow_null=True, default=None
+    )
 
 
 class OptionalNoteSerializer(serializers.Serializer):

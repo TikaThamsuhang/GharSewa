@@ -6,10 +6,14 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
+import '../../../shared/widgets/booking_map_widget.dart';
+import '../../../shared/widgets/booking_photos_section.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../../../shared/widgets/gharsewa_loading_view.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../../shared/widgets/urgency_badge.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
 
@@ -41,10 +45,17 @@ class BookingDetailScreen extends ConsumerStatefulWidget {
 class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
   bool _busy = false;
 
-  void _refreshAll() {
+  Future<void> _refreshAll() async {
     ref.invalidate(bookingDetailProvider(widget.bookingId));
     ref.invalidate(bookingQuotationsProvider(widget.bookingId));
     ref.invalidate(bookingHistoryProvider(widget.bookingId));
+    try {
+      await Future.wait([
+        ref.read(bookingDetailProvider(widget.bookingId).future),
+        ref.read(bookingQuotationsProvider(widget.bookingId).future),
+        ref.read(bookingHistoryProvider(widget.bookingId).future),
+      ]);
+    } catch (_) {}
   }
 
   Future<void> _runAction(
@@ -297,12 +308,6 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     return '${dt.day} ${months[dt.month - 1]} ${dt.year} • $h:$m $period';
   }
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
-
   ({
     String title,
     String subtitle,
@@ -456,8 +461,9 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
 
           return RefreshIndicator(
             color: AppColors.primary,
-            onRefresh: () async => _refreshAll(),
+            onRefresh: _refreshAll,
             child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.lg,
                 AppSpacing.sm,
@@ -528,24 +534,12 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                     children: [
                       Row(
                         children: [
-                          Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              color: AppColors.primarySoft,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Center(
-                              child: Text(
-                                _initials(b.technicianName),
-                                style: const TextStyle(
-                                  fontFamily: AppFontFamily.display,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.hearth,
-                                ),
-                              ),
-                            ),
+                          ProfileAvatar(
+                            name: b.technicianName.isNotEmpty
+                                ? b.technicianName
+                                : 'Assigned Pro',
+                            photoUrl: b.technicianPhoto,
+                            radius: 24,
                           ),
                           const SizedBox(width: 12),
                           Expanded(
@@ -681,28 +675,64 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                             ),
                       ),
                       const SizedBox(height: 12),
-                      _detailRow(
-                        'Workflow',
-                        b.bookingType == 'QUOTE_REQUIRED'
-                            ? 'Quote First'
-                            : 'Inspection First',
+                      if (b.problemName.trim().isNotEmpty)
+                        _detailRow('Problem Name', b.problemName),
+                      _detailRow('Booking Type', b.bookingTypeLabel),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            const SizedBox(
+                              width: 112,
+                              child: Text(
+                                'Urgency',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: AppColors.textSubtle,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            UrgencyBadge(urgency: b.urgency),
+                          ],
+                        ),
                       ),
                       _detailRow(
-                        'Preferred Time',
-                        _formatDateTime(b.preferredDatetime),
+                        'Preferred Schedule',
+                        formatPreferredSchedule(b.preferredDatetime),
                       ),
                       _detailRow(
                         'Address',
                         '${b.address.label} — ${b.address.fullLine}',
                       ),
-                      _detailRow('Problem Note', b.description),
+                      if (b.description.trim().isNotEmpty)
+                        _detailRow('Problem Description', b.description),
+                      if (b.customerNotes.trim().isNotEmpty)
+                        _detailRow('Important Notes', b.customerNotes),
                       if (b.inspectionNotes.isNotEmpty)
                         _detailRow('Inspection Notes', b.inspectionNotes),
                       if (b.resolutionNote.isNotEmpty)
                         _detailRow('Admin Resolution', b.resolutionNote),
+                      if (b.serviceLatitude != null &&
+                          b.serviceLongitude != null) ...[
+                        const SizedBox(height: 6),
+                        BookingMapWidget(
+                          latitude: b.serviceLatitude!,
+                          longitude: b.serviceLongitude!,
+                          interactive: false,
+                          height: 170,
+                        ),
+                      ],
                     ],
                   ),
                 ),
+
+                if (b.customerPhotos.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  CustomerProblemPhotosSection(photos: b.customerPhotos),
+                ],
 
                 // Direct Price Agreement Card (INSPECTION_FIRST)
                 if (b.directAgreedPrice != null) ...[
@@ -769,6 +799,19 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                   ),
                 ],
 
+                if (b.beforePhotos.isNotEmpty ||
+                    b.afterPhotos.isNotEmpty ||
+                    b.status == 'IN_PROGRESS' ||
+                    b.status == 'COMPLETED' ||
+                    b.status == 'DISPUTED') ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  BookingPhotosSection(
+                    beforePhotos: b.beforePhotos,
+                    afterPhotos: b.afterPhotos,
+                    canUpload: false,
+                  ),
+                ],
+
                 // Quotations Breakdown Section
                 const SizedBox(height: AppSpacing.xl),
                 Text('Quotations', style: Theme.of(context).textTheme.titleLarge),
@@ -825,6 +868,67 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                         AppStatusBadge(status: q.status),
                                       ],
                                     ),
+                                    if (q.items.isNotEmpty) ...[
+                                      const SizedBox(height: AppSpacing.sm),
+                                      for (final item in q.items)
+                                        Container(
+                                          width: double.infinity,
+                                          margin: const EdgeInsets.only(bottom: 6),
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surfaceSoft,
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text(
+                                                      item.name,
+                                                      style: const TextStyle(
+                                                        fontWeight: FontWeight.w700,
+                                                        fontSize: 13,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  Text(
+                                                    'NPR ${item.total}',
+                                                    style: const TextStyle(
+                                                      fontWeight: FontWeight.w700,
+                                                      fontSize: 13,
+                                                      color: AppColors.primary,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              if (item.description.trim().isNotEmpty)
+                                                Padding(
+                                                  padding: const EdgeInsets.only(top: 2),
+                                                  child: Text(
+                                                    item.description,
+                                                    style: const TextStyle(
+                                                      fontSize: 12,
+                                                      color: AppColors.textSecondary,
+                                                    ),
+                                                  ),
+                                                ),
+                                              Padding(
+                                                padding: const EdgeInsets.only(top: 2),
+                                                child: Text(
+                                                  'Qty ${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity} × NPR ${item.unitPrice}',
+                                                  style: const TextStyle(
+                                                    fontSize: 11.5,
+                                                    color: AppColors.textSubtle,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                    ],
                                     if (q.description.isNotEmpty) ...[
                                       const SizedBox(height: AppSpacing.sm),
                                       Text(q.description),

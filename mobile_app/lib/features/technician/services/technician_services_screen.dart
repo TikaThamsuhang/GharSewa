@@ -100,6 +100,7 @@ class TechnicianServicesAndAreasTab extends ConsumerWidget {
         color: AppColors.primary,
         onRefresh: () => ref.refresh(techOwnProfileProvider.future),
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.lg,
             AppSpacing.md,

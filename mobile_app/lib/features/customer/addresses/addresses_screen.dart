@@ -56,54 +56,59 @@ class AddressesScreen extends ConsumerWidget {
             );
           }
 
-          return ListView.separated(
-            padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 88),
-            itemCount: addresses.length,
-            separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-            itemBuilder: (context, idx) {
-              final addr = addresses[idx];
-              return Card(
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: AppColors.primarySoft,
-                    child: const Icon(Icons.home_outlined, color: AppColors.primary),
-                  ),
-                  title: Row(
-                    children: [
-                      Text(addr.label, style: Theme.of(context).textTheme.titleMedium),
-                      if (addr.isDefault) ...[
-                        const SizedBox(width: AppSpacing.sm),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: AppColors.primarySoft,
-                            borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+          return RefreshIndicator(
+            color: AppColors.primary,
+            onRefresh: () => ref.refresh(customerAddressesProvider.future),
+            child: ListView.separated(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, 88),
+              itemCount: addresses.length,
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+              itemBuilder: (context, idx) {
+                final addr = addresses[idx];
+                return Card(
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: AppColors.primarySoft,
+                      child: const Icon(Icons.home_outlined, color: AppColors.primary),
+                    ),
+                    title: Row(
+                      children: [
+                        Text(addr.label, style: Theme.of(context).textTheme.titleMedium),
+                        if (addr.isDefault) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                            ),
+                            child: const Text(
+                              'Default',
+                              style: TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600),
+                            ),
                           ),
-                          child: const Text(
-                            'Default',
-                            style: TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600),
-                          ),
-                        ),
+                        ],
                       ],
-                    ],
-                  ),
-                  subtitle: Text(addr.fullLine),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.delete_outline, color: AppColors.error),
-                    onPressed: () async {
-                      try {
-                        await ref.read(customerRepositoryProvider).deleteAddress(addr.id);
-                        ref.invalidate(customerAddressesProvider);
-                      } on ApiException catch (e) {
-                        if (context.mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                    ),
+                    subtitle: Text(addr.fullLine),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline, color: AppColors.error),
+                      onPressed: () async {
+                        try {
+                          await ref.read(customerRepositoryProvider).deleteAddress(addr.id);
+                          ref.invalidate(customerAddressesProvider);
+                        } on ApiException catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+                          }
                         }
-                      }
-                    },
+                      },
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           );
         },
       ),
