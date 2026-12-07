@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/health_service.dart';
-import '../../../shared/widgets/gharsewa_brand_mark.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../../../shared/widgets/gharsewa_text_field.dart';
@@ -51,6 +50,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _submit() async {
+    if (ref.read(authControllerProvider).isLoading) return;
     if (!_formKey.currentState!.validate()) return;
     final phone = _phoneCtrl.text.trim();
     final result = await ref.read(authControllerProvider.notifier).login(
@@ -58,7 +58,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           password: _passwordCtrl.text,
         );
     if (!mounted) return;
-    if (result == 'needs_verification') {
+    if (result == 'authenticated') {
+      final role = ref.read(authControllerProvider).user?.role ?? 'CUSTOMER';
+      context.go(role == 'TECHNICIAN' ? '/technician' : '/customer');
+    } else if (result == 'needs_verification') {
       context.push('/verify-phone', extra: phone);
     }
   }
@@ -96,13 +99,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Official Brand Lockup
-                    const Align(
-                      alignment: Alignment.centerLeft,
-                      child: GharSewaBrandMark(
-                        size: 36,
-                        showWordmark: true,
-                        subtitle: 'GHARSEWA • GHORAHI, DANG',
+                    // Official Main GHARSEWA Logo
+                    Center(
+                      child: Image.asset(
+                        'assets/images/main_logo.png',
+                        height: 54,
+                        fit: BoxFit.contain,
+                        semanticLabel: 'GHARSEWA Logo',
+                        errorBuilder: (_, _, _) => const SizedBox(height: 54),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),

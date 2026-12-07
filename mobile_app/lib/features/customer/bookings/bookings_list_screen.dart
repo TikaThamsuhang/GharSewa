@@ -7,6 +7,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
+import '../../../shared/widgets/gharsewa_loading_view.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../authentication/presentation/auth_controller.dart';
 import '../data/customer_repository.dart';
@@ -127,7 +128,7 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
         ),
         Expanded(
           child: bookingsAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const GharSewaLoadingView(),
             error: (err, _) => AsyncStateView(
               icon: Icons.wifi_off_rounded,
               isError: true,

@@ -22,7 +22,11 @@ import '../../features/technician/requests/technician_booking_detail_screen.dart
 
 class _RouterRefreshListenable extends ChangeNotifier {
   _RouterRefreshListenable(this._ref) {
-    _ref.listen<AuthState>(authControllerProvider, (_, _) => notifyListeners());
+    _ref.listen<AuthState>(authControllerProvider, (prev, next) {
+      if (prev?.status != next.status || prev?.user?.role != next.user?.role) {
+        notifyListeners();
+      }
+    });
   }
 
   final Ref _ref;

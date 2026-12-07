@@ -8,7 +8,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_circle_back_button.dart';
+import '../../../shared/widgets/gharsewa_loading_view.dart';
 import '../../../shared/widgets/guest_auth_prompt.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../../authentication/presentation/auth_controller.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
@@ -37,12 +39,6 @@ class _TechnicianProfileScreenState
     extends ConsumerState<TechnicianProfileScreen> {
   int _activeTab = 0;
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
-
   String _primaryPriceSummary(PublicTechnicianModel tech) {
     if (tech.services.isEmpty) return 'Quote / Inspection';
     return tech.services.first.priceRangeLabel;
@@ -63,7 +59,7 @@ class _TechnicianProfileScreenState
 
     return Scaffold(
       body: detailAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const GharSewaLoadingView(),
         error: (err, _) => Scaffold(
           appBar: AppBar(
             leadingWidth: 56,
@@ -150,18 +146,10 @@ class _TechnicianProfileScreenState
                             ],
                           ),
                           const SizedBox(height: 10),
-                          CircleAvatar(
+                          ProfileAvatar(
+                            name: tech.fullName,
+                            photoUrl: tech.profilePhoto,
                             radius: 36,
-                            backgroundColor: AppColors.hearth,
-                            child: Text(
-                              _initials(tech.fullName),
-                              style: const TextStyle(
-                                fontFamily: AppFontFamily.display,
-                                fontSize: 24,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                              ),
-                            ),
                           ),
                         ],
                       ),
@@ -672,7 +660,16 @@ class _ReviewsTabContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return reviewsAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      loading: () => const Padding(
+        padding: EdgeInsets.all(AppSpacing.xl),
+        child: Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2.4),
+          ),
+        ),
+      ),
       error: (err, _) => AsyncStateView(
         icon: Icons.wifi_off_rounded,
         isError: true,

@@ -7,9 +7,10 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
-import '../../../shared/widgets/gharsewa_brand_mark.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/guest_auth_prompt.dart';
+import '../../../shared/widgets/profile_avatar.dart';
+import '../../../shared/widgets/profile_photo_picker.dart';
 import '../../authentication/presentation/auth_controller.dart';
 import '../addresses/addresses_screen.dart';
 import '../bookings/bookings_list_screen.dart';
@@ -182,6 +183,12 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AuthState>(authControllerProvider, (prev, next) {
+      if (prev?.status != next.status && mounted && _tabIndex != 0) {
+        setState(() => _tabIndex = 0);
+      }
+    });
+
     final authState = ref.watch(authControllerProvider);
     final isGuest = authState.status != AuthStatus.authenticated;
     final user = authState.user;
@@ -243,6 +250,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         isGuest: isGuest,
         name: user?.fullName ?? '',
         phone: user?.phoneNumber ?? '',
+        profilePhoto: user?.profilePhoto,
         bookings: bookingsList,
         defaultAddress: defaultAddress,
         addressCount: addresses.length,
@@ -252,6 +260,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         onNotificationsTap: () => context.push('/customer/notifications'),
         onLoginTap: () => context.push('/login'),
         onRegisterTap: () => context.push('/register'),
+        onEditPhotoTap: () => pickCropAndUploadProfilePhoto(context: context, ref: ref),
         onLogout: () => ref.read(authControllerProvider.notifier).logout(),
       ),
     ];
@@ -439,6 +448,21 @@ class _CustomerHomeTab extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Image.asset(
+                      'assets/images/main_logo.png',
+                      height: 28,
+                      fit: BoxFit.contain,
+                      semanticLabel: 'GHARSEWA Logo',
+                      errorBuilder: (_, _, _) => const SizedBox(height: 28),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -903,11 +927,19 @@ class _CustomerHomeTab extends ConsumerWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const GharSewaBrandMark(
-                        size: 30,
-                        showWordmark: true,
-                        inverted: true,
-                        subtitle: 'YOUR HOME, OUR RESPONSIBILITY',
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Image.asset(
+                          'assets/images/main_logo.png',
+                          height: 30,
+                          fit: BoxFit.contain,
+                          semanticLabel: 'GHARSEWA Footer Logo',
+                          errorBuilder: (_, _, _) => const SizedBox(height: 30),
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Text(
@@ -1032,12 +1064,6 @@ class _FeaturedTechTile extends StatelessWidget {
   final PublicTechnicianModel technician;
   final VoidCallback onTap;
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
-
   @override
   Widget build(BuildContext context) {
     final primaryService = technician.services.isNotEmpty ? technician.services.first : null;
@@ -1066,17 +1092,10 @@ class _FeaturedTechTile extends StatelessWidget {
               child: Stack(
                 children: [
                   Center(
-                    child: CircleAvatar(
+                    child: ProfileAvatar(
+                      name: technician.fullName,
+                      photoUrl: technician.profilePhoto,
                       radius: 26,
-                      backgroundColor: AppColors.hearth,
-                      child: Text(
-                        _initials(technician.fullName),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
                     ),
                   ),
                   if (technician.isVerified)
@@ -1216,6 +1235,7 @@ class _ProfileTab extends StatelessWidget {
     required this.isGuest,
     required this.name,
     required this.phone,
+    this.profilePhoto,
     required this.bookings,
     required this.defaultAddress,
     required this.addressCount,
@@ -1225,12 +1245,14 @@ class _ProfileTab extends StatelessWidget {
     required this.onNotificationsTap,
     required this.onLoginTap,
     required this.onRegisterTap,
+    required this.onEditPhotoTap,
     required this.onLogout,
   });
 
   final bool isGuest;
   final String name;
   final String phone;
+  final String? profilePhoto;
   final List<BookingModel> bookings;
   final AddressModel? defaultAddress;
   final int addressCount;
@@ -1240,40 +1262,50 @@ class _ProfileTab extends StatelessWidget {
   final VoidCallback onNotificationsTap;
   final VoidCallback onLoginTap;
   final VoidCallback onRegisterTap;
+  final VoidCallback onEditPhotoTap;
   final VoidCallback onLogout;
-
-  String _initials(String fullName) {
-    final parts = fullName.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
 
   @override
   Widget build(BuildContext context) {
     if (isGuest) {
-      return ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppColors.borderSoft),
-            ),
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const GharSewaBrandMark(size: 32, showWordmark: true),
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: const BoxDecoration(
+                    color: AppColors.surfaceSoft,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.person_outline_rounded,
+                    size: 30,
+                    color: AppColors.hearth,
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.md),
-                Text('Browsing as Guest', style: Theme.of(context).textTheme.titleLarge),
+                Text(
+                  'Browsing as Guest',
+                  style: Theme.of(context).textTheme.titleLarge,
+                  textAlign: TextAlign.center,
+                ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Sign in or create an account to book verified technicians, save Ghorahi addresses, and track booking updates.',
+                  'Sign in or create an account to manage your profile photo, save Ghorahi addresses, and track service requests.',
                   style: Theme.of(context).textTheme.bodyMedium,
+                  textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                GharSewaButton(label: 'Sign In', onPressed: onLoginTap),
+                GharSewaButton(
+                  label: 'Sign In',
+                  onPressed: onLoginTap,
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 GharSewaButton(
                   label: 'Create New Account',
@@ -1283,7 +1315,7 @@ class _ProfileTab extends StatelessWidget {
               ],
             ),
           ),
-        ],
+        ),
       );
     }
 
@@ -1301,7 +1333,7 @@ class _ProfileTab extends StatelessWidget {
         AppSpacing.xl,
       ),
       children: [
-        // User Header Card (Profile Page 1 style)
+        // User Header Card with Profile Photo Editing
         Container(
           padding: const EdgeInsets.all(AppSpacing.lg),
           decoration: BoxDecoration(
@@ -1311,18 +1343,11 @@ class _ProfileTab extends StatelessWidget {
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 28,
-                backgroundColor: AppColors.hearth,
-                child: Text(
-                  _initials(name),
-                  style: const TextStyle(
-                    fontFamily: AppFontFamily.display,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
+              ProfileAvatar(
+                name: name,
+                photoUrl: profilePhoto,
+                radius: 30,
+                onEditTap: onEditPhotoTap,
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -1340,21 +1365,50 @@ class _ProfileTab extends StatelessWidget {
                       phone,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'Customer Account',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'Customer Account',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
                         ),
-                      ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: onEditPhotoTap,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.edit_outlined, size: 13, color: AppColors.primary),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Edit Photo',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -1566,15 +1620,12 @@ class _ProfileTab extends StatelessWidget {
           onPressed: onLogout,
         ),
         const SizedBox(height: AppSpacing.lg),
-        const Center(
-          child: Text(
-            'GHARSEWA • GHORAHI, DANG',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.7,
-              color: AppColors.textSubtle,
-            ),
+        Center(
+          child: Image.asset(
+            'assets/images/main_logo.png',
+            height: 28,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const SizedBox(height: 28),
           ),
         ),
       ],

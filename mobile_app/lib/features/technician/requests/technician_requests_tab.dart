@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
+import '../../../shared/widgets/gharsewa_loading_view.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../customer/models/customer_models.dart';
 import '../data/technician_repository.dart';
@@ -54,7 +55,7 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
         ),
         Expanded(
           child: bookingsAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => const GharSewaLoadingView(),
             error: (err, _) => AsyncStateView(
               icon: Icons.wifi_off_rounded,
               isError: true,

@@ -107,6 +107,28 @@ class TechnicianRepository {
     }
   }
 
+  Future<void> updateServiceOffering(
+    String id, {
+    String? description,
+    String? minPrice,
+    String? maxPrice,
+    bool? isActive,
+  }) async {
+    try {
+      await _client.dio.patch(
+        '/technicians/services/$id/',
+        data: {
+          'description': ?description,
+          if (minPrice != null) 'min_price': minPrice.trim().isEmpty ? null : minPrice.trim(),
+          if (maxPrice != null) 'max_price': maxPrice.trim().isEmpty ? null : maxPrice.trim(),
+          'is_active': ?isActive,
+        },
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
   Future<void> deleteServiceOffering(String id) async {
     try {
       await _client.dio.delete('/technicians/services/$id/');

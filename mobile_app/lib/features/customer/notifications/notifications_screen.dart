@@ -5,6 +5,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_circle_back_button.dart';
+import '../../../shared/widgets/gharsewa_loading_view.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
 
@@ -35,7 +36,7 @@ class NotificationsScreen extends ConsumerWidget {
         ],
       ),
       body: notifsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const GharSewaLoadingView(),
         error: (err, _) => AsyncStateView(
           icon: Icons.wifi_off_rounded,
           isError: true,

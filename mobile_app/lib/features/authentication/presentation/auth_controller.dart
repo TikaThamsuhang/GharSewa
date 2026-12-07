@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/networking/api_exception.dart';
@@ -128,6 +130,7 @@ class AuthController extends Notifier<AuthState> {
     required String phoneNumber,
     required String password,
   }) async {
+    if (state.isLoading) return 'error';
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final user = await ref.read(authRepositoryProvider).login(
@@ -147,7 +150,25 @@ class AuthController extends Notifier<AuthState> {
       }
       state = state.copyWith(isLoading: false, errorMessage: e.message);
       return 'error';
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Unable to complete sign in: $e',
+      );
+      return 'error';
     }
+  }
+
+  Future<UserModel> updateProfilePhoto({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    final updated = await ref.read(authRepositoryProvider).uploadProfilePhoto(
+          bytes: bytes,
+          fileName: fileName,
+        );
+    state = state.copyWith(user: updated, clearError: true);
+    return updated;
   }
 
   Future<void> logout() async {

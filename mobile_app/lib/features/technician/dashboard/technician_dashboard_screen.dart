@@ -7,8 +7,10 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
-import '../../../shared/widgets/gharsewa_brand_mark.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
+import '../../../shared/widgets/gharsewa_loading_view.dart';
+import '../../../shared/widgets/profile_avatar.dart';
+import '../../../shared/widgets/profile_photo_picker.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../authentication/presentation/auth_controller.dart';
 import '../data/technician_repository.dart';
@@ -39,6 +41,12 @@ class _TechnicianDashboardScreenState
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<AuthState>(authControllerProvider, (prev, next) {
+      if (prev?.status != next.status && mounted && _tabIndex != 0) {
+        setState(() => _tabIndex = 0);
+      }
+    });
+
     final user = ref.watch(authControllerProvider).user;
 
     final pages = [
@@ -51,6 +59,13 @@ class _TechnicianDashboardScreenState
       _TechnicianProfileTab(
         name: user?.fullName ?? '',
         phone: user?.phoneNumber ?? '',
+        profilePhoto: user?.profilePhoto,
+        onEditPhotoTap: () async {
+          final updated = await pickCropAndUploadProfilePhoto(context: context, ref: ref);
+          if (updated) {
+            ref.invalidate(techOwnProfileProvider);
+          }
+        },
         onLogout: () => ref.read(authControllerProvider.notifier).logout(),
       ),
     ];
@@ -59,10 +74,12 @@ class _TechnicianDashboardScreenState
       appBar: AppBar(
         titleSpacing: AppSpacing.lg,
         title: _tabIndex == 0
-            ? const GharSewaBrandMark(
-                size: 28,
-                showWordmark: true,
-                subtitle: 'TECHNICIAN PORTAL',
+            ? Image.asset(
+                'assets/images/main_logo.png',
+                height: 30,
+                fit: BoxFit.contain,
+                semanticLabel: 'GHARSEWA Logo',
+                errorBuilder: (_, _, _) => const Text('GHARSEWA'),
               )
             : Text(_tabTitle(_tabIndex)),
         bottom: const PreferredSize(
@@ -147,9 +164,9 @@ class _TechnicianOverviewTab extends ConsumerWidget {
         ),
         children: [
           profileAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.all(AppSpacing.xl),
-              child: Center(child: CircularProgressIndicator()),
+            loading: () => const SizedBox(
+              height: 260,
+              child: GharSewaLoadingView(),
             ),
             error: (err, _) => AsyncStateView(
               icon: Icons.wifi_off_rounded,
@@ -177,6 +194,13 @@ class _TechnicianOverviewTab extends ConsumerWidget {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
+                            ProfileAvatar(
+                              name: profile.fullName,
+                              photoUrl: profile.profilePhoto,
+                              radius: 22,
+                              backgroundColor: AppColors.primary,
+                            ),
+                            const SizedBox(width: 12),
                             Expanded(
                               child: Text(
                                 profile.fullName.isNotEmpty
@@ -521,18 +545,16 @@ class _TechnicianProfileTab extends ConsumerWidget {
   const _TechnicianProfileTab({
     required this.name,
     required this.phone,
+    this.profilePhoto,
+    required this.onEditPhotoTap,
     required this.onLogout,
   });
 
   final String name;
   final String phone;
+  final String? profilePhoto;
+  final VoidCallback onEditPhotoTap;
   final VoidCallback onLogout;
-
-  String _initials(String fullName) {
-    final parts = fullName.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
 
   Future<void> _editBioDialog(BuildContext context, WidgetRef ref) async {
     final profile = await ref.read(techOwnProfileProvider.future);
@@ -608,18 +630,11 @@ class _TechnicianProfileTab extends ConsumerWidget {
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: AppColors.hearth,
-                child: Text(
-                  _initials(name),
-                  style: const TextStyle(
-                    fontFamily: AppFontFamily.display,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: Colors.white,
-                  ),
-                ),
+              ProfileAvatar(
+                name: name,
+                photoUrl: profilePhoto,
+                radius: 30,
+                onEditTap: onEditPhotoTap,
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -634,24 +649,60 @@ class _TechnicianProfileTab extends ConsumerWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(phone, style: Theme.of(context).textTheme.bodyMedium),
-                    const SizedBox(height: 6),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.accentSoft,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'Technician Account',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.accent,
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.accentSoft,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'Technician Account',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.accent,
+                            ),
+                          ),
                         ),
-                      ),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: onEditPhotoTap,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 3,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.edit_outlined,
+                                  size: 13,
+                                  color: AppColors.primary,
+                                ),
+                                SizedBox(width: 4),
+                                Text(
+                                  'Edit Photo',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

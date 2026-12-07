@@ -5,6 +5,7 @@ class TechnicianOwnProfileModel {
     required this.id,
     required this.phoneNumber,
     required this.fullName,
+    this.profilePhoto,
     required this.bio,
     required this.yearsExperience,
     required this.verificationStatus,
@@ -22,6 +23,7 @@ class TechnicianOwnProfileModel {
   final String id;
   final String phoneNumber;
   final String fullName;
+  final String? profilePhoto;
   final String bio;
   final int yearsExperience;
   final String verificationStatus;
@@ -40,6 +42,7 @@ class TechnicianOwnProfileModel {
       id: json['id'].toString(),
       phoneNumber: (json['phone_number'] ?? '').toString(),
       fullName: (json['full_name'] ?? '').toString(),
+      profilePhoto: json['profile_photo']?.toString(),
       bio: (json['bio'] ?? '').toString(),
       yearsExperience: (json['years_experience'] as num?)?.toInt() ?? 0,
       verificationStatus: (json['verification_status'] ?? 'PENDING_VERIFICATION').toString(),

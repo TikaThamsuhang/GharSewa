@@ -6,6 +6,7 @@ import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
+import '../../../shared/widgets/profile_avatar.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
 
@@ -518,12 +519,6 @@ class _TechnicianDiscoveryRow extends StatelessWidget {
   final String? highlightedServiceId;
   final VoidCallback onTap;
 
-  String _initials(String name) {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
-    return parts.take(2).map((p) => p[0].toUpperCase()).join();
-  }
-
   TechnicianServiceModel? _matchingService() {
     if (technician.services.isEmpty) return null;
     if (highlightedServiceId != null) {
@@ -569,17 +564,10 @@ class _TechnicianDiscoveryRow extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Center(
-                      child: CircleAvatar(
+                      child: ProfileAvatar(
+                        name: technician.fullName,
+                        photoUrl: technician.profilePhoto,
                         radius: 22,
-                        backgroundColor: AppColors.hearth,
-                        child: Text(
-                          _initials(technician.fullName),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
                       ),
                     ),
                   ),

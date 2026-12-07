@@ -11,6 +11,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_circle_back_button.dart';
+import '../../../shared/widgets/gharsewa_loading_view.dart';
 import '../../../shared/widgets/gharsewa_text_field.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../data/technician_repository.dart';
@@ -111,7 +112,7 @@ class _TechnicianVerificationScreenState extends ConsumerState<TechnicianVerific
         title: const Text('Identity Verification'),
       ),
       body: profileAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const GharSewaLoadingView(),
         error: (err, _) => AsyncStateView(
           icon: Icons.error_outline,
           isError: true,

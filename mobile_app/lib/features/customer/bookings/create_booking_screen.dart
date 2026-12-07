@@ -8,6 +8,7 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_circle_back_button.dart';
+import '../../../shared/widgets/gharsewa_loading_view.dart';
 import '../../../shared/widgets/gharsewa_text_field.dart';
 import '../addresses/addresses_screen.dart';
 import '../data/customer_repository.dart';
@@ -280,7 +281,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
         title: const Text('Book Service'),
       ),
       body: techAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
+        loading: () => const GharSewaLoadingView(),
         error: (err, _) => Center(child: Text(err.toString())),
         data: (tech) {
           _selectedServiceId ??= tech.services.firstOrNull?.serviceId;

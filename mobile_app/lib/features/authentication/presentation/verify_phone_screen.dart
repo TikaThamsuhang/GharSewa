@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -30,11 +31,16 @@ class _VerifyPhoneScreenState extends ConsumerState<VerifyPhoneScreen> {
   }
 
   Future<void> _verify() async {
+    if (ref.read(authControllerProvider).isLoading) return;
     if (!_formKey.currentState!.validate()) return;
-    await ref.read(authControllerProvider.notifier).verifyPhone(
+    final ok = await ref.read(authControllerProvider.notifier).verifyPhone(
           phoneNumber: widget.phoneNumber,
           otp: _otpCtrl.text.trim(),
         );
+    if (ok && mounted) {
+      final role = ref.read(authControllerProvider).user?.role ?? 'CUSTOMER';
+      context.go(role == 'TECHNICIAN' ? '/technician' : '/customer');
+    }
   }
 
   Future<void> _resend() async {

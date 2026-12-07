@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,8 +8,10 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:gharsewa_app/app.dart';
 import 'package:gharsewa_app/core/networking/api_client.dart';
+import 'package:gharsewa_app/core/networking/api_exception.dart';
 import 'package:gharsewa_app/core/storage/token_storage.dart';
 import 'package:gharsewa_app/core/theme/app_theme.dart';
+import 'package:gharsewa_app/features/authentication/data/auth_repository.dart';
 import 'package:gharsewa_app/features/authentication/presentation/auth_controller.dart';
 import 'package:gharsewa_app/features/authentication/presentation/login_screen.dart';
 import 'package:gharsewa_app/features/authentication/presentation/register_screen.dart';
@@ -23,14 +28,18 @@ import 'package:gharsewa_app/features/customer/notifications/notifications_scree
 import 'package:gharsewa_app/features/customer/service_search/technician_search_screen.dart';
 import 'package:gharsewa_app/features/customer/technician_profiles/technician_profile_screen.dart';
 import 'package:gharsewa_app/features/technician/dashboard/technician_dashboard_screen.dart';
+import 'package:gharsewa_app/features/technician/data/technician_repository.dart';
 import 'package:gharsewa_app/features/technician/earnings/technician_earnings_screen.dart';
 import 'package:gharsewa_app/features/technician/models/technician_models.dart';
 import 'package:gharsewa_app/features/technician/profile/technician_verification_screen.dart';
 import 'package:gharsewa_app/features/technician/requests/technician_booking_detail_screen.dart';
 import 'package:gharsewa_app/features/technician/requests/technician_requests_tab.dart';
+import 'package:gharsewa_app/features/technician/services/technician_services_screen.dart';
 import 'package:gharsewa_app/shared/models/user_model.dart';
 import 'package:gharsewa_app/shared/services/health_service.dart';
 import 'package:gharsewa_app/shared/widgets/async_state_view.dart';
+import 'package:gharsewa_app/shared/widgets/gharsewa_loading_view.dart';
+import 'package:gharsewa_app/shared/widgets/profile_photo_editor_screen.dart';
 import 'package:gharsewa_app/shared/widgets/status_badge.dart';
 
 class _FakeTokenStorage extends TokenStorage {
@@ -212,7 +221,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('GHARSEWA'), findsOneWidget);
+    expect(find.bySemanticsLabel('GHARSEWA Logo'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
     expect(find.text('Create New Account'), findsOneWidget);
@@ -1236,4 +1245,385 @@ void main() {
     expect(find.text('Current Status'), findsOneWidget);
     expect(find.text('VERIFICATION HISTORY'), findsOneWidget);
   });
+
+  testWidgets('Customer & Technician login navigation works and invalid credentials stay on Login', (tester) async {
+    final fakeRepo = _ScriptedAuthRepository();
+    final storage = _FakeTokenStorage();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(storage),
+          authRepositoryProvider.overrideWithValue(fakeRepo),
+          healthServiceProvider.overrideWith((ref) => _FakeHealthService(ref.watch(apiClientProvider))),
+          customerCategoriesProvider.overrideWith((ref) async => const []),
+          verifiedTechniciansProvider(const TechnicianSearchParams()).overrideWith((ref) async => const []),
+          customerAddressesProvider.overrideWith((ref) async => const []),
+          customerBookingsProvider.overrideWith((ref) async => const []),
+          notificationsListProvider.overrideWith((ref) async => const []),
+          technicianBookingsProvider.overrideWith((ref) async => const []),
+          techOwnProfileProvider.overrideWith(
+            (ref) async => const TechnicianOwnProfileModel(
+              id: 'tp-live',
+              phoneNumber: '+9779800000002',
+              fullName: 'Bikram Tech',
+              bio: 'Electrician',
+              yearsExperience: 5,
+              verificationStatus: 'VERIFIED',
+              verificationNote: '',
+              isVerified: true,
+              idDocumentType: 'CITIZENSHIP',
+              hasIdDocument: true,
+              isAvailable: true,
+              averageRating: '4.80',
+              totalReviews: 12,
+              services: [],
+              serviceAreas: [],
+            ),
+          ),
+        ],
+        child: const GharSewaApp(),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    // Guest lands on CustomerHomeScreen with main logo branding
+    expect(find.text('Namaste, Guest'), findsOneWidget);
+    expect(find.bySemanticsLabel('GHARSEWA Logo'), findsOneWidget);
+
+    // Go to Guest Profile -> centered layout + push('/login')
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Browsing as Guest'), findsOneWidget);
+    final centerFinder = find.ancestor(
+      of: find.text('Browsing as Guest'),
+      matching: find.byType(Center),
+    );
+    expect(centerFinder, findsWidgets);
+
+    await tester.tap(find.text('Sign In'));
+    await tester.pumpAndSettle();
+    expect(find.text('Welcome back'), findsOneWidget);
+
+    // 1. Invalid credentials stay on Login and show error
+    await tester.enterText(find.widgetWithText(TextFormField, 'Mobile Number'), '9800000009');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'wrongpass');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invalid phone number or password.'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
+
+    // 2. Customer signs in cleanly -> lands on Customer Home
+    await tester.enterText(find.widgetWithText(TextFormField, 'Mobile Number'), '9800000001');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'correct123');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
+    await tester.pumpAndSettle();
+    expect(find.text('Namaste, Sita'), findsOneWidget);
+    expect(find.text('Welcome back'), findsNothing);
+
+    // Logout back to Guest -> push('/login') -> sign in as Technician
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Photo'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Sign Out'), 200);
+    await tester.tap(find.text('Sign Out'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sign In'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.widgetWithText(TextFormField, 'Mobile Number'), '9800000002');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Password'), 'correct123');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Sign In'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bikram Tech'), findsOneWidget);
+    expect(find.text('OPERATIONS'), findsOneWidget);
+
+    // Check Technician Profile has Edit Photo
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Photo'), findsOneWidget);
+  });
+
+  testWidgets('GharSewaLoadingView displays logo and Action Teal progress indicator', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(
+          body: GharSewaLoadingView(message: 'Loading services...'),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Loading services...'), findsOneWidget);
+  });
+
+  testWidgets('ProfilePhotoEditorScreen supports zoom, preview, Cancel, and Save', (tester) async {
+    // Minimal 1x1 transparent PNG
+    final samplePng = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    );
+    Uint8List? returned;
+    bool closed = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Builder(
+          builder: (ctx) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () async {
+                  returned = await Navigator.of(ctx).push<Uint8List?>(
+                    MaterialPageRoute(
+                      builder: (_) => ProfilePhotoEditorScreen(imageBytes: samplePng),
+                    ),
+                  );
+                  closed = true;
+                },
+                child: const Text('Open Editor'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open Editor'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adjust Profile Photo'), findsOneWidget);
+    expect(find.text('1.0x'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Zoom in'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.3x'), findsOneWidget);
+
+    await tester.tap(find.text('Preview'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Crop'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
+    expect(returned, isNull);
+  });
+
+  testWidgets('TechnicianServicesAndAreasTab supports Close, spaced catalog options, Edit, and Delete confirm', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final fakeTechRepo = _FakeTechnicianRepo();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          technicianRepositoryProvider.overrideWithValue(fakeTechRepo),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(
+            body: TechnicianServicesAndAreasTab(),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Tap & Pipe Repair'), findsOneWidget);
+    expect(find.byTooltip('Edit Service'), findsOneWidget);
+    expect(find.byTooltip('Delete Service'), findsOneWidget);
+
+    // 1. Open Add Service Offer -> close button at top right + catalog options + unsaved warning
+    await tester.tap(find.text('Add Service'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Service Offering'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
+    expect(find.text('CHOOSE SERVICE OPTION'), findsOneWidget);
+    expect(find.text('MCB Panel Upgrade'), findsOneWidget);
+
+    // Enter text then tap Close -> unsaved warning dialog appears
+    await tester.enterText(find.widgetWithText(TextFormField, 'Min Price (NPR)'), '450');
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard Changes?'), findsOneWidget);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add Service Offering'), findsNothing);
+
+    // 2. Edit existing service updates in-place (calls updateServiceOffering, never add)
+    await tester.tap(find.byTooltip('Edit Service'));
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Service Offer'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'Min Price (NPR)'), '650');
+    await tester.tap(find.widgetWithText(ElevatedButton, 'Save Changes'));
+    await tester.pumpAndSettle();
+
+    expect(fakeTechRepo.updateCalls, 1);
+    expect(fakeTechRepo.addCalls, 0);
+    expect(find.textContaining('NPR 650'), findsOneWidget);
+
+    // 3. Delete opens confirmation dialog first
+    await tester.tap(find.byTooltip('Delete Service'));
+    await tester.pumpAndSettle();
+    expect(find.text('Delete Service?'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Delete'));
+    await tester.pumpAndSettle();
+    expect(fakeTechRepo.deleteCalls, 1);
+  });
+}
+
+class _ScriptedAuthRepository extends AuthRepository {
+  _ScriptedAuthRepository()
+      : super(
+          ApiClient(_FakeTokenStorage()),
+          _FakeTokenStorage(),
+        );
+
+  @override
+  Future<UserModel> login({required String phoneNumber, required String password}) async {
+    if (password != 'correct123') {
+      throw const ApiException(
+        code: 'INVALID_CREDENTIALS',
+        message: 'Invalid phone number or password.',
+        statusCode: 401,
+      );
+    }
+    if (phoneNumber.endsWith('0002')) {
+      return const UserModel(
+        id: 'tech-live',
+        phoneNumber: '+9779800000002',
+        firstName: 'Bikram',
+        lastName: 'Tech',
+        fullName: 'Bikram Tech',
+        role: 'TECHNICIAN',
+        phoneVerified: true,
+        isActive: true,
+      );
+    }
+    return const UserModel(
+      id: 'cust-live',
+      phoneNumber: '+9779800000001',
+      firstName: 'Sita',
+      lastName: 'Pun',
+      fullName: 'Sita Pun',
+      role: 'CUSTOMER',
+      phoneVerified: true,
+      isActive: true,
+    );
+  }
+
+  @override
+  Future<void> logout() async {}
+}
+
+class _FakeTechnicianRepo extends TechnicianRepository {
+  _FakeTechnicianRepo() : super(ApiClient(_FakeTokenStorage()));
+
+  int addCalls = 0;
+  int updateCalls = 0;
+  int deleteCalls = 0;
+
+  List<TechnicianServiceModel> _services = [
+    const TechnicianServiceModel(
+      id: 'svc-offer-1',
+      serviceId: 'cat-svc-1',
+      serviceName: 'Tap & Pipe Repair',
+      categoryName: 'Plumbing',
+      categorySlug: 'plumbing',
+      description: 'Quick tap and joint repair',
+      minPrice: '400',
+      maxPrice: '1200',
+    ),
+  ];
+
+  @override
+  Future<TechnicianOwnProfileModel> fetchOwnProfile() async {
+    return TechnicianOwnProfileModel(
+      id: 'tp-svc',
+      phoneNumber: '+9779800000002',
+      fullName: 'Hari Oli',
+      bio: 'Master Plumber',
+      yearsExperience: 7,
+      verificationStatus: 'VERIFIED',
+      verificationNote: '',
+      isVerified: true,
+      idDocumentType: 'CITIZENSHIP',
+      hasIdDocument: true,
+      isAvailable: true,
+      averageRating: '4.90',
+      totalReviews: 14,
+      services: _services,
+      serviceAreas: const [],
+    );
+  }
+
+  @override
+  Future<List<ServiceCatalogItemModel>> fetchAllActiveServices() async {
+    return const [
+      ServiceCatalogItemModel(
+        id: 'cat-svc-1',
+        categoryName: 'Plumbing',
+        name: 'Tap & Pipe Repair',
+        description: 'Leaky taps and joints',
+      ),
+      ServiceCatalogItemModel(
+        id: 'cat-svc-2',
+        categoryName: 'Electrical',
+        name: 'MCB Panel Upgrade',
+        description: 'Main breaker replacement & testing',
+      ),
+    ];
+  }
+
+  @override
+  Future<void> addServiceOffering({
+    required String serviceId,
+    String description = '',
+    String? minPrice,
+    String? maxPrice,
+  }) async {
+    addCalls++;
+  }
+
+  @override
+  Future<void> updateServiceOffering(
+    String id, {
+    String? description,
+    String? minPrice,
+    String? maxPrice,
+    bool? isActive,
+  }) async {
+    updateCalls++;
+    _services = _services
+        .map(
+          (s) => s.id == id
+              ? TechnicianServiceModel(
+                  id: s.id,
+                  serviceId: s.serviceId,
+                  serviceName: s.serviceName,
+                  categoryName: s.categoryName,
+                  categorySlug: s.categorySlug,
+                  description: description ?? s.description,
+                  minPrice: (minPrice == null || minPrice.isEmpty) ? null : minPrice,
+                  maxPrice: (maxPrice == null || maxPrice.isEmpty) ? null : maxPrice,
+                )
+              : s,
+        )
+        .toList();
+  }
+
+  @override
+  Future<void> deleteServiceOffering(String id) async {
+    deleteCalls++;
+    _services = _services.where((s) => s.id != id).toList();
+  }
 }
