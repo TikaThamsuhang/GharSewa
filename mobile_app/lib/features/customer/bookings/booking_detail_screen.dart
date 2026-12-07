@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
+import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
@@ -31,7 +33,8 @@ class BookingDetailScreen extends ConsumerStatefulWidget {
   final String bookingId;
 
   @override
-  ConsumerState<BookingDetailScreen> createState() => _BookingDetailScreenState();
+  ConsumerState<BookingDetailScreen> createState() =>
+      _BookingDetailScreenState();
 }
 
 class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
@@ -43,13 +46,17 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     ref.invalidate(bookingHistoryProvider(widget.bookingId));
   }
 
-  Future<void> _runAction(Future<void> Function() action, String successMessage) async {
+  Future<void> _runAction(
+    Future<void> Function() action,
+    String successMessage,
+  ) async {
     setState(() => _busy = true);
     try {
       await action();
       _refreshAll();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(successMessage)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(successMessage)));
       }
     } on ApiException catch (e) {
       if (mounted) {
@@ -62,24 +69,99 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     }
   }
 
-  Future<String?> _promptText(String title, String label) async {
+  /// Sajilo Sewa Booking Cancellation modal sheet adapted for cancellation, dispute & quote rejection.
+  Future<String?> _showReasonSheet({
+    required String title,
+    required String subtitle,
+    required String hint,
+    required String submitLabel,
+    bool requiredReason = true,
+  }) async {
     final ctrl = TextEditingController();
-    return showDialog<String>(
+    String? inlineError;
+
+    return showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 3,
-          decoration: InputDecoration(labelText: label),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Back')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Submit'),
-          ),
-        ],
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (sheetCtx, setSheetState) {
+          final bottomInset = MediaQuery.viewInsetsOf(sheetCtx).bottom;
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg + bottomInset,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: Theme.of(sheetCtx).textTheme.titleLarge,
+                        ),
+                      ),
+                      InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: () => Navigator.of(sheetCtx).pop(),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: const BoxDecoration(
+                            color: AppColors.surfaceSoft,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close_rounded,
+                            size: 18,
+                            color: AppColors.hearth,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    subtitle,
+                    style: Theme.of(sheetCtx).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: ctrl,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                      hintText: hint,
+                      errorText: inlineError,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  GharSewaButton(
+                    label: submitLabel,
+                    variant: GharSewaButtonVariant.danger,
+                    onPressed: () {
+                      final trimmed = ctrl.text.trim();
+                      if (requiredReason && trimmed.isEmpty) {
+                        setSheetState(() => inlineError = 'Please enter a reason.');
+                        return;
+                      }
+                      Navigator.of(sheetCtx).pop(trimmed);
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -92,40 +174,54 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDlgState) => AlertDialog(
           title: const Text('Rate & Review Service'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (i) {
-                  final star = i + 1;
-                  return IconButton(
-                    onPressed: () => setDlgState(() => rating = star),
-                    icon: Icon(
-                      star <= rating ? Icons.star_rounded : Icons.star_border_rounded,
-                      color: AppColors.accent,
-                      size: 32,
-                    ),
-                  );
-                }),
-              ),
-              TextField(
-                controller: commentCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Your feedback (optional)'),
-              ),
-            ],
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (i) {
+                    final star = i + 1;
+                    return IconButton(
+                      onPressed: () => setDlgState(() => rating = star),
+                      icon: Icon(
+                        star <= rating
+                            ? Icons.star_rounded
+                            : Icons.star_border_rounded,
+                        color: AppColors.accent,
+                        size: 30,
+                      ),
+                    );
+                  }),
+                ),
+                TextField(
+                  controller: commentCtrl,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Your feedback (optional)',
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Submit Review')),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Submit Review'),
+            ),
           ],
         ),
       ),
     );
     if (submitted == true) {
       await _runAction(
-        () => ref.read(customerRepositoryProvider).submitReview(widget.bookingId, rating, commentCtrl.text.trim()),
+        () => ref
+            .read(customerRepositoryProvider)
+            .submitReview(widget.bookingId, rating, commentCtrl.text.trim()),
         'Thank you for your review!',
       );
     }
@@ -138,25 +234,38 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Submit Complaint'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: subjectCtrl, decoration: const InputDecoration(labelText: 'Subject')),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: descCtrl,
-              maxLines: 3,
-              decoration: const InputDecoration(labelText: 'Details'),
-            ),
-          ],
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: subjectCtrl,
+                decoration: const InputDecoration(labelText: 'Subject'),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: descCtrl,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'Details'),
+              ),
+            ],
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Submit')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Submit'),
+          ),
         ],
       ),
     );
-    if (ok == true && subjectCtrl.text.trim().isNotEmpty && descCtrl.text.trim().isNotEmpty) {
+    if (ok == true &&
+        subjectCtrl.text.trim().isNotEmpty &&
+        descCtrl.text.trim().isNotEmpty) {
       await _runAction(
         () => ref.read(customerRepositoryProvider).submitComplaint(
               widget.bookingId,
@@ -168,6 +277,145 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     }
   }
 
+  String _shortRef(String id) {
+    final cleaned = id.replaceAll('-', '');
+    if (cleaned.length <= 6) return '#${cleaned.toUpperCase()}';
+    return '#${cleaned.substring(0, 6).toUpperCase()}';
+  }
+
+  String _formatDateTime(String iso) {
+    final dt = DateTime.tryParse(iso)?.toLocal();
+    if (dt == null) return iso;
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final h = dt.hour % 12 == 0 ? 12 : dt.hour % 12;
+    final m = dt.minute.toString().padLeft(2, '0');
+    final period = dt.hour >= 12 ? 'PM' : 'AM';
+    return '${dt.day} ${months[dt.month - 1]} ${dt.year} • $h:$m $period';
+  }
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
+    return parts.take(2).map((p) => p[0].toUpperCase()).join();
+  }
+
+  ({
+    String title,
+    String subtitle,
+    Color bg,
+    Color fg,
+    IconData icon,
+  }) _statusBannerInfo(BookingModel b) {
+    return switch (b.status) {
+      'REQUESTED' => (
+          title: 'AWAITING TECHNICIAN',
+          subtitle:
+              'Waiting for ${b.technicianName} to accept this request.',
+          bg: AppColors.warningSoft,
+          fg: AppColors.warning,
+          icon: Icons.schedule_rounded,
+        ),
+      'ACCEPTED' => (
+          title: 'REQUEST ACCEPTED',
+          subtitle: b.bookingType == 'QUOTE_REQUIRED'
+              ? '${b.technicianName} accepted and is preparing your itemized quotation.'
+              : '${b.technicianName} accepted and will schedule an on-site inspection.',
+          bg: AppColors.infoSoft,
+          fg: AppColors.info,
+          icon: Icons.thumb_up_alt_outlined,
+        ),
+      'INSPECTION_SCHEDULED' => (
+          title: 'INSPECTION SCHEDULED',
+          subtitle: b.inspectionScheduledAt != null
+              ? 'Visit scheduled for ${_formatDateTime(b.inspectionScheduledAt!)}.'
+              : 'On-site inspection visit is scheduled.',
+          bg: AppColors.warningSoft,
+          fg: AppColors.warning,
+          icon: Icons.event_available_outlined,
+        ),
+      'INSPECTION_COMPLETED' => (
+          title: 'INSPECTION COMPLETED',
+          subtitle: b.directAgreedPrice != null
+              ? 'Review and approve the proposed price below to confirm work.'
+              : 'Waiting for ${b.technicianName} to send final price or quote.',
+          bg: AppColors.accentSoft,
+          fg: AppColors.accent,
+          icon: Icons.fact_check_outlined,
+        ),
+      'QUOTATION_SENT' => (
+          title: 'QUOTATION READY',
+          subtitle:
+              'Review the itemized NPR breakdown below and approve or reject.',
+          bg: AppColors.accentSoft,
+          fg: AppColors.accent,
+          icon: Icons.request_quote_outlined,
+        ),
+      'QUOTATION_REJECTED' => (
+          title: 'QUOTATION REJECTED',
+          subtitle:
+              '${b.technicianName} may send an updated quotation version.',
+          bg: AppColors.errorSoft,
+          fg: AppColors.error,
+          icon: Icons.edit_note_rounded,
+        ),
+      'CONFIRMED' => (
+          title: 'BOOKING CONFIRMED',
+          subtitle: 'Price is agreed. Technician can begin scheduled work.',
+          bg: AppColors.primarySoft,
+          fg: AppColors.primary,
+          icon: Icons.verified_outlined,
+        ),
+      'IN_PROGRESS' => (
+          title: 'WORK IN PROGRESS',
+          subtitle: '${b.technicianName} has started working on this job.',
+          bg: AppColors.infoSoft,
+          fg: AppColors.info,
+          icon: Icons.construction_rounded,
+        ),
+      'COMPLETED' => (
+          title: b.customerConfirmedAt != null
+              ? 'COMPLETED & CONFIRMED'
+              : 'WORK MARKED COMPLETE',
+          subtitle: b.customerConfirmedAt != null
+              ? 'Completed job. Settle in cash with your technician if not already settled.'
+              : 'Confirm job completion below once satisfied with the work.',
+          bg: AppColors.successSoft,
+          fg: AppColors.success,
+          icon: Icons.check_circle_outline_rounded,
+        ),
+      'DISPUTED' => (
+          title: 'DISPUTE UNDER REVIEW',
+          subtitle: b.disputeReason.isNotEmpty
+              ? b.disputeReason
+              : 'GHARSEWA admin support is reviewing this booking.',
+          bg: AppColors.errorSoft,
+          fg: AppColors.error,
+          icon: Icons.gavel_rounded,
+        ),
+      'REJECTED' => (
+          title: 'REQUEST DECLINED',
+          subtitle: b.rejectionReason.isNotEmpty
+              ? b.rejectionReason
+              : 'The technician declined this request.',
+          bg: AppColors.surfaceSoft,
+          fg: AppColors.textSecondary,
+          icon: Icons.block_rounded,
+        ),
+      _ => (
+          title: 'CANCELLED',
+          subtitle: b.cancellationReason.isNotEmpty
+              ? b.cancellationReason
+              : 'This booking was cancelled.',
+          bg: AppColors.surfaceSoft,
+          fg: AppColors.textSecondary,
+          icon: Icons.cancel_outlined,
+        ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final bookingAsync = ref.watch(bookingDetailProvider(widget.bookingId));
@@ -175,7 +423,11 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     final historyAsync = ref.watch(bookingHistoryProvider(widget.bookingId));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Booking Details')),
+      appBar: AppBar(
+        leadingWidth: 56,
+        leading: const GharSewaCircleBackButton(),
+        title: Text('Booking ${_shortRef(widget.bookingId)}'),
+      ),
       body: bookingAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => AsyncStateView(
@@ -196,17 +448,271 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
             'CONFIRMED',
           }.contains(b.status);
 
-          final canDispute =
-              b.status == 'IN_PROGRESS' || (b.status == 'COMPLETED' && b.customerConfirmedAt == null);
+          final canDispute = b.status == 'IN_PROGRESS' ||
+              (b.status == 'COMPLETED' && b.customerConfirmedAt == null);
+
+          final banner = _statusBannerInfo(b);
 
           return RefreshIndicator(
+            color: AppColors.primary,
             onRefresh: () async => _refreshAll(),
             child: ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.sm,
+                AppSpacing.lg,
+                AppSpacing.xl,
+              ),
               children: [
-                Card(
-                  child: Padding(
+                // Top Status Banner (Booking Details & Booking Cancelled pattern)
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: banner.bg,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: banner.fg,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(banner.icon, color: Colors.white, size: 18),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              banner.title,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.4,
+                                color: banner.fg,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              banner.subtitle,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.hearth,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: AppSpacing.md),
+
+                // Service & Price Summary Card
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.borderSoft),
+                  ),
+                  child: Column(
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            width: 48,
+                            height: 48,
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Center(
+                              child: Text(
+                                _initials(b.technicianName),
+                                style: const TextStyle(
+                                  fontFamily: AppFontFamily.display,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.hearth,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  b.serviceName,
+                                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                        color: AppColors.hearth,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    if (b.technicianVerified) ...[
+                                      const Icon(
+                                        Icons.verified_rounded,
+                                        size: 13.5,
+                                        color: AppColors.success,
+                                      ),
+                                      const SizedBox(width: 4),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        b.technicianName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const Divider(height: 22, color: AppColors.borderSoft),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Flexible(
+                            child: Text(
+                              'Confirmed Total',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.hearth,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(
+                              b.finalPrice != null
+                                  ? 'NPR ${b.finalPrice}'
+                                  : 'Pending approval',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                fontFamily: AppFontFamily.display,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: b.finalPrice != null
+                                    ? AppColors.accent
+                                    : AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      const Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'Settlement method',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSubtle,
+                              ),
+                            ),
+                          ),
+                          SizedBox(width: 10),
+                          Flexible(
+                            child: Text(
+                              'Cash after completion',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: AppSpacing.md),
+
+                // Key-Value BOOKING DETAILS Ledger (Booking Details.jpg)
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: AppColors.borderSoft),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'BOOKING DETAILS',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              letterSpacing: 0.7,
+                            ),
+                      ),
+                      const SizedBox(height: 12),
+                      _detailRow(
+                        'Workflow',
+                        b.bookingType == 'QUOTE_REQUIRED'
+                            ? 'Quote First'
+                            : 'Inspection First',
+                      ),
+                      _detailRow(
+                        'Preferred Time',
+                        _formatDateTime(b.preferredDatetime),
+                      ),
+                      _detailRow(
+                        'Address',
+                        '${b.address.label} — ${b.address.fullLine}',
+                      ),
+                      _detailRow('Problem Note', b.description),
+                      if (b.inspectionNotes.isNotEmpty)
+                        _detailRow('Inspection Notes', b.inspectionNotes),
+                      if (b.resolutionNote.isNotEmpty)
+                        _detailRow('Admin Resolution', b.resolutionNote),
+                    ],
+                  ),
+                ),
+
+                // Direct Price Agreement Card (INSPECTION_FIRST)
+                if (b.directAgreedPrice != null) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  Container(
                     padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.borderSoft),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -214,98 +720,72 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
-                              child: Text(b.serviceName, style: Theme.of(context).textTheme.headlineSmall),
+                              child: Text(
+                                'Direct Price Agreement',
+                                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                      color: AppColors.hearth,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                              ),
                             ),
-                            AppStatusBadge(status: b.status),
+                            const SizedBox(width: 8),
+                            AppStatusBadge(
+                              status: b.directAgreementApprovedAt != null
+                                  ? 'APPROVED'
+                                  : 'PENDING',
+                            ),
                           ],
                         ),
                         const SizedBox(height: AppSpacing.sm),
-                        Row(
-                          children: [
-                            Text('Technician: ${b.technicianName}', style: Theme.of(context).textTheme.bodyLarge),
-                            if (b.technicianVerified) ...[
-                              const SizedBox(width: 8),
-                              const VerifiedBadge(),
-                            ],
-                          ],
+                        Text(
+                          'Proposed Price: NPR ${b.directAgreedPrice}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                            color: AppColors.accent,
+                          ),
                         ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text('Workflow: ${b.bookingType.replaceAll('_', ' ')}', style: Theme.of(context).textTheme.bodySmall),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text('Address: ${b.address.label} — ${b.address.fullLine}', style: Theme.of(context).textTheme.bodyMedium),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(b.description, style: Theme.of(context).textTheme.bodyLarge),
-                        if (b.finalPrice != null) ...[
-                          const Divider(height: AppSpacing.xl),
-                          Text(
-                            'Confirmed Price: NPR ${b.finalPrice}',
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.primary,
+                        if (b.directAgreementDescription.isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(b.directAgreementDescription),
+                        ],
+                        if (b.status == 'INSPECTION_COMPLETED' &&
+                            b.directAgreementApprovedAt == null) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          GharSewaButton(
+                            label: 'Approve Direct Price (NPR ${b.directAgreedPrice})',
+                            isLoading: _busy,
+                            onPressed: () => _runAction(
+                              () => ref
+                                  .read(customerRepositoryProvider)
+                                  .approveDirectAgreement(b.id),
+                              'Direct price approved! Booking confirmed.',
                             ),
                           ),
                         ],
                       ],
                     ),
                   ),
-                ),
-
-                // Direct Price Agreement Card (INSPECTION_FIRST)
-                if (b.directAgreedPrice != null) ...[
-                  const SizedBox(height: AppSpacing.lg),
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.lg),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text('Direct Price Agreement', style: Theme.of(context).textTheme.titleMedium),
-                              AppStatusBadge(
-                                status: b.directAgreementApprovedAt != null ? 'APPROVED' : 'PENDING',
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(
-                            'Proposed Price: NPR ${b.directAgreedPrice}',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.primary),
-                          ),
-                          const SizedBox(height: AppSpacing.xs),
-                          Text(b.directAgreementDescription),
-                          if (b.status == 'INSPECTION_COMPLETED' && b.directAgreementApprovedAt == null) ...[
-                            const SizedBox(height: AppSpacing.md),
-                            GharSewaButton(
-                              label: 'Approve Direct Price (NPR ${b.directAgreedPrice})',
-                              isLoading: _busy,
-                              onPressed: () => _runAction(
-                                () => ref.read(customerRepositoryProvider).approveDirectAgreement(b.id),
-                                'Direct price approved! Booking confirmed.',
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
                 ],
 
                 // Quotations Breakdown Section
                 const SizedBox(height: AppSpacing.xl),
-                Text('Quotations', style: Theme.of(context).textTheme.titleMedium),
+                Text('Quotations', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: AppSpacing.sm),
                 quotesAsync.when(
                   loading: () => const LinearProgressIndicator(),
                   error: (err, _) => Text('Error loading quotations: $err'),
                   data: (quotes) {
                     if (quotes.isEmpty) {
-                      return const Card(
-                        child: Padding(
-                          padding: EdgeInsets.all(AppSpacing.md),
-                          child: Text('No quotations submitted yet.'),
+                      return Container(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'No quotations submitted yet.',
+                          style: TextStyle(color: AppColors.textSecondary),
                         ),
                       );
                     }
@@ -314,63 +794,117 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                           .map(
                             (q) => Padding(
                               padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                              child: Card(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(AppSpacing.lg),
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                        children: [
-                                          Text('Quotation v${q.version}', style: Theme.of(context).textTheme.titleMedium),
-                                          AppStatusBadge(status: q.status),
-                                        ],
-                                      ),
+                              child: Container(
+                                padding: const EdgeInsets.all(AppSpacing.lg),
+                                decoration: BoxDecoration(
+                                  color: AppColors.surface,
+                                  borderRadius: BorderRadius.circular(14),
+                                  border: Border.all(color: AppColors.borderSoft),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            'Quotation v${q.version}',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleMedium
+                                                ?.copyWith(
+                                                  color: AppColors.hearth,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        AppStatusBadge(status: q.status),
+                                      ],
+                                    ),
+                                    if (q.description.isNotEmpty) ...[
                                       const SizedBox(height: AppSpacing.sm),
                                       Text(q.description),
-                                      const Divider(height: AppSpacing.lg),
-                                      _costRow('Labour Cost', q.labourCost),
-                                      _costRow('Material Cost', q.materialCost),
-                                      _costRow('Additional Cost', q.additionalCost),
-                                      const Divider(height: AppSpacing.md),
-                                      _costRow('Total Amount', q.totalAmount, bold: true),
-                                      if (q.status == 'PENDING' && b.status == 'QUOTATION_SENT') ...[
-                                        const SizedBox(height: AppSpacing.md),
-                                        Row(
-                                          children: [
-                                            Expanded(
-                                              child: GharSewaButton(
-                                                label: 'Reject',
-                                                variant: GharSewaButtonVariant.danger,
-                                                isLoading: _busy,
-                                                onPressed: () async {
-                                                  final reason = await _promptText('Reject Quotation', 'Reason (optional)');
-                                                  if (reason != null) {
-                                                    await _runAction(
-                                                      () => ref.read(customerRepositoryProvider).rejectQuotation(b.id, q.id, reason),
-                                                      'Quotation rejected. Technician can submit a revised quote.',
-                                                    );
-                                                  }
-                                                },
-                                              ),
-                                            ),
-                                            const SizedBox(width: AppSpacing.md),
-                                            Expanded(
-                                              child: GharSewaButton(
-                                                label: 'Approve',
-                                                isLoading: _busy,
-                                                onPressed: () => _runAction(
-                                                  () => ref.read(customerRepositoryProvider).approveQuotation(b.id, q.id),
-                                                  'Quotation approved! Booking confirmed.',
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
                                     ],
-                                  ),
+                                    const Divider(
+                                      height: AppSpacing.lg,
+                                      color: AppColors.borderSoft,
+                                    ),
+                                    _costRow('Labour Cost', q.labourCost),
+                                    _costRow('Material Cost', q.materialCost),
+                                    _costRow('Additional Cost', q.additionalCost),
+                                    const Divider(
+                                      height: AppSpacing.md,
+                                      color: AppColors.borderSoft,
+                                    ),
+                                    _costRow(
+                                      'Total Amount',
+                                      q.totalAmount,
+                                      bold: true,
+                                    ),
+                                    if (q.status == 'PENDING' &&
+                                        b.status == 'QUOTATION_SENT') ...[
+                                      const SizedBox(height: AppSpacing.md),
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: GharSewaButton(
+                                              label: 'Reject',
+                                              variant:
+                                                  GharSewaButtonVariant.danger,
+                                              isLoading: _busy,
+                                              onPressed: () async {
+                                                final reason =
+                                                    await _showReasonSheet(
+                                                  title: 'Reject quotation',
+                                                  subtitle:
+                                                      'Tell the technician what needs adjustment (optional).',
+                                                  hint:
+                                                      'e.g. Material cost seems higher than expected',
+                                                  submitLabel: 'Confirm Reject',
+                                                  requiredReason: false,
+                                                );
+                                                if (reason != null) {
+                                                  await _runAction(
+                                                    () => ref
+                                                        .read(
+                                                          customerRepositoryProvider,
+                                                        )
+                                                        .rejectQuotation(
+                                                          b.id,
+                                                          q.id,
+                                                          reason,
+                                                        ),
+                                                    'Quotation rejected. Technician can submit a revised quote.',
+                                                  );
+                                                }
+                                              },
+                                            ),
+                                          ),
+                                          const SizedBox(width: AppSpacing.md),
+                                          Expanded(
+                                            child: GharSewaButton(
+                                              label: 'Approve',
+                                              isLoading: _busy,
+                                              onPressed: () => _runAction(
+                                                () => ref
+                                                    .read(
+                                                      customerRepositoryProvider,
+                                                    )
+                                                    .approveQuotation(
+                                                      b.id,
+                                                      q.id,
+                                                    ),
+                                                'Quotation approved! Booking confirmed.',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
                                 ),
                               ),
                             ),
@@ -380,14 +914,16 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                   },
                 ),
 
-                // Customer Actions
-                const SizedBox(height: AppSpacing.lg),
+                // Customer Workflow Actions
+                const SizedBox(height: AppSpacing.md),
                 if (b.status == 'COMPLETED' && b.customerConfirmedAt == null) ...[
                   GharSewaButton(
                     label: 'Confirm Job Completion',
                     isLoading: _busy,
                     onPressed: () => _runAction(
-                      () => ref.read(customerRepositoryProvider).confirmCompletion(b.id),
+                      () => ref
+                          .read(customerRepositoryProvider)
+                          .confirmCompletion(b.id),
                       'Job completion confirmed!',
                     ),
                   ),
@@ -402,11 +938,45 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
-                GharSewaButton(
-                  label: 'Report Problem / Complaint',
-                  variant: GharSewaButtonVariant.outlined,
-                  isLoading: _busy,
-                  onPressed: _showComplaintDialog,
+                Row(
+                  children: [
+                    if (isCancellable) ...[
+                      Expanded(
+                        child: GharSewaButton(
+                          label: 'Cancel Booking',
+                          variant: GharSewaButtonVariant.danger,
+                          isLoading: _busy,
+                          onPressed: () async {
+                            final reason = await _showReasonSheet(
+                              title: 'Cancel this booking?',
+                              subtitle:
+                                  '${_shortRef(b.id)} — Tell us why you are cancelling. This cannot be undone.',
+                              hint: 'e.g. booked by mistake',
+                              submitLabel: 'Confirm Cancellation',
+                            );
+                            if (reason != null && reason.isNotEmpty) {
+                              await _runAction(
+                                () => ref
+                                    .read(customerRepositoryProvider)
+                                    .cancelBooking(b.id, reason),
+                                'Booking cancelled.',
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                    ],
+                    Expanded(
+                      child: GharSewaButton(
+                        label: 'Contact Support',
+                        variant: GharSewaButtonVariant.outlined,
+                        icon: Icons.support_agent_outlined,
+                        isLoading: _busy,
+                        onPressed: _showComplaintDialog,
+                      ),
+                    ),
+                  ],
                 ),
                 if (canDispute) ...[
                   const SizedBox(height: AppSpacing.md),
@@ -415,28 +985,19 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                     variant: GharSewaButtonVariant.danger,
                     isLoading: _busy,
                     onPressed: () async {
-                      final reason = await _promptText('Raise Dispute', 'Describe the issue');
+                      final reason = await _showReasonSheet(
+                        title: 'Raise booking dispute',
+                        subtitle:
+                            'Describe the issue for GHARSEWA admin mediation.',
+                        hint: 'Explain what went wrong with the service or price...',
+                        submitLabel: 'Submit Dispute',
+                      );
                       if (reason != null && reason.isNotEmpty) {
                         await _runAction(
-                          () => ref.read(customerRepositoryProvider).disputeBooking(b.id, reason),
+                          () => ref
+                              .read(customerRepositoryProvider)
+                              .disputeBooking(b.id, reason),
                           'Dispute raised. GHARSEWA admin will review.',
-                        );
-                      }
-                    },
-                  ),
-                ],
-                if (isCancellable) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  GharSewaButton(
-                    label: 'Cancel Booking',
-                    variant: GharSewaButtonVariant.danger,
-                    isLoading: _busy,
-                    onPressed: () async {
-                      final reason = await _promptText('Cancel Booking', 'Reason for cancellation');
-                      if (reason != null && reason.isNotEmpty) {
-                        await _runAction(
-                          () => ref.read(customerRepositoryProvider).cancelBooking(b.id, reason),
-                          'Booking cancelled.',
                         );
                       }
                     },
@@ -445,7 +1006,10 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
 
                 // Activity Audit History
                 const SizedBox(height: AppSpacing.xl),
-                Text('Activity History', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Activity History',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 historyAsync.when(
                   loading: () => const LinearProgressIndicator(),
@@ -453,11 +1017,51 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                   data: (logs) => Column(
                     children: logs
                         .map(
-                          (log) => ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.history_rounded, color: AppColors.primary),
-                            title: Text(log.action.replaceAll('_', ' ')),
-                            subtitle: Text(log.note.isNotEmpty ? log.note : log.toStatus),
+                          (log) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 28,
+                                  height: 28,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primarySoft,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.history_rounded,
+                                    size: 15,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        log.action.replaceAll('_', ' '),
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.hearth,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        log.note.isNotEmpty
+                                            ? log.note
+                                            : log.toStatus,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodySmall,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         )
                         .toList(),
@@ -471,19 +1075,68 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     );
   }
 
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 112,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSubtle,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.hearth,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _costRow(String label, String amount, {bool bold = false}) {
     final style = TextStyle(
-      fontWeight: bold ? FontWeight.w700 : FontWeight.w400,
-      fontSize: bold ? 15 : 14,
+      fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+      fontSize: bold ? 15 : 13.5,
       color: bold ? AppColors.primary : AppColors.textPrimary,
     );
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: style),
-          Text('NPR $amount', style: style),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Flexible(
+            child: Text(
+              'NPR $amount',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: style,
+            ),
+          ),
         ],
       ),
     );

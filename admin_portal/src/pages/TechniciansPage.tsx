@@ -136,10 +136,10 @@ export function TechniciansPage() {
               key={tab.key || 'ALL'}
               type="button"
               onClick={() => setStatusFilter(tab.key)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+              className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                 statusFilter === tab.key
-                  ? 'bg-primary text-white'
-                  : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                  ? 'bg-hearth text-white'
+                  : 'bg-white border border-hairline text-slate-700 hover:bg-surface-soft'
               }`}
             >
               {tab.label}
@@ -154,7 +154,7 @@ export function TechniciansPage() {
             placeholder="Search name, phone, ID..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 py-1.5 text-sm focus:border-primary focus:outline-none"
+            className="w-full rounded-xl border border-hairline bg-white pl-9 pr-3 py-1.5 text-sm focus:border-primary focus:outline-none"
           />
         </div>
       </div>
@@ -170,12 +170,12 @@ export function TechniciansPage() {
           {technicians.map((tech) => (
             <div
               key={tech.id}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs"
+              className="rounded-2xl border border-hairline bg-white p-5"
             >
               <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                 <div className="space-y-2 min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <h3 className="text-base font-bold text-slate-900">{tech.full_name}</h3>
+                    <h3 className="font-display text-base font-bold text-hearth">{tech.full_name}</h3>
                     <StatusBadge status={tech.verification_status} />
                     {!tech.user_is_active && <StatusBadge status="SUSPENDED" />}
                   </div>

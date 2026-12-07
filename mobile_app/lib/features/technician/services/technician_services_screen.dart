@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_text_field.dart';
@@ -34,12 +35,25 @@ class TechnicianServicesAndAreasTab extends ConsumerWidget {
       data: (profile) => RefreshIndicator(
         onRefresh: () => ref.refresh(techOwnProfileProvider.future),
         child: ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.xxl,
+          ),
           children: [
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('My Offered Services', style: Theme.of(context).textTheme.titleMedium),
+                Expanded(
+                  child: Text(
+                    'My Offered Services',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontFamily: AppFontFamily.display,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
                 TextButton.icon(
                   onPressed: () => _showAddServiceSheet(context, ref),
                   icon: const Icon(Icons.add_rounded, size: 18),
@@ -47,20 +61,48 @@ class TechnicianServicesAndAreasTab extends ConsumerWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 6),
             if (profile.services.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.lg),
-                  child: Text('No services listed yet. Add services so customers can book you.'),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.borderSoft),
+                ),
+                child: const Text(
+                  'No services listed yet. Add services so customers can book you.',
+                  style: TextStyle(color: AppColors.textSecondary),
                 ),
               )
             else
               ...profile.services.map(
                 (svc) => Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Card(
+                  child: Material(
+                    color: AppColors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: AppColors.borderSoft),
+                    ),
                     child: ListTile(
-                      title: Text(svc.serviceName),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.home_repair_service_outlined,
+                          color: AppColors.primary,
+                          size: 20,
+                        ),
+                      ),
+                      title: Text(
+                        svc.serviceName,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                       subtitle: Text('${svc.categoryName} • ${svc.priceRangeLabel}'),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline, color: AppColors.error),
@@ -77,7 +119,15 @@ class TechnicianServicesAndAreasTab extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Service Areas', style: Theme.of(context).textTheme.titleMedium),
+                Expanded(
+                  child: Text(
+                    'Service Areas',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontFamily: AppFontFamily.display,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
                 TextButton.icon(
                   onPressed: () => _showAddAreaSheet(context, ref),
                   icon: const Icon(Icons.add_location_alt_outlined, size: 18),
@@ -85,21 +135,48 @@ class TechnicianServicesAndAreasTab extends ConsumerWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 6),
             if (profile.serviceAreas.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(AppSpacing.lg),
-                  child: Text('No service areas added yet (e.g. Ghorahi, Dang).'),
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppColors.borderSoft),
+                ),
+                child: const Text(
+                  'No service areas added yet (e.g. Ghorahi, Dang).',
+                  style: TextStyle(color: AppColors.textSecondary),
                 ),
               )
             else
               ...profile.serviceAreas.map(
                 (area) => Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Card(
+                  child: Material(
+                    color: AppColors.surface,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      side: const BorderSide(color: AppColors.borderSoft),
+                    ),
                     child: ListTile(
-                      leading: const Icon(Icons.location_on_outlined, color: AppColors.primary),
-                      title: Text(area.label),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSoft,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.location_on_outlined,
+                          color: AppColors.hearth,
+                          size: 20,
+                        ),
+                      ),
+                      title: Text(
+                        area.label,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline, color: AppColors.error),
                         onPressed: () async {
@@ -146,6 +223,7 @@ class TechnicianServicesAndAreasTab extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.md),
                 DropdownButtonFormField<String>(
                   initialValue: selectedId,
+                  isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Service'),
                   items: catalog
                       .map((s) => DropdownMenuItem(value: s.id, child: Text('${s.categoryName}: ${s.name}')))

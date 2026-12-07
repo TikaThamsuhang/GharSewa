@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Lock, Phone, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { extractErrorMessage } from '../api/client';
+import { BrandLogo } from '../components/BrandLogo';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -28,25 +29,15 @@ export function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-slate-800 to-teal-950 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
+    <div className="min-h-screen flex items-center justify-center bg-hearth p-4">
+      <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-hairline overflow-hidden">
         <div className="bg-primary px-6 py-6 text-white">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-xl bg-white/15 flex items-center justify-center font-bold text-lg">
-              GS
-            </div>
-            <div>
-              <h1 className="text-xl font-bold tracking-tight">GHARSEWA Admin Portal</h1>
-              <p className="text-xs text-teal-100">
-                Operations, verification &amp; dispute resolution
-              </p>
-            </div>
-          </div>
+          <BrandLogo variant="inverted" subtitle="Operations, Verification & Disputes" />
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="flex items-start gap-2.5 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+            <div className="flex items-start gap-2.5 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700">
               <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
@@ -68,7 +59,7 @@ export function LoginPage() {
                 placeholder="+97798XXXXXXXX or 98XXXXXXXX"
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="w-full rounded-xl border border-hairline bg-surface-soft pl-9 pr-3 py-2.5 text-sm focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
@@ -89,7 +80,7 @@ export function LoginPage() {
                 placeholder="Enter password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 pl-9 pr-3 py-2.5 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+                className="w-full rounded-xl border border-hairline bg-surface-soft pl-9 pr-3 py-2.5 text-sm focus:border-primary focus:bg-white focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
@@ -97,7 +88,7 @@ export function LoginPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="w-full rounded-lg bg-primary hover:bg-primary-dark disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition-colors cursor-pointer"
+            className="w-full rounded-xl bg-primary hover:bg-primary-dark disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition-colors cursor-pointer"
           >
             {submitting ? 'Signing in...' : 'Sign In as Admin'}
           </button>

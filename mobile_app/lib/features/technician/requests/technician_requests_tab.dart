@@ -17,11 +17,18 @@ class TechnicianRequestsTab extends ConsumerStatefulWidget {
   const TechnicianRequestsTab({super.key});
 
   @override
-  ConsumerState<TechnicianRequestsTab> createState() => _TechnicianRequestsTabState();
+  ConsumerState<TechnicianRequestsTab> createState() =>
+      _TechnicianRequestsTabState();
 }
 
 class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
   String _filter = 'ALL';
+
+  String _shortRef(String id) {
+    final cleaned = id.replaceAll('-', '');
+    if (cleaned.length <= 6) return '#${cleaned.toUpperCase()}';
+    return '#${cleaned.substring(0, 6).toUpperCase()}';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,15 +37,18 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
     return Column(
       children: [
         SizedBox(
-          height: 52,
+          height: 54,
           child: ListView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: 8),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: 10,
+            ),
             children: [
-              _chip('ALL', 'All'),
-              _chip('NEW', 'New Requests'),
-              _chip('ACTIVE', 'In Progress / Quoted'),
-              _chip('COMPLETED', 'Completed'),
+              _filterPill('ALL', 'All'),
+              _filterPill('NEW', 'New Requests'),
+              _filterPill('ACTIVE', 'In Progress / Quoted'),
+              _filterPill('COMPLETED', 'Completed'),
             ],
           ),
         ),
@@ -57,7 +67,13 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
                 return switch (_filter) {
                   'NEW' => b.status == 'REQUESTED',
                   'COMPLETED' => b.status == 'COMPLETED',
-                  'ACTIVE' => !{'REQUESTED', 'COMPLETED', 'CANCELLED', 'REJECTED', 'DISPUTED'}.contains(b.status),
+                  'ACTIVE' => !{
+                      'REQUESTED',
+                      'COMPLETED',
+                      'CANCELLED',
+                      'REJECTED',
+                      'DISPUTED',
+                    }.contains(b.status),
                   _ => true,
                 };
               }).toList();
@@ -66,55 +82,185 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
                 return const AsyncStateView(
                   icon: Icons.inbox_outlined,
                   title: 'No matching job requests',
-                  message: 'Verified technicians receive customer booking requests here.',
+                  message:
+                      'Verified technicians receive customer booking requests here.',
                 );
               }
 
               return RefreshIndicator(
+                color: AppColors.primary,
                 onRefresh: () => ref.refresh(technicianBookingsProvider.future),
                 child: ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.xs,
+                    AppSpacing.lg,
+                    AppSpacing.xl,
+                  ),
                   itemCount: filtered.length,
                   separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
                   itemBuilder: (context, idx) {
                     final b = filtered[idx];
-                    return Card(
+                    return Material(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
                       child: InkWell(
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+                        borderRadius: BorderRadius.circular(14),
                         onTap: () async {
                           await context.push('/technician/bookings/${b.id}');
                           ref.invalidate(technicianBookingsProvider);
                         },
-                        child: Padding(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppColors.borderSoft),
+                          ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      b.serviceName,
-                                      style: Theme.of(context).textTheme.titleMedium,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  AppStatusBadge(status: b.status),
-                                ],
-                              ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text('${b.bookingType.replaceAll('_', ' ')} • ${b.address.fullLine}', style: Theme.of(context).textTheme.bodySmall),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(b.description, maxLines: 2, overflow: TextOverflow.ellipsis),
-                              if (b.finalPrice != null) ...[
-                                const SizedBox(height: AppSpacing.sm),
-                                Text(
-                                  'Confirmed Price: NPR ${b.finalPrice}',
-                                  style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
                                 ),
-                              ],
+                                decoration: const BoxDecoration(
+                                  color: AppColors.surfaceSoft,
+                                  borderRadius: BorderRadius.vertical(
+                                    top: Radius.circular(13),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        '${_shortRef(b.id)} • ${b.bookingType == 'QUOTE_REQUIRED' ? 'QUOTE' : 'INSPECTION'}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: AppStatusBadge(status: b.status),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.all(14),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      b.serviceName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.hearth,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.location_on_outlined,
+                                          size: 14,
+                                          color: AppColors.textSubtle,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            b.address.fullLine,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (b.description.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        b.description,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .bodyMedium,
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
+                                ),
+                                decoration: const BoxDecoration(
+                                  border: Border(
+                                    top: BorderSide(color: AppColors.borderSoft),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        b.finalPrice != null
+                                            ? 'Agreed: NPR ${b.finalPrice}'
+                                            : (b.status == 'REQUESTED'
+                                                ? 'Action needed'
+                                                : 'Manage job'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          color: b.finalPrice != null
+                                              ? AppColors.primary
+                                              : (b.status == 'REQUESTED'
+                                                  ? AppColors.accent
+                                                  : AppColors.textSecondary),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.surface,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: AppColors.border,
+                                        ),
+                                      ),
+                                      child: const Text(
+                                        'Manage',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.hearth,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ),
@@ -130,13 +276,28 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
     );
   }
 
-  Widget _chip(String key, String label) {
+  Widget _filterPill(String key, String label) {
+    final selected = _filter == key;
     return Padding(
-      padding: const EdgeInsets.only(right: AppSpacing.sm),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: _filter == key,
-        onSelected: (_) => setState(() => _filter = key),
+      padding: const EdgeInsets.only(right: 8),
+      child: Material(
+        color: selected ? AppColors.hearth : AppColors.surfaceSoft,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+          onTap: () => setState(() => _filter = key),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? Colors.white : AppColors.hearth,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

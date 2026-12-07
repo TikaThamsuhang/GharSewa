@@ -1,11 +1,13 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/services/health_service.dart';
+import '../../../shared/widgets/gharsewa_brand_mark.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
+import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../../../shared/widgets/gharsewa_text_field.dart';
 import 'auth_controller.dart';
 
@@ -66,10 +68,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final authState = ref.watch(authControllerProvider);
 
     return Scaffold(
+      appBar: AppBar(
+        leadingWidth: 56,
+        leading: GharSewaCircleBackButton(
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go('/customer');
+            }
+          },
+        ),
+      ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.xl),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xl,
+              AppSpacing.sm,
+              AppSpacing.xl,
+              AppSpacing.xl,
+            ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Form(
@@ -77,44 +96,23 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: AppColors.primarySoft,
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-                      ),
-                      child: const Row(
-                        children: [
-                          Icon(Icons.home_repair_service_rounded, color: AppColors.primary, size: 28),
-                          SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'GHARSEWA',
-                                  style: TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    color: AppColors.primary,
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
-                                Text(
-                                  'Your Home, Our Responsibility • Ghorahi',
-                                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                    // Official Brand Lockup
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: GharSewaBrandMark(
+                        size: 36,
+                        showWordmark: true,
+                        subtitle: 'GHARSEWA • GHORAHI, DANG',
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
-                    Text('Welcome back', style: Theme.of(context).textTheme.headlineLarge),
+                    Text(
+                      'Welcome back',
+                      style: Theme.of(context).textTheme.headlineLarge,
+                    ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      'Sign in with your Nepalese mobile number',
+                      'Sign in with your Nepalese mobile number to continue.',
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                     const SizedBox(height: AppSpacing.xl),
@@ -123,11 +121,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         padding: const EdgeInsets.all(AppSpacing.md),
                         decoration: BoxDecoration(
                           color: AppColors.errorSoft,
-                          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: Text(
                           authState.errorMessage!,
-                          style: const TextStyle(color: AppColors.error, fontSize: 13),
+                          style: const TextStyle(
+                            color: AppColors.error,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                       const SizedBox(height: AppSpacing.md),
@@ -151,7 +153,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       label: 'Password',
                       isPassword: true,
                       prefixIcon: Icons.lock_outline_rounded,
-                      validator: (v) => (v == null || v.isEmpty) ? 'Password is required' : null,
+                      validator: (v) =>
+                          (v == null || v.isEmpty) ? 'Password is required' : null,
                     ),
                     const SizedBox(height: AppSpacing.xl),
                     GharSewaButton(
@@ -177,7 +180,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: const Text('Browse services as Guest'),
                     ),
                     if (_serverStatus != null) ...[
-                      const SizedBox(height: AppSpacing.xl),
+                      const SizedBox(height: AppSpacing.lg),
                       Text(
                         'API: $_serverStatus',
                         textAlign: TextAlign.center,

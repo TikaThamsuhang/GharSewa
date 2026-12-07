@@ -21,8 +21,28 @@ class CustomerRepository {
     }
   }
 
+  Future<List<ServiceItemModel>> fetchServices({
+    String? categorySlug,
+    String? search,
+  }) async {
+    try {
+      final resp = await _client.dio.get(
+        ApiConstants.services,
+        queryParameters: {
+          if (categorySlug != null && categorySlug.isNotEmpty) 'category': categorySlug,
+          if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+        },
+      );
+      final raw = _client.unwrapData<List<dynamic>>(resp);
+      return raw.map((e) => ServiceItemModel.fromJson(e as Map<String, dynamic>)).toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
   Future<List<PublicTechnicianModel>> fetchVerifiedTechnicians({
     String? categorySlug,
+    String? serviceId,
     String? search,
     bool availableOnly = false,
   }) async {
@@ -31,6 +51,7 @@ class CustomerRepository {
         ApiConstants.technicians,
         queryParameters: {
           if (categorySlug != null && categorySlug.isNotEmpty) 'category': categorySlug,
+          if (serviceId != null && serviceId.isNotEmpty) 'service': serviceId,
           if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
           if (availableOnly) 'is_available': 'true',
         },

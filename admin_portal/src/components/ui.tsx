@@ -47,8 +47,8 @@ export function PageHeader({
   return (
     <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h1>
-        <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+        <h1 className="font-display text-2xl font-bold tracking-tight text-hearth">{title}</h1>
+        <p className="mt-1 text-sm text-slate-600">{subtitle}</p>
       </div>
       {action}
     </div>
@@ -68,17 +68,17 @@ export function StatCard({
 }) {
   const valueColor =
     accent === 'amber'
-      ? 'text-amber-600'
+      ? 'text-accent'
       : accent === 'red'
-        ? 'text-red-600'
+        ? 'text-rose-600'
         : accent === true || accent === 'teal'
           ? 'text-primary'
-          : 'text-slate-900';
+          : 'text-hearth';
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-5">
+    <div className="rounded-2xl border border-hairline bg-white p-5">
       <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">{label}</p>
-      <p className={`mt-2 text-2xl font-bold ${valueColor}`}>
+      <p className={`font-display tabular-nums mt-2 text-2xl font-bold ${valueColor}`}>
         {value}
       </p>
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
@@ -103,7 +103,7 @@ export function DataState({
 }) {
   if (isLoading) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+      <div className="rounded-2xl border border-hairline bg-white p-12 text-center text-sm text-slate-500">
         Loading records...
       </div>
     );
@@ -118,7 +118,7 @@ export function DataState({
   }
   if (isEmpty) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-sm text-slate-500">
+      <div className="rounded-2xl border border-hairline bg-white p-12 text-center text-sm text-slate-500">
         {emptyMessage}
       </div>
     );
@@ -139,14 +139,14 @@ export function Modal({
 }) {
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-xl">
-        <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-3">
-          <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-hairline bg-white p-6 shadow-xl">
+        <div className="mb-4 flex items-center justify-between border-b border-hairline pb-3">
+          <h2 className="font-display text-lg font-bold text-hearth">{title}</h2>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg px-2 py-1 text-sm text-slate-500 hover:bg-slate-100"
+            className="rounded-lg px-2.5 py-1 text-sm font-medium text-slate-500 hover:bg-surface-soft hover:text-hearth cursor-pointer"
           >
             Close
           </button>

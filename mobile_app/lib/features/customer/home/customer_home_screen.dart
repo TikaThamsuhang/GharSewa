@@ -201,6 +201,11 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             : defaultAddress.city)
         : 'Ghorahi, Dang';
 
+    final bookingsList = isGuest
+        ? const <BookingModel>[]
+        : (ref.watch(customerBookingsProvider).value ?? const <BookingModel>[]);
+    final unreadCount = notifications.where((n) => !n.isRead).length;
+
     final pages = [
       _CustomerHomeTab(
         userName: isGuest ? 'Guest' : (user?.fullName ?? 'Customer'),
@@ -238,7 +243,11 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         isGuest: isGuest,
         name: user?.fullName ?? '',
         phone: user?.phoneNumber ?? '',
-        role: user?.role ?? 'CUSTOMER',
+        bookings: bookingsList,
+        defaultAddress: defaultAddress,
+        addressCount: addresses.length,
+        unreadNotifsCount: unreadCount,
+        onBookingsTap: () => setState(() => _tabIndex = 2),
         onAddressesTap: () => context.push('/customer/addresses'),
         onNotificationsTap: () => context.push('/customer/notifications'),
         onLoginTap: () => context.push('/login'),
@@ -1207,7 +1216,11 @@ class _ProfileTab extends StatelessWidget {
     required this.isGuest,
     required this.name,
     required this.phone,
-    required this.role,
+    required this.bookings,
+    required this.defaultAddress,
+    required this.addressCount,
+    required this.unreadNotifsCount,
+    required this.onBookingsTap,
     required this.onAddressesTap,
     required this.onNotificationsTap,
     required this.onLoginTap,
@@ -1218,12 +1231,22 @@ class _ProfileTab extends StatelessWidget {
   final bool isGuest;
   final String name;
   final String phone;
-  final String role;
+  final List<BookingModel> bookings;
+  final AddressModel? defaultAddress;
+  final int addressCount;
+  final int unreadNotifsCount;
+  final VoidCallback onBookingsTap;
   final VoidCallback onAddressesTap;
   final VoidCallback onNotificationsTap;
   final VoidCallback onLoginTap;
   final VoidCallback onRegisterTap;
   final VoidCallback onLogout;
+
+  String _initials(String fullName) {
+    final parts = fullName.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
+    return parts.take(2).map((p) => p[0].toUpperCase()).join();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1231,82 +1254,376 @@ class _ProfileTab extends StatelessWidget {
       return ListView(
         padding: const EdgeInsets.all(AppSpacing.lg),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Browsing as Guest', style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Sign in or create an account to book verified technicians, save Ghorahi addresses, and receive booking updates.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  GharSewaButton(label: 'Sign In', onPressed: onLoginTap),
-                  const SizedBox(height: AppSpacing.sm),
-                  GharSewaButton(
-                    label: 'Create New Account',
-                    variant: GharSewaButtonVariant.outlined,
-                    onPressed: onRegisterTap,
-                  ),
-                ],
-              ),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderSoft),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const GharSewaBrandMark(size: 32, showWordmark: true),
+                const SizedBox(height: AppSpacing.md),
+                Text('Browsing as Guest', style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Sign in or create an account to book verified technicians, save Ghorahi addresses, and track booking updates.',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                GharSewaButton(label: 'Sign In', onPressed: onLoginTap),
+                const SizedBox(height: AppSpacing.sm),
+                GharSewaButton(
+                  label: 'Create New Account',
+                  variant: GharSewaButtonVariant.outlined,
+                  onPressed: onRegisterTap,
+                ),
+              ],
             ),
           ),
         ],
       );
     }
 
+    final totalCount = bookings.length;
+    final activeCount = bookings
+        .where((b) => !{'COMPLETED', 'CANCELLED', 'REJECTED', 'DISPUTED'}.contains(b.status))
+        .length;
+    final completedCount = bookings.where((b) => b.status == 'COMPLETED').length;
+
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        AppSpacing.xl,
+      ),
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.xs),
-                Text(phone, style: Theme.of(context).textTheme.bodyMedium),
-                const SizedBox(height: AppSpacing.xs),
-                Text('Role: $role', style: Theme.of(context).textTheme.bodySmall),
-              ],
-            ),
+        // User Header Card (Profile Page 1 style)
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.borderSoft),
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Card(
-          child: Column(
+          child: Row(
             children: [
-              ListTile(
-                leading: const Icon(Icons.location_on_outlined, color: AppColors.primary),
-                title: const Text('Saved Addresses'),
-                subtitle: const Text('Manage Ghorahi home & office locations'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: onAddressesTap,
+              CircleAvatar(
+                radius: 28,
+                backgroundColor: AppColors.hearth,
+                child: Text(
+                  _initials(name),
+                  style: const TextStyle(
+                    fontFamily: AppFontFamily.display,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                  ),
+                ),
               ),
-              const Divider(height: 1),
-              ListTile(
-                leading: const Icon(Icons.notifications_outlined, color: AppColors.primary),
-                title: const Text('Notifications'),
-                subtitle: const Text('Booking & quotation updates'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: onNotificationsTap,
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      name.isNotEmpty ? name : 'GHARSEWA Customer',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      phone,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: const Text(
+                        'Customer Account',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
+
+        const SizedBox(height: AppSpacing.md),
+
+        // 3-Column Booking Summary Counter Bar (Profile Page 1 counters)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.borderSoft),
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                Expanded(
+                  child: _ProfileStatCell(
+                    value: '$totalCount',
+                    label: 'TOTAL',
+                    valueColor: AppColors.hearth,
+                  ),
+                ),
+                const VerticalDivider(width: 1, color: AppColors.borderSoft),
+                Expanded(
+                  child: _ProfileStatCell(
+                    value: '$activeCount',
+                    label: 'ACTIVE',
+                    valueColor: AppColors.primary,
+                  ),
+                ),
+                const VerticalDivider(width: 1, color: AppColors.borderSoft),
+                Expanded(
+                  child: _ProfileStatCell(
+                    value: '$completedCount',
+                    label: 'COMPLETED',
+                    valueColor: AppColors.accent,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        const SizedBox(height: AppSpacing.lg),
+
+        // Address Book Section (Profile Page 1)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                'Address book',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            TextButton(
+              onPressed: onAddressesTap,
+              child: const Text('Manage addresses →'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Material(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onAddressesTap,
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: AppColors.borderSoft),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 20,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      defaultAddress != null
+                          ? '${defaultAddress!.label} • ${defaultAddress!.fullLine}'
+                          : 'No address saved yet. Tap to add your Ghorahi address.',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: AppSpacing.lg),
+
+        // Grouped Activity Menu (Profile Page 1 & 2)
+        Text(
+          'ACTIVITY',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.7),
+        ),
+        const SizedBox(height: 8),
+        Material(
+          color: AppColors.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: AppColors.borderSoft),
+          ),
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.calendar_today_outlined, color: AppColors.hearth, size: 20),
+                title: const Text('Booking history'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$totalCount',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.chevron_right_rounded, color: AppColors.textSubtle),
+                  ],
+                ),
+                onTap: onBookingsTap,
+              ),
+              const Divider(height: 1, color: AppColors.borderSoft),
+              ListTile(
+                leading: const Icon(Icons.notifications_outlined, color: AppColors.hearth, size: 20),
+                title: const Text('Notifications'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (unreadNotifsCount > 0)
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.accentSoft,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          '$unreadNotifsCount new',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                      ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.chevron_right_rounded, color: AppColors.textSubtle),
+                  ],
+                ),
+                onTap: onNotificationsTap,
+              ),
+              const Divider(height: 1, color: AppColors.borderSoft),
+              ListTile(
+                leading: const Icon(Icons.location_on_outlined, color: AppColors.hearth, size: 20),
+                title: const Text('Saved addresses'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      '$addressCount',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.chevron_right_rounded, color: AppColors.textSubtle),
+                  ],
+                ),
+                onTap: onAddressesTap,
+              ),
+            ],
+          ),
+        ),
+
         const SizedBox(height: AppSpacing.xl),
+
+        Text(
+          'ACCOUNT',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(letterSpacing: 0.7),
+        ),
+        const SizedBox(height: 8),
         GharSewaButton(
           label: 'Sign Out',
           variant: GharSewaButtonVariant.danger,
           icon: Icons.logout_rounded,
           onPressed: onLogout,
         ),
+        const SizedBox(height: AppSpacing.lg),
+        const Center(
+          child: Text(
+            'GHARSEWA • GHORAHI, DANG',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.7,
+              color: AppColors.textSubtle,
+            ),
+          ),
+        ),
       ],
+    );
+  }
+}
+
+class _ProfileStatCell extends StatelessWidget {
+  const _ProfileStatCell({
+    required this.value,
+    required this.label,
+    required this.valueColor,
+  });
+
+  final String value;
+  final String label;
+  final Color valueColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontFamily: AppFontFamily.display,
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: valueColor,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+              color: AppColors.textSubtle,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

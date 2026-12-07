@@ -9,16 +9,25 @@ import 'package:gharsewa_app/core/storage/token_storage.dart';
 import 'package:gharsewa_app/core/theme/app_theme.dart';
 import 'package:gharsewa_app/features/authentication/presentation/auth_controller.dart';
 import 'package:gharsewa_app/features/authentication/presentation/login_screen.dart';
+import 'package:gharsewa_app/features/authentication/presentation/register_screen.dart';
+import 'package:gharsewa_app/features/authentication/presentation/verify_phone_screen.dart';
 import 'package:gharsewa_app/features/customer/addresses/addresses_screen.dart';
 import 'package:gharsewa_app/features/customer/bookings/booking_detail_screen.dart';
 import 'package:gharsewa_app/features/customer/bookings/bookings_list_screen.dart';
+import 'package:gharsewa_app/features/customer/bookings/create_booking_screen.dart';
+import 'package:gharsewa_app/features/customer/data/customer_repository.dart';
 import 'package:gharsewa_app/features/customer/home/categories_list_screen.dart';
 import 'package:gharsewa_app/features/customer/home/customer_home_screen.dart';
 import 'package:gharsewa_app/features/customer/models/customer_models.dart';
 import 'package:gharsewa_app/features/customer/notifications/notifications_screen.dart';
 import 'package:gharsewa_app/features/customer/service_search/technician_search_screen.dart';
+import 'package:gharsewa_app/features/customer/technician_profiles/technician_profile_screen.dart';
+import 'package:gharsewa_app/features/technician/dashboard/technician_dashboard_screen.dart';
+import 'package:gharsewa_app/features/technician/earnings/technician_earnings_screen.dart';
 import 'package:gharsewa_app/features/technician/models/technician_models.dart';
+import 'package:gharsewa_app/features/technician/profile/technician_verification_screen.dart';
 import 'package:gharsewa_app/features/technician/requests/technician_booking_detail_screen.dart';
+import 'package:gharsewa_app/features/technician/requests/technician_requests_tab.dart';
 import 'package:gharsewa_app/shared/models/user_model.dart';
 import 'package:gharsewa_app/shared/services/health_service.dart';
 import 'package:gharsewa_app/shared/widgets/async_state_view.dart';
@@ -65,6 +74,43 @@ class _FakeAuthController extends AuthController {
 
   @override
   AuthState build() => _initialState;
+}
+
+class _FakeBookingCustomerRepository extends CustomerRepository {
+  _FakeBookingCustomerRepository(super.client);
+
+  @override
+  Future<BookingModel> createBooking({
+    required String technicianId,
+    required String serviceId,
+    required String addressId,
+    required String bookingType,
+    required String description,
+    required DateTime preferredDatetime,
+  }) async {
+    return BookingModel(
+      id: 'b-new',
+      bookingType: bookingType,
+      status: 'REQUESTED',
+      technicianId: technicianId,
+      technicianName: 'Ramesh Tharu',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      address: const AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      description: description,
+      preferredDatetime: preferredDatetime.toUtc().toIso8601String(),
+      createdAt: '2026-12-07T10:00:00Z',
+    );
+  }
 }
 
 void main() {
@@ -166,7 +212,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('GHARSEWA'), findsOneWidget);
+    expect(find.textContaining('GHARSEWA'), findsOneWidget);
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
     expect(find.text('Create New Account'), findsOneWidget);
@@ -476,5 +522,718 @@ void main() {
     expect(find.text('Categories'), findsOneWidget);
     expect(find.text('Plumbing'), findsOneWidget);
     expect(find.text('Cleaning Services'), findsOneWidget);
+  });
+
+  testWidgets('TechnicianSearchView renders Quick Search chips and discovery rows cleanly on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final categories = [
+      const ServiceCategoryModel(id: 'c1', name: 'Plumbing', slug: 'plumbing', description: 'Pipes'),
+      const ServiceCategoryModel(id: 'c2', name: 'Electrical Services', slug: 'electrical', description: 'Wiring'),
+    ];
+    const tech = PublicTechnicianModel(
+      id: 'tech-1',
+      fullName: 'Ramesh Tharu',
+      bio: 'Senior plumber in Ghorahi',
+      yearsExperience: 7,
+      isVerified: true,
+      isAvailable: true,
+      averageRating: '4.9',
+      totalReviews: 14,
+      services: [
+        TechnicianServiceModel(
+          id: 'ts-1',
+          serviceId: 's-1',
+          serviceName: 'Pipe Leak Repair',
+          categoryName: 'Plumbing',
+          categorySlug: 'plumbing',
+          minPrice: '500',
+          maxPrice: '1200',
+        ),
+      ],
+      serviceAreas: [
+        TechnicianAreaModel(id: 'a-1', city: 'Ghorahi', district: 'Dang', wardNumber: 15),
+      ],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          searchCategoriesProvider.overrideWith((ref) async => categories),
+          verifiedTechniciansProvider(const TechnicianSearchParams()).overrideWith((ref) async => [tech]),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const Scaffold(body: TechnicianSearchView()),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('TRY SEARCHING'), findsOneWidget);
+    expect(find.text('Pipe leak'), findsOneWidget);
+    expect(find.text('All trades'), findsOneWidget);
+    expect(find.text('Ramesh Tharu'), findsOneWidget);
+    expect(find.text('NPR 500 – 1200'), findsOneWidget);
+  });
+
+  testWidgets('TechnicianProfileScreen renders tabs cleanly on 360dp and gates Guest booking', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const tech = PublicTechnicianModel(
+      id: 'tech-1',
+      fullName: 'Ramesh Tharu',
+      bio: 'Senior plumber in Ghorahi',
+      yearsExperience: 7,
+      isVerified: true,
+      isAvailable: true,
+      averageRating: '4.9',
+      totalReviews: 1,
+      services: [
+        TechnicianServiceModel(
+          id: 'ts-1',
+          serviceId: 's-1',
+          serviceName: 'Pipe Leak Repair',
+          categoryName: 'Plumbing',
+          categorySlug: 'plumbing',
+          minPrice: '500',
+          maxPrice: '1200',
+        ),
+      ],
+      serviceAreas: [
+        TechnicianAreaModel(id: 'a-1', city: 'Ghorahi', district: 'Dang', wardNumber: 15),
+      ],
+    );
+    const rev = ReviewModel(
+      id: 'rev-1',
+      customerName: 'Sita Pun',
+      rating: 5,
+      comment: 'Very tidy plumbing repair.',
+      createdAt: '2026-12-05T10:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(const AuthState(status: AuthStatus.unauthenticated)),
+          ),
+          technicianDetailProvider('tech-1').overrideWith((ref) async => tech),
+          technicianReviewsProvider('tech-1').overrideWith((ref) async => [rev]),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const TechnicianProfileScreen(technicianId: 'tech-1'),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ramesh Tharu'), findsOneWidget);
+    expect(find.text('CITIZENSHIP VERIFIED'), findsOneWidget);
+    expect(find.text('QUOTE OR INSPECTION'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Reviews (1)'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Overview'), findsOneWidget);
+    expect(find.text('Services (1)'), findsOneWidget);
+    expect(find.text('Reviews (1)'), findsOneWidget);
+
+    await tester.tap(find.text('Reviews (1)'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Very tidy plumbing repair.'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Very tidy plumbing repair.'), findsOneWidget);
+
+    await tester.tap(find.text('Book Service'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sign in to book Ramesh Tharu'), findsOneWidget);
+  });
+
+  testWidgets('CreateBookingScreen submits and displays Booking Confirmation cleanly on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const tech = PublicTechnicianModel(
+      id: 'tech-1',
+      fullName: 'Ramesh Tharu',
+      bio: 'Senior plumber in Ghorahi',
+      yearsExperience: 7,
+      isVerified: true,
+      isAvailable: true,
+      averageRating: '4.9',
+      totalReviews: 14,
+      services: [
+        TechnicianServiceModel(
+          id: 'ts-1',
+          serviceId: 's-1',
+          serviceName: 'Pipe Leak Repair',
+          categoryName: 'Plumbing',
+          categorySlug: 'plumbing',
+          minPrice: '500',
+          maxPrice: '1200',
+        ),
+      ],
+      serviceAreas: [
+        TechnicianAreaModel(id: 'a-1', city: 'Ghorahi', district: 'Dang', wardNumber: 15),
+      ],
+    );
+    const addr = AddressModel(
+      id: 'addr-1',
+      label: 'Home',
+      streetAddress: 'Tulsipur Chowk',
+      wardNumber: 15,
+      city: 'Ghorahi',
+      district: 'Dang',
+      province: 'Lumbini',
+      isDefault: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customerRepositoryProvider.overrideWith(
+            (ref) => _FakeBookingCustomerRepository(ref.watch(apiClientProvider)),
+          ),
+          customerAddressesProvider.overrideWith((ref) async => [addr]),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const CreateBookingScreen(
+            technicianId: 'tech-1',
+            initialTechnician: tech,
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Quote First'), findsOneWidget);
+    expect(find.text('Inspect First'), findsOneWidget);
+    expect(find.text('Cash after completion'), findsOneWidget);
+
+    await tester.enterText(
+      find.byType(TextFormField).last,
+      'Kitchen tap is leaking continuously',
+    );
+    await tester.tap(find.text('Submit Booking Request'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Booking request sent!'), findsOneWidget);
+    expect(find.text('Back to home'), findsOneWidget);
+    expect(find.text('View booking'), findsOneWidget);
+  });
+
+  testWidgets('CustomerBookingsTab renders redesigned booking cards cleanly on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const user = UserModel(
+      id: 'u-1',
+      phoneNumber: '+9779800000001',
+      firstName: 'Sita',
+      lastName: 'Pun',
+      fullName: 'Sita Pun',
+      role: 'CUSTOMER',
+      phoneVerified: true,
+      isActive: true,
+    );
+
+    const booking = BookingModel(
+      id: 'abcdef12-3456-7890',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'QUOTATION_SENT',
+      technicianId: 'tech-1',
+      technicianName: 'Ramesh Tharu',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      address: AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      description: 'Kitchen tap leak',
+      preferredDatetime: '2026-12-07T10:00:00Z',
+      createdAt: '2026-12-07T08:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(const AuthState(status: AuthStatus.authenticated, user: user)),
+          ),
+          customerBookingsProvider.overrideWith((ref) async => [booking]),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const Scaffold(body: CustomerBookingsTab()),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('#ABCDEF'), findsOneWidget);
+    expect(find.text('Pipe Leak Repair'), findsOneWidget);
+    expect(find.text('Details'), findsOneWidget);
+  });
+
+  testWidgets('BookingDetailScreen renders status banner and cancellation sheet on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const booking = BookingModel(
+      id: 'abcdef12-3456-7890',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'QUOTATION_SENT',
+      technicianId: 'tech-1',
+      technicianName: 'Ramesh Tharu',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      address: AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      description: 'Kitchen tap leak',
+      preferredDatetime: '2026-12-07T10:00:00Z',
+      createdAt: '2026-12-07T08:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookingDetailProvider('abcdef12-3456-7890').overrideWith((ref) async => booking),
+          bookingQuotationsProvider('abcdef12-3456-7890').overrideWith((ref) async => []),
+          bookingHistoryProvider('abcdef12-3456-7890').overrideWith((ref) async => []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const BookingDetailScreen(bookingId: 'abcdef12-3456-7890'),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('QUOTATION READY'), findsOneWidget);
+    expect(find.text('BOOKING DETAILS'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Cancel Booking'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Cancel Booking'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel Booking'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cancel this booking?'), findsOneWidget);
+    expect(find.text('Confirm Cancellation'), findsOneWidget);
+  });
+
+  testWidgets('RegisterScreen and VerifyPhoneScreen render cleanly on 360dp with 1.2x text scale', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(const AuthState(status: AuthStatus.unauthenticated)),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const RegisterScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Join GHARSEWA'), findsOneWidget);
+    expect(find.text('Customer'), findsOneWidget);
+    expect(find.text('Technician'), findsOneWidget);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(const AuthState(status: AuthStatus.unauthenticated)),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const VerifyPhoneScreen(phoneNumber: '+9779800000001'),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Enter 6-digit OTP'), findsOneWidget);
+    expect(find.text('Verify & Continue'), findsOneWidget);
+  });
+
+  testWidgets('Customer Profile tab displays booking counters and Address book on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const user = UserModel(
+      id: 'u-1',
+      phoneNumber: '+9779800000001',
+      firstName: 'Sita',
+      lastName: 'Pun',
+      fullName: 'Sita Pun',
+      role: 'CUSTOMER',
+      phoneVerified: true,
+      isActive: true,
+    );
+
+    const addr = AddressModel(
+      id: 'addr-1',
+      label: 'Home',
+      streetAddress: 'Tulsipur Chowk',
+      wardNumber: 15,
+      city: 'Ghorahi',
+      district: 'Dang',
+      province: 'Lumbini',
+      isDefault: true,
+    );
+
+    const completedBooking = BookingModel(
+      id: 'b-done',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'COMPLETED',
+      technicianId: 'tech-1',
+      technicianName: 'Ramesh Tharu',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      address: addr,
+      description: 'Fixed tap',
+      preferredDatetime: '2026-12-06T10:00:00Z',
+      finalPrice: '850.00',
+      createdAt: '2026-12-05T10:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(const AuthState(status: AuthStatus.authenticated, user: user)),
+          ),
+          customerCategoriesProvider.overrideWith((ref) async => []),
+          customerAddressesProvider.overrideWith((ref) async => [addr]),
+          customerBookingsProvider.overrideWith((ref) async => [completedBooking]),
+          notificationsListProvider.overrideWith((ref) async => []),
+          verifiedTechniciansProvider(const TechnicianSearchParams()).overrideWith((ref) async => []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const CustomerHomeScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Profile'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sita Pun'), findsOneWidget);
+    expect(find.text('Customer Account'), findsOneWidget);
+    expect(find.text('TOTAL'), findsOneWidget);
+    expect(find.text('Address book'), findsOneWidget);
+    expect(find.text('Booking history'), findsOneWidget);
+  });
+
+  testWidgets('TechnicianDashboardScreen Overview & Requests tabs render on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const techUser = UserModel(
+      id: 'tech-u1',
+      phoneNumber: '+9779800000002',
+      firstName: 'Bikram',
+      lastName: 'Chaudhary',
+      fullName: 'Bikram Chaudhary',
+      role: 'TECHNICIAN',
+      phoneVerified: true,
+      isActive: true,
+    );
+
+    const profile = TechnicianOwnProfileModel(
+      id: 'tp-1',
+      phoneNumber: '+9779800000002',
+      fullName: 'Bikram Chaudhary',
+      bio: 'Licensed electrician in Ghorahi.',
+      yearsExperience: 6,
+      verificationStatus: 'VERIFIED',
+      verificationNote: '',
+      isVerified: true,
+      idDocumentType: 'CITIZENSHIP',
+      hasIdDocument: true,
+      isAvailable: true,
+      averageRating: '4.90',
+      totalReviews: 18,
+      services: [
+        TechnicianServiceModel(
+          id: 'ts-1',
+          serviceId: 's-1',
+          serviceName: 'MCB Panel Repair',
+          categoryName: 'Electrical',
+          categorySlug: 'electrical',
+          description: 'Full breaker inspection',
+          minPrice: '500',
+          maxPrice: '1500',
+        ),
+      ],
+      serviceAreas: [
+        TechnicianAreaModel(
+          id: 'ta-1',
+          city: 'Ghorahi',
+          district: 'Dang',
+          wardNumber: 15,
+        ),
+      ],
+    );
+
+    const addr = AddressModel(
+      id: 'addr-t1',
+      label: 'Home',
+      streetAddress: 'New Road',
+      wardNumber: 14,
+      city: 'Ghorahi',
+      district: 'Dang',
+      province: 'Lumbini',
+      isDefault: true,
+    );
+
+    const reqBooking = BookingModel(
+      id: 'b-req1',
+      bookingType: 'INSPECTION_FIRST',
+      status: 'REQUESTED',
+      technicianId: 'tp-1',
+      technicianName: 'Bikram Chaudhary',
+      technicianVerified: true,
+      serviceName: 'MCB Panel Repair',
+      address: addr,
+      description: 'Main switch tripping frequently',
+      preferredDatetime: '2026-12-08T10:00:00Z',
+      finalPrice: null,
+      createdAt: '2026-12-07T09:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(const AuthState(status: AuthStatus.authenticated, user: techUser)),
+          ),
+          techOwnProfileProvider.overrideWith((ref) async => profile),
+          technicianBookingsProvider.overrideWith((ref) async => [reqBooking]),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const TechnicianDashboardScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Bikram Chaudhary'), findsOneWidget);
+    expect(find.text('OPERATIONS'), findsOneWidget);
+    expect(find.text('Incoming Job Requests'), findsOneWidget);
+    expect(find.text('1 new'), findsOneWidget);
+
+    await tester.tap(find.text('Requests'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('#BREQ1'), findsOneWidget);
+    expect(find.text('MCB Panel Repair'), findsOneWidget);
+    expect(find.text('Manage'), findsOneWidget);
+  });
+
+  testWidgets('TechnicianEarningsScreen renders confirmed total and records on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const records = [
+      PaymentRecordModel(
+        id: 'pay-1',
+        bookingId: 'b-1',
+        serviceName: 'Wiring Check',
+        amount: '2400.00',
+        currency: 'NPR',
+        paymentMethod: 'CASH',
+        status: 'PAID',
+        createdAt: '2026-12-06T12:00:00Z',
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          technicianEarningsProvider.overrideWith((ref) async => records),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const TechnicianEarningsScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Earnings & Payments'), findsOneWidget);
+    expect(find.text('Confirmed Earnings'), findsOneWidget);
+    expect(find.text('NPR 2400.00'), findsOneWidget);
+    expect(find.text('Wiring Check'), findsOneWidget);
+  });
+
+  testWidgets('TechnicianVerificationScreen renders verification card on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const profile = TechnicianOwnProfileModel(
+      id: 'tp-2',
+      phoneNumber: '+9779800000003',
+      fullName: 'Hari Oli',
+      bio: 'Plumber',
+      yearsExperience: 4,
+      verificationStatus: 'VERIFIED',
+      verificationNote: '',
+      isVerified: true,
+      idDocumentType: 'CITIZENSHIP',
+      hasIdDocument: true,
+      isAvailable: true,
+      averageRating: '4.70',
+      totalReviews: 9,
+      services: [],
+      serviceAreas: [],
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          techOwnProfileProvider.overrideWith((ref) async => profile),
+          techVerificationLogsProvider.overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const TechnicianVerificationScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('Identity Verification'), findsOneWidget);
+    expect(find.text('Current Status'), findsOneWidget);
+    expect(find.text('VERIFICATION HISTORY'), findsOneWidget);
   });
 }

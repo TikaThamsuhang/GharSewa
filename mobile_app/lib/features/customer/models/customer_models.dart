@@ -25,6 +25,38 @@ class ServiceCategoryModel {
   }
 }
 
+class ServiceItemModel {
+  const ServiceItemModel({
+    required this.id,
+    required this.categoryId,
+    required this.categoryName,
+    required this.categorySlug,
+    required this.name,
+    required this.slug,
+    this.description = '',
+  });
+
+  final String id;
+  final String categoryId;
+  final String categoryName;
+  final String categorySlug;
+  final String name;
+  final String slug;
+  final String description;
+
+  factory ServiceItemModel.fromJson(Map<String, dynamic> json) {
+    return ServiceItemModel(
+      id: json['id'].toString(),
+      categoryId: (json['category_id'] ?? '').toString(),
+      categoryName: (json['category_name'] ?? '').toString(),
+      categorySlug: (json['category_slug'] ?? '').toString(),
+      name: (json['name'] ?? '').toString(),
+      slug: (json['slug'] ?? '').toString(),
+      description: (json['description'] ?? '').toString(),
+    );
+  }
+}
+
 class TechnicianServiceModel {
   const TechnicianServiceModel({
     required this.id,

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
+import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
 
@@ -20,6 +21,8 @@ class NotificationsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
+        leadingWidth: 56,
+        leading: const GharSewaCircleBackButton(),
         title: const Text('Notifications'),
         actions: [
           TextButton(

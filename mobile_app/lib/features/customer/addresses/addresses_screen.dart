@@ -6,6 +6,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
+import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../../../shared/widgets/gharsewa_text_field.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
@@ -22,7 +23,11 @@ class AddressesScreen extends ConsumerWidget {
     final addressesAsync = ref.watch(customerAddressesProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Saved Addresses')),
+      appBar: AppBar(
+        leadingWidth: 56,
+        leading: const GharSewaCircleBackButton(),
+        title: const Text('Saved Addresses'),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddAddressDialog(context, ref),
         backgroundColor: AppColors.primary,

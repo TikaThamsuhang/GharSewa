@@ -2,21 +2,23 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
-import '../../../shared/widgets/status_badge.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
 
 class TechnicianSearchParams {
   const TechnicianSearchParams({
     this.categorySlug,
+    this.serviceId,
     this.search = '',
     this.availableOnly = false,
   });
 
   final String? categorySlug;
+  final String? serviceId;
   final String search;
   final bool availableOnly;
 
@@ -25,17 +27,36 @@ class TechnicianSearchParams {
       identical(this, other) ||
       other is TechnicianSearchParams &&
           categorySlug == other.categorySlug &&
+          serviceId == other.serviceId &&
           search == other.search &&
           availableOnly == other.availableOnly;
 
   @override
-  int get hashCode => Object.hash(categorySlug, search, availableOnly);
+  int get hashCode => Object.hash(categorySlug, serviceId, search, availableOnly);
+}
+
+class ServiceSearchParams {
+  const ServiceSearchParams({this.categorySlug, this.search = ''});
+
+  final String? categorySlug;
+  final String search;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ServiceSearchParams &&
+          categorySlug == other.categorySlug &&
+          search == other.search;
+
+  @override
+  int get hashCode => Object.hash(categorySlug, search);
 }
 
 final verifiedTechniciansProvider = FutureProvider.autoDispose
     .family<List<PublicTechnicianModel>, TechnicianSearchParams>((ref, params) async {
   return ref.watch(customerRepositoryProvider).fetchVerifiedTechnicians(
         categorySlug: params.categorySlug,
+        serviceId: params.serviceId,
         search: params.search,
         availableOnly: params.availableOnly,
       );
@@ -44,6 +65,25 @@ final verifiedTechniciansProvider = FutureProvider.autoDispose
 final searchCategoriesProvider = FutureProvider<List<ServiceCategoryModel>>((ref) {
   return ref.watch(customerRepositoryProvider).fetchCategories();
 });
+
+final searchServicesProvider = FutureProvider.autoDispose
+    .family<List<ServiceItemModel>, ServiceSearchParams>((ref, params) async {
+  return ref.watch(customerRepositoryProvider).fetchServices(
+        categorySlug: params.categorySlug,
+        search: params.search,
+      );
+});
+
+const List<String> _quickIssuePrompts = [
+  'Pipe leak',
+  'Wiring',
+  'AC servicing',
+  'Water pump',
+  'Tap repair',
+  'Refrigerator',
+  'Switch & socket',
+  'Painting',
+];
 
 class TechnicianSearchView extends ConsumerStatefulWidget {
   const TechnicianSearchView({super.key, this.initialCategorySlug});
@@ -57,6 +97,7 @@ class TechnicianSearchView extends ConsumerStatefulWidget {
 class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
   final _searchCtrl = TextEditingController();
   String? _selectedCategorySlug;
+  String? _selectedServiceId;
   bool _availableOnly = false;
   String _submittedSearch = '';
 
@@ -69,9 +110,9 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
   @override
   void didUpdateWidget(covariant TechnicianSearchView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialCategorySlug != oldWidget.initialCategorySlug &&
-        widget.initialCategorySlug != null) {
+    if (widget.initialCategorySlug != oldWidget.initialCategorySlug) {
       _selectedCategorySlug = widget.initialCategorySlug;
+      _selectedServiceId = null;
     }
   }
 
@@ -81,39 +122,134 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
     super.dispose();
   }
 
+  void _applyQuickPrompt(String prompt) {
+    _searchCtrl.text = prompt;
+    setState(() {
+      _submittedSearch = prompt;
+      _selectedServiceId = null;
+    });
+  }
+
+  void _clearAll() {
+    _searchCtrl.clear();
+    setState(() {
+      _submittedSearch = '';
+      _selectedCategorySlug = null;
+      _selectedServiceId = null;
+      _availableOnly = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final params = TechnicianSearchParams(
       categorySlug: _selectedCategorySlug,
+      serviceId: _selectedServiceId,
       search: _submittedSearch,
       availableOnly: _availableOnly,
     );
     final techsAsync = ref.watch(verifiedTechniciansProvider(params));
     final categoriesAsync = ref.watch(searchCategoriesProvider);
+    final servicesAsync = (_selectedCategorySlug != null || _submittedSearch.isNotEmpty)
+        ? ref.watch(
+            searchServicesProvider(
+              ServiceSearchParams(
+                categorySlug: _selectedCategorySlug,
+                search: _submittedSearch,
+              ),
+            ),
+          )
+        : null;
+
+    final hasFilters = _selectedCategorySlug != null ||
+        _selectedServiceId != null ||
+        _submittedSearch.isNotEmpty ||
+        _availableOnly;
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Calm warm sand Search Input (Sajilo Sewa Search.jpg inspiration)
         Padding(
-          padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.sm),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.md,
+            AppSpacing.lg,
+            AppSpacing.sm,
+          ),
           child: TextField(
             controller: _searchCtrl,
             textInputAction: TextInputAction.search,
-            onSubmitted: (val) => setState(() => _submittedSearch = val),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (val) => setState(() {
+              _submittedSearch = val.trim();
+              _selectedServiceId = null;
+            }),
             decoration: InputDecoration(
-              hintText: 'Search plumber, electrician, AC...',
-              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: 'Search pipe leak, wiring, AC, painter...',
+              prefixIcon: const Icon(Icons.search_rounded, color: AppColors.primary),
               suffixIcon: _searchCtrl.text.isNotEmpty
                   ? IconButton(
-                      icon: const Icon(Icons.clear_rounded),
+                      icon: const Icon(Icons.close_rounded, size: 19),
                       onPressed: () {
                         _searchCtrl.clear();
-                        setState(() => _submittedSearch = '');
+                        setState(() {
+                          _submittedSearch = '';
+                          _selectedServiceId = null;
+                        });
                       },
                     )
                   : null,
             ),
           ),
         ),
+
+        // Quick-Issue Shortcut Pills when search query & category are blank
+        if (!hasFilters) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.xs,
+              AppSpacing.lg,
+              AppSpacing.xs,
+            ),
+            child: Text(
+              'TRY SEARCHING',
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    letterSpacing: 0.7,
+                  ),
+            ),
+          ),
+          SizedBox(
+            height: 40,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              itemCount: _quickIssuePrompts.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (_, idx) {
+                final prompt = _quickIssuePrompts[idx];
+                return ActionChip(
+                  label: Text(
+                    prompt,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.hearth,
+                    ),
+                  ),
+                  backgroundColor: AppColors.surface,
+                  side: const BorderSide(color: AppColors.borderSoft),
+                  shape: const StadiumBorder(),
+                  onPressed: () => _applyQuickPrompt(prompt),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+        ],
+
+        // Horizontal Category & Availability Strip
         SizedBox(
           height: 44,
           child: ListView(
@@ -122,30 +258,39 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
             children: [
               Padding(
                 padding: const EdgeInsets.only(right: AppSpacing.sm),
-                child: FilterChip(
-                  label: const Text('Available Now'),
+                child: _FilterPill(
+                  label: 'Available now',
                   selected: _availableOnly,
-                  onSelected: (v) => setState(() => _availableOnly = v),
+                  selectedColor: AppColors.primary,
+                  onTap: () => setState(() => _availableOnly = !_availableOnly),
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.only(right: AppSpacing.sm),
-                child: ChoiceChip(
-                  label: const Text('All Categories'),
+                child: _FilterPill(
+                  label: 'All trades',
                   selected: _selectedCategorySlug == null,
-                  onSelected: (_) => setState(() => _selectedCategorySlug = null),
+                  onTap: () => setState(() {
+                    _selectedCategorySlug = null;
+                    _selectedServiceId = null;
+                  }),
                 ),
               ),
               ...categoriesAsync.maybeWhen(
                 data: (cats) => cats.map(
                   (cat) => Padding(
                     padding: const EdgeInsets.only(right: AppSpacing.sm),
-                    child: ChoiceChip(
-                      label: Text(cat.name),
+                    child: _FilterPill(
+                      label: cat.name,
                       selected: _selectedCategorySlug == cat.slug,
-                      onSelected: (_) => setState(
-                        () => _selectedCategorySlug = _selectedCategorySlug == cat.slug ? null : cat.slug,
-                      ),
+                      onTap: () => setState(() {
+                        if (_selectedCategorySlug == cat.slug) {
+                          _selectedCategorySlug = null;
+                        } else {
+                          _selectedCategorySlug = cat.slug;
+                        }
+                        _selectedServiceId = null;
+                      }),
                     ),
                   ),
                 ),
@@ -154,33 +299,155 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
             ],
           ),
         ),
+
+        // Sub-Services Strip when a Category or Query is active
+        if (servicesAsync != null)
+          servicesAsync.maybeWhen(
+            data: (services) {
+              if (services.isEmpty) return const SizedBox.shrink();
+              return Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+                    itemCount: services.length + 1,
+                    separatorBuilder: (_, _) => const SizedBox(width: 8),
+                    itemBuilder: (_, idx) {
+                      if (idx == 0) {
+                        return _FilterPill(
+                          label: 'All (${services.length})',
+                          selected: _selectedServiceId == null,
+                          compact: true,
+                          selectedColor: AppColors.accent,
+                          onTap: () => setState(() => _selectedServiceId = null),
+                        );
+                      }
+                      final svc = services[idx - 1];
+                      final isSelected = _selectedServiceId == svc.id;
+                      return _FilterPill(
+                        label: svc.name,
+                        selected: isSelected,
+                        compact: true,
+                        selectedColor: AppColors.accent,
+                        onTap: () => setState(
+                          () => _selectedServiceId = isSelected ? null : svc.id,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+            orElse: () => const SizedBox.shrink(),
+          ),
+
         const SizedBox(height: AppSpacing.sm),
+
+        // Verified Professionals Results
         Expanded(
           child: techsAsync.when(
-            loading: () => const Center(child: CircularProgressIndicator()),
+            loading: () => ListView.separated(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              itemCount: 4,
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
+              itemBuilder: (_, _) => Container(
+                height: 102,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: AppColors.borderSoft),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 64,
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Container(height: 10, width: 90, color: AppColors.surfaceSoft),
+                          const SizedBox(height: 8),
+                          Container(height: 14, width: 150, color: AppColors.borderSoft),
+                          const SizedBox(height: 8),
+                          Container(height: 11, width: 120, color: AppColors.surfaceSoft),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
             error: (err, _) => AsyncStateView(
               icon: Icons.wifi_off_rounded,
               isError: true,
               title: 'Failed to load technicians',
-              message: err.toString(),
+              message: err is ApiException ? err.message : 'Could not fetch technicians.',
               onRetry: () => ref.invalidate(verifiedTechniciansProvider(params)),
             ),
             data: (techs) {
               if (techs.isEmpty) {
-                return const AsyncStateView(
-                  icon: Icons.engineering_outlined,
-                  title: 'No verified technicians found',
-                  message: 'Try clearing filters or searching another service category in Ghorahi.',
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.xl),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.engineering_outlined,
+                          size: 42,
+                          color: AppColors.textSubtle,
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        Text(
+                          'No verified technicians match',
+                          style: Theme.of(context).textTheme.titleMedium,
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Try clearing filters or searching another trade in Ghorahi.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                          textAlign: TextAlign.center,
+                        ),
+                        if (hasFilters) ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          OutlinedButton.icon(
+                            onPressed: _clearAll,
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Reset Filters'),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 );
               }
               return RefreshIndicator(
+                color: AppColors.primary,
                 onRefresh: () => ref.refresh(verifiedTechniciansProvider(params).future),
                 child: ListView.separated(
-                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.xs,
+                    AppSpacing.lg,
+                    AppSpacing.xl,
+                  ),
                   itemCount: techs.length,
                   separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
-                  itemBuilder: (context, index) => _TechnicianCard(
+                  itemBuilder: (context, index) => _TechnicianDiscoveryRow(
                     technician: techs[index],
+                    highlightedServiceId: _selectedServiceId,
                     onTap: () => context.push('/customer/technicians/${techs[index].id}'),
                   ),
                 ),
@@ -193,116 +460,262 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
   }
 }
 
-class _TechnicianCard extends StatelessWidget {
-  const _TechnicianCard({required this.technician, required this.onTap});
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.compact = false,
+    this.selectedColor = AppColors.hearth,
+  });
 
-  final PublicTechnicianModel technician;
+  final String label;
+  final bool selected;
   final VoidCallback onTap;
+  final bool compact;
+  final Color selectedColor;
 
   @override
   Widget build(BuildContext context) {
-    final serviceNames = technician.services.map((s) => s.serviceName).take(3).join(' • ');
-    final areasLabel = technician.serviceAreas.map((a) => a.label).take(2).join(', ');
+    return Center(
+      child: Material(
+        color: selected ? selectedColor : AppColors.surfaceSoft,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 11 : 14,
+              vertical: compact ? 6 : 8,
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: compact ? 11.5 : 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? Colors.white : AppColors.hearth,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
-    return Card(
+/// Clean row layout inspired by Sajilo Sewa's Category Services list, adapted to verified technicians.
+class _TechnicianDiscoveryRow extends StatelessWidget {
+  const _TechnicianDiscoveryRow({
+    required this.technician,
+    required this.onTap,
+    this.highlightedServiceId,
+  });
+
+  final PublicTechnicianModel technician;
+  final String? highlightedServiceId;
+  final VoidCallback onTap;
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
+    return parts.take(2).map((p) => p[0].toUpperCase()).join();
+  }
+
+  TechnicianServiceModel? _matchingService() {
+    if (technician.services.isEmpty) return null;
+    if (highlightedServiceId != null) {
+      for (final svc in technician.services) {
+        if (svc.serviceId == highlightedServiceId) return svc;
+      }
+    }
+    return technician.services.first;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final primarySvc = _matchingService();
+    final eyebrow = [
+      if (primarySvc != null) primarySvc.categoryName.toUpperCase(),
+      if (technician.serviceAreas.isNotEmpty) technician.serviceAreas.first.label.toUpperCase(),
+    ].join(' • ');
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
       child: InkWell(
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.borderSoft),
+          ),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
+              // Left Emblem Frame
+              Stack(
+                clipBehavior: Clip.none,
                 children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: AppColors.primarySoft,
-                    child: Text(
-                      technician.fullName.isNotEmpty ? technician.fullName[0].toUpperCase() : 'T',
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 18,
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Center(
+                      child: CircleAvatar(
+                        radius: 22,
+                        backgroundColor: AppColors.hearth,
+                        child: Text(
+                          _initials(technician.fullName),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  if (technician.isVerified)
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(
+                          color: AppColors.surface,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.verified_rounded,
+                          size: 16,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(width: 14),
+
+              // Right Information Hierarchy
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
                       children: [
+                        Expanded(
+                          child: Text(
+                            eyebrow.isNotEmpty ? eyebrow : 'VERIFIED PROFESSIONAL',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.5,
+                              color: AppColors.textSubtle,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Flexible(
-                              child: Text(
-                                technician.fullName,
-                                style: Theme.of(context).textTheme.titleMedium,
-                                overflow: TextOverflow.ellipsis,
+                            Container(
+                              width: 6,
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: technician.isAvailable
+                                    ? AppColors.success
+                                    : AppColors.textSubtle,
+                                shape: BoxShape.circle,
                               ),
                             ),
-                            if (technician.isVerified) ...[
-                              const SizedBox(width: AppSpacing.sm),
-                              const VerifiedBadge(),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          children: [
-                            const Icon(Icons.star_rounded, size: 16, color: AppColors.accent),
                             const SizedBox(width: 4),
                             Text(
-                              '${technician.averageRating} (${technician.totalReviews})',
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(width: AppSpacing.md),
-                            Text(
-                              '${technician.yearsExperience} yrs exp',
-                              style: Theme.of(context).textTheme.bodySmall,
+                              technician.isAvailable ? 'Available' : 'Busy',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: technician.isAvailable
+                                    ? AppColors.success
+                                    : AppColors.textSecondary,
+                              ),
                             ),
                           ],
                         ),
                       ],
                     ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: technician.isAvailable ? AppColors.successSoft : AppColors.border,
-                      borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                    const SizedBox(height: 3),
+                    Text(
+                      technician.fullName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            color: AppColors.hearth,
+                            fontWeight: FontWeight.w700,
+                          ),
                     ),
-                    child: Text(
-                      technician.isAvailable ? 'Available' : 'Busy',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: technician.isAvailable ? AppColors.success : AppColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              if (serviceNames.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.md),
-                Text(serviceNames, style: Theme.of(context).textTheme.bodyMedium),
-              ],
-              if (areasLabel.isNotEmpty) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Row(
-                  children: [
-                    const Icon(Icons.location_on_outlined, size: 15, color: AppColors.textSecondary),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        areasLabel,
-                        style: Theme.of(context).textTheme.bodySmall,
+                    if (primarySvc != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        primarySvc.serviceName,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                        ),
                       ),
+                    ],
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            primarySvc?.priceRangeLabel ?? 'Quote on request',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.accent,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        if (technician.totalReviews > 0) ...[
+                          const Icon(Icons.star_rounded, size: 14, color: AppColors.accent),
+                          const SizedBox(width: 2),
+                          Text(
+                            '${technician.averageRating} (${technician.totalReviews})',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ] else
+                          Text(
+                            '${technician.yearsExperience} yrs exp',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
-              ],
+              ),
             ],
           ),
         ),

@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
+import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../customer/bookings/booking_detail_screen.dart';
 import '../../customer/data/customer_repository.dart';
@@ -52,19 +54,73 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
 
   Future<String?> _promptText(String title, String label) async {
     final ctrl = TextEditingController();
-    return showDialog<String>(
+    return showModalBottomSheet<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: ctrl,
-          maxLines: 3,
-          decoration: InputDecoration(labelText: label),
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          12,
+          20,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Back')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('Submit')),
-        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.border,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              style: Theme.of(ctx).textTheme.headlineSmall?.copyWith(
+                    fontFamily: AppFontFamily.display,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctrl,
+              maxLines: 3,
+              decoration: InputDecoration(
+                labelText: label,
+                filled: true,
+                fillColor: AppColors.surfaceSoft,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: GharSewaButton(
+                    label: 'Back',
+                    variant: GharSewaButtonVariant.outlined,
+                    onPressed: () => Navigator.pop(ctx),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: GharSewaButton(
+                    label: 'Submit',
+                    onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -264,6 +320,31 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
     );
   }
 
+  String _shortRef(String id) {
+    final cleaned = id.replaceAll('-', '');
+    if (cleaned.length <= 6) return '#${cleaned.toUpperCase()}';
+    return '#${cleaned.substring(0, 6).toUpperCase()}';
+  }
+
+  String _statusHeadline(String status) {
+    return switch (status) {
+      'REQUESTED' => 'New service request waiting for your response.',
+      'ACCEPTED' => 'Request accepted. Review workflow next steps below.',
+      'INSPECTION_SCHEDULED' => 'Site inspection is scheduled with the customer.',
+      'INSPECTION_COMPLETED' => 'Inspection completed. Send a direct price or quotation.',
+      'QUOTATION_SENT' => 'Quotation sent. Waiting for customer approval.',
+      'QUOTATION_REJECTED' => 'Customer requested changes. You can submit a revised quote.',
+      'CONFIRMED' => 'Customer approved! Tap Start Work when you begin on-site.',
+      'IN_PROGRESS' => 'Job in progress. Upload photos and mark complete when finished.',
+      'WORK_COMPLETED' => 'Work marked complete. Waiting for customer confirmation.',
+      'COMPLETED' => 'Job completed and recorded in your history.',
+      'CANCELLED' => 'This booking was cancelled.',
+      'REJECTED' => 'You declined this booking request.',
+      'DISPUTED' => 'Dispute raised and pending admin review.',
+      _ => 'Manage this service job and track customer updates.',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final bookingAsync = ref.watch(bookingDetailProvider(widget.bookingId));
@@ -271,7 +352,13 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
     final historyAsync = ref.watch(bookingHistoryProvider(widget.bookingId));
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Manage Job')),
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.background,
+        leadingWidth: 56,
+        leading: const Center(child: GharSewaCircleBackButton()),
+        title: const Text('Manage Job'),
+      ),
       body: bookingAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (err, _) => AsyncStateView(
@@ -297,40 +384,171 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
           }.contains(b.status);
 
           return RefreshIndicator(
+            color: AppColors.primary,
             onRefresh: () async => _refreshAll(),
             child: ListView(
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.sm,
+                AppSpacing.lg,
+                AppSpacing.xxl,
+              ),
               children: [
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                // Contextual job banner
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceSoft,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppColors.borderSoft),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.hearth,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.handyman_outlined,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: Text(b.serviceName, style: Theme.of(context).textTheme.headlineSmall),
+                            Text(
+                              _shortRef(b.id),
+                              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                    color: AppColors.hearth,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                             ),
-                            AppStatusBadge(status: b.status),
+                            const SizedBox(height: 2),
+                            Text(
+                              _statusHeadline(b.status),
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: AppColors.textSecondary,
+                                  ),
+                            ),
                           ],
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text('Address: ${b.address.label} — ${b.address.fullLine}', style: Theme.of(context).textTheme.bodyMedium),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text('Workflow: ${b.bookingType.replaceAll('_', ' ')}', style: Theme.of(context).textTheme.bodySmall),
-                        const SizedBox(height: AppSpacing.sm),
-                        Text(b.description),
-                        if (b.finalPrice != null) ...[
-                          const Divider(height: AppSpacing.xl),
-                          Text(
-                            'Confirmed Price: NPR ${b.finalPrice}',
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.primary),
+                      ),
+                      const SizedBox(width: 8),
+                      AppStatusBadge(status: b.status),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                // Main job summary ledger card
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppColors.borderSoft),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        b.serviceName,
+                        style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                              fontFamily: AppFontFamily.display,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceSoft,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'Workflow: ${b.bookingType.replaceAll('_', ' ')}',
+                          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 18,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Address: ${b.address.label} — ${b.address.fullLine}',
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: AppColors.textPrimary,
+                                  ),
+                            ),
                           ),
                         ],
+                      ),
+                      if (b.description.trim().isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppColors.surfaceSoft,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            b.description,
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                  color: AppColors.textSecondary,
+                                  height: 1.45,
+                                ),
+                          ),
+                        ),
                       ],
-                    ),
+                      if (b.finalPrice != null) ...[
+                        const SizedBox(height: 14),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.payments_outlined,
+                                color: AppColors.primary,
+                                size: 18,
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Confirmed Price: NPR ${b.finalPrice}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
 
@@ -490,21 +708,47 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
 
                 // Quotations list
                 const SizedBox(height: AppSpacing.xl),
-                Text('Quotations', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'QUOTATIONS',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.textSubtle,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 quotesAsync.when(
                   loading: () => const LinearProgressIndicator(),
                   error: (err, _) => Text('Failed to load quotations: $err'),
                   data: (quotes) => quotes.isEmpty
-                      ? const Text('No quotations submitted yet.')
+                      ? Container(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppColors.borderSoft),
+                          ),
+                          child: const Text(
+                            'No quotations submitted yet.',
+                            style: TextStyle(color: AppColors.textSecondary),
+                          ),
+                        )
                       : Column(
                           children: quotes
                               .map(
                                 (q) => Padding(
                                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                                  child: Card(
+                                  child: Material(
+                                    color: AppColors.surface,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(14),
+                                      side: const BorderSide(color: AppColors.borderSoft),
+                                    ),
                                     child: ListTile(
-                                      title: Text('v${q.version} — NPR ${q.totalAmount}'),
+                                      title: Text(
+                                        'v${q.version} — NPR ${q.totalAmount}',
+                                        style: const TextStyle(fontWeight: FontWeight.w600),
+                                      ),
                                       subtitle: Text(q.description),
                                       trailing: AppStatusBadge(status: q.status),
                                     ),
@@ -517,22 +761,62 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
 
                 // History
                 const SizedBox(height: AppSpacing.xl),
-                Text('Activity History', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'ACTIVITY HISTORY',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: AppColors.textSubtle,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 historyAsync.when(
                   loading: () => const LinearProgressIndicator(),
                   error: (err, _) => Text('Failed to load history: $err'),
-                  data: (logs) => Column(
-                    children: logs
-                        .map(
-                          (log) => ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.history_rounded, color: AppColors.primary),
-                            title: Text(log.action.replaceAll('_', ' ')),
-                            subtitle: Text(log.note.isNotEmpty ? log.note : log.toStatus),
+                  data: (logs) => Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.borderSoft),
+                    ),
+                    child: Column(
+                      children: [
+                        for (int i = 0; i < logs.length; i++) ...[
+                          ListTile(
+                            leading: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: AppColors.primarySoft,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Icon(
+                                Icons.history_rounded,
+                                color: AppColors.primary,
+                                size: 18,
+                              ),
+                            ),
+                            title: Text(
+                              logs[i].action.replaceAll('_', ' '),
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
+                            ),
+                            subtitle: Text(
+                              logs[i].note.isNotEmpty ? logs[i].note : logs[i].toStatus,
+                              style: const TextStyle(fontSize: 13),
+                            ),
                           ),
-                        )
-                        .toList(),
+                          if (i < logs.length - 1)
+                            const Divider(
+                              height: 1,
+                              indent: 64,
+                              color: AppColors.borderSoft,
+                            ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ],
