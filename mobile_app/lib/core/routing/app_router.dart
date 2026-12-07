@@ -5,10 +5,12 @@ import 'package:go_router/go_router.dart';
 import '../../features/authentication/presentation/auth_controller.dart';
 import '../../features/authentication/presentation/login_screen.dart';
 import '../../features/authentication/presentation/register_screen.dart';
+import '../../features/authentication/presentation/splash_screen.dart';
 import '../../features/authentication/presentation/verify_phone_screen.dart';
 import '../../features/customer/addresses/addresses_screen.dart';
 import '../../features/customer/bookings/booking_detail_screen.dart';
 import '../../features/customer/bookings/create_booking_screen.dart';
+import '../../features/customer/home/categories_list_screen.dart';
 import '../../features/customer/home/customer_home_screen.dart';
 import '../../features/customer/models/customer_models.dart';
 import '../../features/customer/notifications/notifications_screen.dart';
@@ -42,8 +44,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       }
 
       const authRoutes = {'/login', '/register', '/verify-phone'};
+      final isGuestPublicRoute = loc == '/customer' ||
+          loc == '/customer/categories' ||
+          loc.startsWith('/customer/technicians/');
+
       if (authState.status == AuthStatus.unauthenticated) {
-        return authRoutes.contains(loc) ? null : '/login';
+        if (loc == '/splash') {
+          return '/customer';
+        }
+        if (authRoutes.contains(loc) || isGuestPublicRoute) {
+          return null;
+        }
+        return '/login';
       }
 
       final role = authState.user?.role ?? 'CUSTOMER';
@@ -62,9 +74,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: '/splash',
-        builder: (context, state) => const Scaffold(
-          body: Center(child: CircularProgressIndicator()),
-        ),
+        builder: (context, state) => const SplashScreen(),
       ),
       GoRoute(
         path: '/login',
@@ -86,6 +96,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/customer',
         builder: (context, state) => const CustomerHomeScreen(),
+      ),
+      GoRoute(
+        path: '/customer/categories',
+        builder: (context, state) => const CategoriesListScreen(),
       ),
       GoRoute(
         path: '/customer/addresses',

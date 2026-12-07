@@ -6,7 +6,9 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
+import '../../../shared/widgets/guest_auth_prompt.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../authentication/presentation/auth_controller.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
 
@@ -29,6 +31,7 @@ class TechnicianProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final detailAsync = ref.watch(technicianDetailProvider(technicianId));
     final reviewsAsync = ref.watch(technicianReviewsProvider(technicianId));
+    final isGuest = ref.watch(authControllerProvider).status != AuthStatus.authenticated;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Technician Profile')),
@@ -215,7 +218,16 @@ class TechnicianProfileScreen extends ConsumerWidget {
                   icon: Icons.calendar_month_rounded,
                   onPressed: tech.services.isEmpty
                       ? null
-                      : () => context.push('/customer/book/${tech.id}', extra: tech),
+                      : () {
+                          if (isGuest) {
+                            showGuestAuthSheet(
+                              context,
+                              actionTitle: 'Sign in to book ${tech.fullName}',
+                            );
+                          } else {
+                            context.push('/customer/book/${tech.id}', extra: tech);
+                          }
+                        },
                 ),
               ),
             ),

@@ -168,6 +168,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         context.push('/register');
                       },
                     ),
+                    const SizedBox(height: AppSpacing.sm),
+                    TextButton(
+                      onPressed: () {
+                        ref.read(authControllerProvider.notifier).clearError();
+                        context.go('/customer');
+                      },
+                      child: const Text('Browse services as Guest'),
+                    ),
                     if (_serverStatus != null) ...[
                       const SizedBox(height: AppSpacing.xl),
                       Text(

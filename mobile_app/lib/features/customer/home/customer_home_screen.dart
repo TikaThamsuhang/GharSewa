@@ -5,13 +5,19 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../shared/widgets/async_state_view.dart';
+import '../../../shared/widgets/gharsewa_brand_mark.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
+import '../../../shared/widgets/guest_auth_prompt.dart';
 import '../../authentication/presentation/auth_controller.dart';
+import '../addresses/addresses_screen.dart';
 import '../bookings/bookings_list_screen.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
+import '../notifications/notifications_screen.dart';
 import '../service_search/technician_search_screen.dart';
+import 'categories_list_screen.dart';
 
 final customerCategoriesProvider = FutureProvider<List<ServiceCategoryModel>>((ref) {
   return ref.watch(customerRepositoryProvider).fetchCategories();
@@ -35,58 +41,265 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     });
   }
 
+  Future<void> _openAllCategories() async {
+    final selectedSlug = await context.push<String>('/customer/categories');
+    if (selectedSlug != null && selectedSlug.isNotEmpty && mounted) {
+      _openCategoryInSearch(selectedSlug);
+    }
+  }
+
+  AddressModel? _pickDefaultAddress(List<AddressModel> addresses) {
+    if (addresses.isEmpty) return null;
+    for (final addr in addresses) {
+      if (addr.isDefault) return addr;
+    }
+    return addresses.first;
+  }
+
+  void _showLocationQuickSheet(BuildContext context, List<AddressModel> addresses) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Service Location in Ghorahi',
+                  style: Theme.of(sheetCtx).textTheme.titleLarge,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Saved addresses help match verified technicians serving your Ghorahi ward.',
+                  style: Theme.of(sheetCtx).textTheme.bodyMedium,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (addresses.isEmpty)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: AppColors.surfaceSoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'No saved address yet. Add your Ghorahi ward address for faster bookings.',
+                      style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                    ),
+                  )
+                else
+                  ...addresses.take(3).map(
+                        (addr) => Container(
+                          margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.sm,
+                          ),
+                          decoration: BoxDecoration(
+                            color: addr.isDefault ? AppColors.primarySoft : AppColors.surfaceSoft,
+                            borderRadius: BorderRadius.circular(12),
+                            border: addr.isDefault
+                                ? Border.all(color: AppColors.primary.withValues(alpha: 0.35))
+                                : null,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.location_on_outlined,
+                                size: 18,
+                                color: addr.isDefault ? AppColors.primary : AppColors.textSecondary,
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      addr.label.isNotEmpty ? addr.label : 'Saved Address',
+                                      style: const TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.hearth,
+                                      ),
+                                    ),
+                                    Text(
+                                      addr.fullLine,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (addr.isDefault)
+                                const Text(
+                                  'Default',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                const SizedBox(height: AppSpacing.md),
+                GharSewaButton(
+                  label: addresses.isEmpty ? 'Add Address' : 'Manage Saved Addresses',
+                  icon: Icons.edit_location_alt_outlined,
+                  onPressed: () {
+                    Navigator.of(sheetCtx).pop();
+                    context.push('/customer/addresses');
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _tabTitle(int tabIndex) {
+    return switch (tabIndex) {
+      1 => 'Search Services',
+      2 => 'My Bookings',
+      3 => 'Profile',
+      _ => 'GHARSEWA',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
-    final user = ref.watch(authControllerProvider).user;
+    final authState = ref.watch(authControllerProvider);
+    final isGuest = authState.status != AuthStatus.authenticated;
+    final user = authState.user;
+
+    final addresses = isGuest
+        ? const <AddressModel>[]
+        : (ref.watch(customerAddressesProvider).value ?? const <AddressModel>[]);
+    final defaultAddress = _pickDefaultAddress(addresses);
+    final notifications = isGuest
+        ? const <NotificationModel>[]
+        : (ref.watch(notificationsListProvider).value ?? const <NotificationModel>[]);
+    final hasUnreadNotifs = notifications.any((n) => !n.isRead);
+
+    final locationChipText = defaultAddress != null
+        ? (defaultAddress.wardNumber != null
+            ? 'Ghorahi-${defaultAddress.wardNumber}'
+            : defaultAddress.city)
+        : 'Ghorahi, Dang';
 
     final pages = [
       _CustomerHomeTab(
-        userName: user?.fullName ?? 'Customer',
+        userName: isGuest ? 'Guest' : (user?.fullName ?? 'Customer'),
+        isGuest: isGuest,
+        activeAddress: defaultAddress,
+        locationLabel: locationChipText,
+        hasUnreadNotifs: hasUnreadNotifs,
+        onLocationTap: () {
+          if (isGuest) {
+            showGuestAuthSheet(
+              context,
+              actionTitle: 'Sign in to save Ghorahi addresses',
+            );
+          } else {
+            _showLocationQuickSheet(context, addresses);
+          }
+        },
+        onNotificationsTap: () {
+          if (isGuest) {
+            showGuestAuthSheet(
+              context,
+              actionTitle: 'Sign in for notifications',
+            );
+          } else {
+            context.push('/customer/notifications');
+          }
+        },
+        onSeeAllCategoriesTap: _openAllCategories,
         onCategoryTap: _openCategoryInSearch,
         onFindTechnicianTap: () => setState(() => _tabIndex = 1),
       ),
       TechnicianSearchView(initialCategorySlug: _selectedCategorySlug),
       const CustomerBookingsTab(),
       _ProfileTab(
+        isGuest: isGuest,
         name: user?.fullName ?? '',
         phone: user?.phoneNumber ?? '',
         role: user?.role ?? 'CUSTOMER',
         onAddressesTap: () => context.push('/customer/addresses'),
         onNotificationsTap: () => context.push('/customer/notifications'),
+        onLoginTap: () => context.push('/login'),
+        onRegisterTap: () => context.push('/register'),
         onLogout: () => ref.read(authControllerProvider.notifier).logout(),
       ),
     ];
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('GHARSEWA', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-            Text(
-              'Ghorahi, Dang',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w400),
+      appBar: _tabIndex == 0
+          ? null
+          : AppBar(
+              titleSpacing: AppSpacing.lg,
+              title: Text(_tabTitle(_tabIndex)),
+              bottom: const PreferredSize(
+                preferredSize: Size.fromHeight(1),
+                child: Divider(height: 1, thickness: 1, color: AppColors.borderSoft),
+              ),
+              actions: [
+                if (_tabIndex == 3 && !isGuest)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: IconButton(
+                      tooltip: 'Notifications',
+                      onPressed: () => context.push('/customer/notifications'),
+                      icon: const Icon(Icons.notifications_outlined, color: AppColors.hearth),
+                    ),
+                  ),
+              ],
+            ),
+      body: pages[_tabIndex],
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: AppColors.borderSoft)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tabIndex,
+          onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home_rounded),
+              label: 'Home',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.search_rounded),
+              selectedIcon: Icon(Icons.saved_search_rounded),
+              label: 'Search',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.calendar_today_outlined),
+              selectedIcon: Icon(Icons.calendar_today_rounded),
+              label: 'Bookings',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Profile',
             ),
           ],
         ),
-        actions: [
-          IconButton(
-            tooltip: 'Notifications',
-            icon: const Icon(Icons.notifications_outlined),
-            onPressed: () => context.push('/customer/notifications'),
-          ),
-        ],
-      ),
-      body: pages[_tabIndex],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-          NavigationDestination(icon: Icon(Icons.search_outlined), selectedIcon: Icon(Icons.search), label: 'Find Tech'),
-          NavigationDestination(icon: Icon(Icons.calendar_today_outlined), selectedIcon: Icon(Icons.calendar_today), label: 'Bookings'),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profile'),
-        ],
       ),
     );
   }
@@ -95,104 +308,620 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
 class _CustomerHomeTab extends ConsumerWidget {
   const _CustomerHomeTab({
     required this.userName,
+    required this.isGuest,
+    required this.activeAddress,
+    required this.locationLabel,
+    required this.hasUnreadNotifs,
+    required this.onLocationTap,
+    required this.onNotificationsTap,
+    required this.onSeeAllCategoriesTap,
     required this.onCategoryTap,
     required this.onFindTechnicianTap,
   });
 
   final String userName;
+  final bool isGuest;
+  final AddressModel? activeAddress;
+  final String locationLabel;
+  final bool hasUnreadNotifs;
+  final VoidCallback onLocationTap;
+  final VoidCallback onNotificationsTap;
+  final VoidCallback onSeeAllCategoriesTap;
   final ValueChanged<String> onCategoryTap;
   final VoidCallback onFindTechnicianTap;
+
+  String get _firstName {
+    final trimmed = userName.trim();
+    if (trimmed.isEmpty) return 'Neighbor';
+    return trimmed.split(RegExp(r'\s+')).first;
+  }
+
+  BookingModel? _pickActiveBooking(List<BookingModel> bookings) {
+    const terminal = {'COMPLETED', 'CANCELLED', 'REJECTED'};
+    for (final b in bookings) {
+      if (!terminal.contains(b.status)) return b;
+    }
+    return null;
+  }
+
+  String _activeBookingLabel(String status) {
+    switch (status) {
+      case 'QUOTED':
+        return 'Quote Ready • Review NPR Breakdown';
+      case 'DIRECT_AGREEMENT_PROPOSED':
+        return 'Price Proposed • Confirm to Proceed';
+      case 'INSPECTION_SCHEDULED':
+        return 'Inspection Scheduled';
+      case 'INSPECTION_COMPLETED':
+        return 'Inspection Done • Awaiting Agreement';
+      case 'IN_PROGRESS':
+        return 'Work in Progress';
+      case 'DISPUTED':
+        return 'Dispute Under Review';
+      case 'CONFIRMED':
+        return 'Booking Confirmed';
+      case 'ACCEPTED':
+        return 'Technician Accepted';
+      default:
+        return 'Request Pending';
+    }
+  }
+
+  bool _needsCustomerAction(String status) {
+    return status == 'QUOTED' ||
+        status == 'DIRECT_AGREEMENT_PROPOSED' ||
+        status == 'DISPUTED';
+  }
+
+  List<PublicTechnicianModel> _prioritizeByAddressWard(
+    List<PublicTechnicianModel> techs,
+    int? ward,
+  ) {
+    if (ward == null || techs.isEmpty) return techs;
+    final matching = <PublicTechnicianModel>[];
+    final others = <PublicTechnicianModel>[];
+    for (final t in techs) {
+      final servesWard = t.serviceAreas.any(
+        (a) => a.wardNumber == ward || a.wardNumber == null,
+      );
+      if (servesWard) {
+        matching.add(t);
+      } else {
+        others.add(t);
+      }
+    }
+    return [...matching, ...others];
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final categoriesAsync = ref.watch(customerCategoriesProvider);
+    final bookingsAsync = isGuest ? null : ref.watch(customerBookingsProvider);
+    final techniciansAsync = ref.watch(
+      verifiedTechniciansProvider(const TechnicianSearchParams()),
+    );
+
+    final bookings = bookingsAsync?.value;
+    final activeBooking = bookings != null ? _pickActiveBooking(bookings) : null;
 
     return RefreshIndicator(
-      onRefresh: () => ref.refresh(customerCategoriesProvider.future),
-      child: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            decoration: BoxDecoration(
-              color: AppColors.primary,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Namaste, $userName',
-                  style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                const Text(
-                  'Trusted verified professionals in Ghorahi for plumbing, electrical, appliances & more.',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                ElevatedButton.icon(
-                  onPressed: onFindTechnicianTap,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: AppColors.primary,
-                    minimumSize: const Size(0, 40),
-                  ),
-                  icon: const Icon(Icons.verified_user_outlined, size: 18),
-                  label: const Text('Browse Verified Technicians'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xl),
-          Text('Service Categories', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.md),
-          categoriesAsync.when(
-            loading: () => const Padding(
-              padding: EdgeInsets.all(AppSpacing.xl),
-              child: Center(child: CircularProgressIndicator()),
-            ),
-            error: (err, _) => AsyncStateView(
-              icon: Icons.wifi_off_rounded,
-              isError: true,
-              title: 'Could not load services',
-              message: err is ApiException ? err.message : 'Unable to fetch service categories.',
-              onRetry: () => ref.invalidate(customerCategoriesProvider),
-            ),
-            data: (categories) {
-              if (categories.isEmpty) {
-                return const AsyncStateView(
-                  icon: Icons.category_outlined,
-                  title: 'No categories active yet',
-                  message: 'Service categories will appear here once activated by GHARSEWA.',
-                );
-              }
-              return Column(
-                children: categories
-                    .map(
-                      (cat) => Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: Card(
-                          child: ListTile(
-                            leading: const CircleAvatar(
-                              backgroundColor: AppColors.primarySoft,
-                              child: Icon(Icons.handyman_outlined, color: AppColors.primary, size: 20),
+      color: AppColors.primary,
+      onRefresh: () async {
+        ref.invalidate(customerCategoriesProvider);
+        if (!isGuest) {
+          ref.invalidate(customerBookingsProvider);
+          ref.invalidate(customerAddressesProvider);
+        }
+        ref.invalidate(verifiedTechniciansProvider(const TechnicianSearchParams()));
+        await ref.read(customerCategoriesProvider.future);
+      },
+      child: CustomScrollView(
+        slivers: [
+          // Top Hearth Teal Hero Header Band (Sajilo Sewa Guest Home proportion + GHARSEWA Brand)
+          SliverToBoxAdapter(
+            child: Container(
+              color: AppColors.hearth,
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                MediaQuery.paddingOf(context).top + 10,
+                AppSpacing.lg,
+                20,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Material(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: onLocationTap,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 9,
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.location_on_rounded,
+                                    size: 16,
+                                    color: AppColors.accent,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      locationLabel,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.hearth,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  const Icon(
+                                    Icons.keyboard_arrow_down_rounded,
+                                    size: 17,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ],
+                              ),
                             ),
-                            title: Text(cat.name),
-                            subtitle: Text(
-                              cat.description,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () => onCategoryTap(cat.slug),
                           ),
                         ),
                       ),
-                    )
-                    .toList(),
-              );
-            },
+                      const SizedBox(width: 10),
+                      Material(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: onNotificationsTap,
+                          child: SizedBox(
+                            width: 42,
+                            height: 42,
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.notifications_none_rounded,
+                                  color: AppColors.accent,
+                                  size: 22,
+                                ),
+                                if (hasUnreadNotifs)
+                                  Positioned(
+                                    right: 9,
+                                    top: 9,
+                                    child: Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.accent,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: AppColors.surface,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Namaste, $_firstName',
+                    style: const TextStyle(
+                      fontFamily: AppFontFamily.display,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.4,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Search verified local technicians across Ghorahi, Dang.',
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: Colors.white.withValues(alpha: 0.86),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Material(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: onFindTechnicianTap,
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 13,
+                              ),
+                              child: Text(
+                                'e.g. Tap leak, AC, wiring...',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: AppColors.textSubtle,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Material(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: onFindTechnicianTap,
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 13,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.search_rounded,
+                                  size: 18,
+                                  color: AppColors.accent,
+                                ),
+                                SizedBox(width: 5),
+                                Text(
+                                  'Search',
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.hearth,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // Main Content Canvas
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.lg,
+              AppSpacing.xl,
+            ),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                // Conditional Active Booking / Quote Strip (Authenticated users with open work)
+                if (activeBooking != null) ...[
+                  _ActiveBookingStrip(
+                    booking: activeBooking,
+                    statusLabel: _activeBookingLabel(activeBooking.status),
+                    urgent: _needsCustomerAction(activeBooking.status),
+                    onTap: () => context.push('/customer/bookings/${activeBooking.id}'),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                ],
+
+                // Browse Categories (4-Column Icon-on-Tinted-Square Grid)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Browse categories',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: onSeeAllCategoriesTap,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('See all'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                categoriesAsync.when(
+                  loading: () => GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    itemCount: 8,
+                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 14,
+                      childAspectRatio: 0.72,
+                    ),
+                    itemBuilder: (_, _) => Column(
+                      children: [
+                        Container(
+                          width: 56,
+                          height: 56,
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Container(
+                          height: 10,
+                          width: 48,
+                          decoration: BoxDecoration(
+                            color: AppColors.borderSoft,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  error: (err, _) => Container(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.borderSoft),
+                    ),
+                    child: AsyncStateView(
+                      icon: Icons.wifi_off_rounded,
+                      isError: true,
+                      title: 'Could not load categories',
+                      message: err is ApiException
+                          ? err.message
+                          : 'Unable to fetch service categories.',
+                      onRetry: () => ref.invalidate(customerCategoriesProvider),
+                    ),
+                  ),
+                  data: (categories) {
+                    if (categories.isEmpty) {
+                      return Container(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.borderSoft),
+                        ),
+                        child: const AsyncStateView(
+                          icon: Icons.category_outlined,
+                          title: 'No categories active yet',
+                          message: 'Service categories will appear here once published.',
+                        ),
+                      );
+                    }
+                    final preview = categories.take(8).toList();
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: preview.length,
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 4,
+                        crossAxisSpacing: 10,
+                        mainAxisSpacing: 14,
+                        childAspectRatio: 0.72,
+                      ),
+                      itemBuilder: (context, index) {
+                        final cat = preview[index];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () => onCategoryTap(cat.slug),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 56,
+                                height: 56,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primarySoft,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: Icon(
+                                  categoryIconFor(cat.slug, cat.name),
+                                  size: 24,
+                                  color: AppColors.hearth,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                cat.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.18,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+
+                const SizedBox(height: AppSpacing.xl),
+
+                // Featured Technicians Shelf (Sajilo Sewa Guest Home 2 clean visual cards)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Featured technicians',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          Text(
+                            activeAddress?.wardNumber != null
+                                ? 'Matched to Ghorahi Ward ${activeAddress!.wardNumber}'
+                                : 'ID-verified professionals in Ghorahi',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    TextButton(
+                      onPressed: onFindTechnicianTap,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      child: const Text('View more'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+
+                techniciansAsync.when(
+                  loading: () => const SizedBox(
+                    height: 140,
+                    child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                  ),
+                  error: (_, _) => Container(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.borderSoft),
+                    ),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Could not load verified technicians.',
+                            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => ref.invalidate(
+                            verifiedTechniciansProvider(const TechnicianSearchParams()),
+                          ),
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  data: (techs) {
+                    final prioritized = _prioritizeByAddressWard(
+                      techs,
+                      activeAddress?.wardNumber,
+                    );
+                    if (prioritized.isEmpty) {
+                      return Container(
+                        padding: const EdgeInsets.all(AppSpacing.lg),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.borderSoft),
+                        ),
+                        child: const Text(
+                          'Verified technicians will appear here once approved by GHARSEWA.',
+                          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                        ),
+                      );
+                    }
+                    final showcase = prioritized.take(8).toList();
+                    return SizedBox(
+                      height: 214,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: showcase.length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 14),
+                        itemBuilder: (context, idx) {
+                          final tech = showcase[idx];
+                          return _FeaturedTechTile(
+                            technician: tech,
+                            onTap: () => context.push('/customer/technicians/${tech.id}'),
+                          );
+                        },
+                      ),
+                    );
+                  },
+                ),
+
+                const SizedBox(height: AppSpacing.xl),
+
+                // Grounded Brand Trust Banner (adapted from Guest Home 2 bottom banner)
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  decoration: BoxDecoration(
+                    color: AppColors.hearth,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const GharSewaBrandMark(
+                        size: 30,
+                        showWordmark: true,
+                        inverted: true,
+                        subtitle: 'YOUR HOME, OUR RESPONSIBILITY',
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        'Transparent pricing before work starts',
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Every listed technician clears Citizenship/ID verification. Compare upfront NPR quotes or start with an on-site inspection.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          height: 1.45,
+                          color: Colors.white.withValues(alpha: 0.82),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ]),
+            ),
           ),
         ],
       ),
@@ -200,25 +929,336 @@ class _CustomerHomeTab extends ConsumerWidget {
   }
 }
 
+class _ActiveBookingStrip extends StatelessWidget {
+  const _ActiveBookingStrip({
+    required this.booking,
+    required this.statusLabel,
+    required this.urgent,
+    required this.onTap,
+  });
+
+  final BookingModel booking;
+  final String statusLabel;
+  final bool urgent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final accentColor = urgent ? AppColors.accent : AppColors.primary;
+    return Material(
+      color: urgent ? AppColors.accentSoft : AppColors.surface,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: urgent ? AppColors.accent.withValues(alpha: 0.45) : AppColors.borderSoft,
+            ),
+          ),
+          child: IntrinsicHeight(
+            child: Row(
+              children: [
+                Container(
+                  width: 4,
+                  decoration: BoxDecoration(
+                    color: accentColor,
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          statusLabel.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.4,
+                            color: accentColor,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${booking.serviceName} • ${booking.technicianName}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.hearth,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(right: 10),
+                  child: Icon(Icons.chevron_right_rounded, color: AppColors.textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Editorial visual tile modeled on Sajilo Sewa's Guest Home 2 horizontal showcase cards.
+class _FeaturedTechTile extends StatelessWidget {
+  const _FeaturedTechTile({
+    required this.technician,
+    required this.onTap,
+  });
+
+  final PublicTechnicianModel technician;
+  final VoidCallback onTap;
+
+  String _initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+'));
+    if (parts.isEmpty || parts.first.isEmpty) return 'GS';
+    return parts.take(2).map((p) => p[0].toUpperCase()).join();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final primaryService = technician.services.isNotEmpty ? technician.services.first : null;
+    final wardSummary = technician.serviceAreas.isNotEmpty
+        ? technician.serviceAreas.first.label
+        : 'Ghorahi, Dang';
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: onTap,
+      child: SizedBox(
+        width: 176,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Visual Emblem Frame (replaces empty grey image box cleanly)
+            Container(
+              height: 112,
+              width: double.infinity,
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppColors.borderSoft),
+              ),
+              child: Stack(
+                children: [
+                  Center(
+                    child: CircleAvatar(
+                      radius: 26,
+                      backgroundColor: AppColors.hearth,
+                      child: Text(
+                        _initials(technician.fullName),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (technician.isVerified)
+                    Positioned(
+                      left: 0,
+                      bottom: 0,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.surface,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.verified_rounded, size: 12, color: AppColors.primary),
+                            SizedBox(width: 3),
+                            Text(
+                              'Verified',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.hearth,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    right: 0,
+                    top: 0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: technician.isAvailable
+                                  ? AppColors.success
+                                  : AppColors.textSubtle,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            technician.isAvailable ? 'Available' : 'Busy',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: technician.isAvailable
+                                  ? AppColors.success
+                                  : AppColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            // Title + Rating Row directly below frame
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    technician.fullName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.hearth,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                if (technician.totalReviews > 0) ...[
+                  const Icon(Icons.star_rounded, size: 13, color: AppColors.accent),
+                  const SizedBox(width: 2),
+                  Text(
+                    '${technician.averageRating} (${technician.totalReviews})',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ] else
+                  Text(
+                    '${technician.yearsExperience}y exp',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 2),
+            Text(
+              '${primaryService?.serviceName ?? 'Home Services'} • $wardSummary',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              primaryService?.priceRangeLabel ?? 'Quote / inspection',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.accent,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ProfileTab extends StatelessWidget {
   const _ProfileTab({
+    required this.isGuest,
     required this.name,
     required this.phone,
     required this.role,
     required this.onAddressesTap,
     required this.onNotificationsTap,
+    required this.onLoginTap,
+    required this.onRegisterTap,
     required this.onLogout,
   });
 
+  final bool isGuest;
   final String name;
   final String phone;
   final String role;
   final VoidCallback onAddressesTap;
   final VoidCallback onNotificationsTap;
+  final VoidCallback onLoginTap;
+  final VoidCallback onRegisterTap;
   final VoidCallback onLogout;
 
   @override
   Widget build(BuildContext context) {
+    if (isGuest) {
+      return ListView(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Browsing as Guest', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Sign in or create an account to book verified technicians, save Ghorahi addresses, and receive booking updates.',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  GharSewaButton(label: 'Sign In', onPressed: onLoginTap),
+                  const SizedBox(height: AppSpacing.sm),
+                  GharSewaButton(
+                    label: 'Create New Account',
+                    variant: GharSewaButtonVariant.outlined,
+                    onPressed: onRegisterTap,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.all(AppSpacing.lg),
       children: [

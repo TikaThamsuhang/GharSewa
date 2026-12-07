@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
+import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/status_badge.dart';
+import '../../authentication/presentation/auth_controller.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
 
@@ -25,6 +27,37 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
 
   @override
   Widget build(BuildContext context) {
+    final isGuest = ref.watch(authControllerProvider).status != AuthStatus.authenticated;
+    if (isGuest) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.calendar_today_outlined, size: 42, color: AppColors.primary),
+              const SizedBox(height: AppSpacing.md),
+              Text('Track your home service bookings', style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Sign in to view quotations, inspection schedules, and work progress.',
+                style: Theme.of(context).textTheme.bodyMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              GharSewaButton(label: 'Sign In', onPressed: () => context.push('/login')),
+              const SizedBox(height: AppSpacing.sm),
+              GharSewaButton(
+                label: 'Create Account',
+                variant: GharSewaButtonVariant.outlined,
+                onPressed: () => context.push('/register'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     final bookingsAsync = ref.watch(customerBookingsProvider);
 
     return Column(

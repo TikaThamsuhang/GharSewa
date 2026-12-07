@@ -6,8 +6,17 @@ import 'package:material_ui/material_ui.dart';
 import 'package:gharsewa_app/app.dart';
 import 'package:gharsewa_app/core/networking/api_client.dart';
 import 'package:gharsewa_app/core/storage/token_storage.dart';
+import 'package:gharsewa_app/core/theme/app_theme.dart';
+import 'package:gharsewa_app/features/authentication/presentation/auth_controller.dart';
+import 'package:gharsewa_app/features/authentication/presentation/login_screen.dart';
+import 'package:gharsewa_app/features/customer/addresses/addresses_screen.dart';
 import 'package:gharsewa_app/features/customer/bookings/booking_detail_screen.dart';
+import 'package:gharsewa_app/features/customer/bookings/bookings_list_screen.dart';
+import 'package:gharsewa_app/features/customer/home/categories_list_screen.dart';
+import 'package:gharsewa_app/features/customer/home/customer_home_screen.dart';
 import 'package:gharsewa_app/features/customer/models/customer_models.dart';
+import 'package:gharsewa_app/features/customer/notifications/notifications_screen.dart';
+import 'package:gharsewa_app/features/customer/service_search/technician_search_screen.dart';
 import 'package:gharsewa_app/features/technician/models/technician_models.dart';
 import 'package:gharsewa_app/features/technician/requests/technician_booking_detail_screen.dart';
 import 'package:gharsewa_app/shared/models/user_model.dart';
@@ -47,6 +56,15 @@ class _FakeHealthService extends HealthService {
   Future<Map<String, dynamic>> checkHealth() async {
     return {'status': 'healthy', 'service': 'gharsewa-api', 'database': 'connected'};
   }
+}
+
+class _FakeAuthController extends AuthController {
+  _FakeAuthController(this._initialState);
+
+  final AuthState _initialState;
+
+  @override
+  AuthState build() => _initialState;
 }
 
 void main() {
@@ -113,16 +131,36 @@ void main() {
     expect(quote.totalAmount, '1250.00');
   });
 
-  testWidgets('Unauthenticated app boots to LoginScreen with API health status', (tester) async {
+  testWidgets('Unauthenticated app boots into Guest Customer Home safely', (tester) async {
     final fakeStorage = _FakeTokenStorage();
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
           tokenStorageProvider.overrideWithValue(fakeStorage),
-          healthServiceProvider.overrideWith((ref) => _FakeHealthService(ref.watch(apiClientProvider))),
+          customerCategoriesProvider.overrideWith((ref) async => []),
+          verifiedTechniciansProvider(const TechnicianSearchParams()).overrideWith((ref) async => []),
         ],
         child: const GharSewaApp(),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Namaste, Guest'), findsOneWidget);
+    expect(find.text('Browse categories'), findsOneWidget);
+  });
+
+  testWidgets('LoginScreen displays API health status and Guest browse option', (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(const AuthState(status: AuthStatus.unauthenticated)),
+          ),
+          healthServiceProvider.overrideWith((ref) => _FakeHealthService(ref.watch(apiClientProvider))),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const LoginScreen()),
       ),
     );
 
@@ -132,6 +170,7 @@ void main() {
     expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Sign In'), findsOneWidget);
     expect(find.text('Create New Account'), findsOneWidget);
+    expect(find.text('Browse services as Guest'), findsOneWidget);
     expect(find.text('API: Connected (connected)'), findsOneWidget);
   });
 
@@ -283,5 +322,159 @@ void main() {
     expect(find.text('AC Servicing & Cleaning'), findsOneWidget);
     expect(find.text('Propose Direct Price Agreement'), findsOneWidget);
     expect(find.text('Submit Itemized Quotation'), findsOneWidget);
+  });
+
+  testWidgets('CustomerHomeScreen Screen 1 renders cleanly on compact 360dp phone with 1.2x text scale', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final categories = [
+      const ServiceCategoryModel(id: 'c1', name: 'Plumbing', slug: 'plumbing', description: 'Pipes and taps'),
+      const ServiceCategoryModel(id: 'c2', name: 'Electrical Services', slug: 'electrical', description: 'Wiring'),
+      const ServiceCategoryModel(id: 'c3', name: 'Home Appliance Repair', slug: 'appliance', description: 'Washers'),
+      const ServiceCategoryModel(id: 'c4', name: 'AC & Refrigerator', slug: 'ac-refrigerator', description: 'Cooling'),
+      const ServiceCategoryModel(id: 'c5', name: 'Water Pump & Motor', slug: 'water-pump', description: 'Motors'),
+      const ServiceCategoryModel(id: 'c6', name: 'Carpentry', slug: 'carpentry', description: 'Woodwork'),
+      const ServiceCategoryModel(id: 'c7', name: 'Painting', slug: 'painting', description: 'Walls'),
+      const ServiceCategoryModel(id: 'c8', name: 'General Maintenance', slug: 'maintenance', description: 'Fixtures'),
+      const ServiceCategoryModel(id: 'c9', name: 'Cleaning Services', slug: 'cleaning', description: 'Deep clean'),
+    ];
+
+    const addr = AddressModel(
+      id: 'addr-1',
+      label: 'Home',
+      streetAddress: 'Tulsipur Chowk',
+      wardNumber: 15,
+      city: 'Ghorahi',
+      district: 'Dang',
+      province: 'Lumbini',
+      isDefault: true,
+    );
+
+    const activeBooking = BookingModel(
+      id: 'b-active',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'QUOTED',
+      technicianId: 'tech-1',
+      technicianName: 'Ramesh Tharu',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      address: addr,
+      description: 'Kitchen tap leak',
+      preferredDatetime: '2026-12-06T10:00:00Z',
+      createdAt: '2026-12-05T10:00:00Z',
+    );
+
+    const verifiedTech = PublicTechnicianModel(
+      id: 'tech-1',
+      fullName: 'Ramesh Tharu',
+      bio: 'Senior plumber in Ghorahi',
+      yearsExperience: 7,
+      isVerified: true,
+      isAvailable: true,
+      averageRating: '4.9',
+      totalReviews: 14,
+      services: [
+        TechnicianServiceModel(
+          id: 'ts-1',
+          serviceId: 's-1',
+          serviceName: 'Pipe Leak Repair',
+          categoryName: 'Plumbing',
+          categorySlug: 'plumbing',
+          minPrice: '500',
+          maxPrice: '1200',
+        ),
+      ],
+      serviceAreas: [
+        TechnicianAreaModel(id: 'a-1', city: 'Ghorahi', district: 'Dang', wardNumber: 15),
+      ],
+    );
+
+    const unreadNotif = NotificationModel(
+      id: 'n-1',
+      title: 'Quotation Received',
+      body: 'Ramesh sent a quote',
+      notificationType: 'QUOTATION_SENT',
+      isRead: false,
+      createdAt: '2026-12-05T11:00:00Z',
+    );
+
+    const guestOrCustomerUser = UserModel(
+      id: 'u-1',
+      phoneNumber: '+9779800000001',
+      firstName: 'Sita',
+      lastName: 'Pun',
+      fullName: 'Sita Pun',
+      role: 'CUSTOMER',
+      phoneVerified: true,
+      isActive: true,
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(
+              const AuthState(status: AuthStatus.authenticated, user: guestOrCustomerUser),
+            ),
+          ),
+          customerCategoriesProvider.overrideWith((ref) async => categories),
+          customerAddressesProvider.overrideWith((ref) async => [addr]),
+          customerBookingsProvider.overrideWith((ref) async => [activeBooking]),
+          notificationsListProvider.overrideWith((ref) async => [unreadNotif]),
+          verifiedTechniciansProvider(const TechnicianSearchParams()).overrideWith((ref) async => [verifiedTech]),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.2)),
+            child: child!,
+          ),
+          home: const CustomerHomeScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ghorahi-15'), findsOneWidget);
+    expect(find.text('Browse categories'), findsOneWidget);
+    expect(find.text('Plumbing'), findsOneWidget);
+    expect(find.text('Pipe Leak Repair • Ramesh Tharu'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Ramesh Tharu'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Featured technicians'), findsOneWidget);
+    expect(find.text('Ramesh Tharu'), findsOneWidget);
+  });
+
+  testWidgets('CategoriesListScreen displays all service categories cleanly', (tester) async {
+    final categories = [
+      const ServiceCategoryModel(id: 'c1', name: 'Plumbing', slug: 'plumbing', description: 'Pipes and taps'),
+      const ServiceCategoryModel(id: 'c9', name: 'Cleaning Services', slug: 'cleaning', description: 'Deep clean'),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customerCategoriesProvider.overrideWith((ref) async => categories),
+        ],
+        child: MaterialApp(theme: AppTheme.light, home: const CategoriesListScreen()),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Categories'), findsOneWidget);
+    expect(find.text('Plumbing'), findsOneWidget);
+    expect(find.text('Cleaning Services'), findsOneWidget);
   });
 }

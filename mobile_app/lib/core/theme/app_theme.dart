@@ -3,6 +3,15 @@ import 'package:material_ui/material_ui.dart';
 import 'app_colors.dart';
 import 'app_spacing.dart';
 
+/// Consistent Google Font families shared across Website and Mobile App.
+class AppFontFamily {
+  AppFontFamily._();
+
+  static const String body = 'PlusJakartaSans';
+  static const String display = 'BricolageGrotesque';
+  static const String brand = 'Outfit';
+}
+
 /// Material 3 theme implementing the GHARSEWA Design System.
 class AppTheme {
   AppTheme._();
@@ -19,54 +28,111 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: AppFontFamily.body,
       colorScheme: colorScheme,
       scaffoldBackgroundColor: AppColors.background,
       appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.surface,
-        foregroundColor: AppColors.textPrimary,
+        backgroundColor: AppColors.background,
+        foregroundColor: AppColors.hearth,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
+        scrolledUnderElevation: 0,
         centerTitle: false,
         titleTextStyle: TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
+          fontFamily: AppFontFamily.display,
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+          color: AppColors.hearth,
         ),
       ),
       textTheme: const TextTheme(
+        displayLarge: TextStyle(
+          fontFamily: AppFontFamily.display,
+          fontSize: 32,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.6,
+          color: AppColors.hearth,
+          height: 1.15,
+        ),
         headlineLarge: TextStyle(
+          fontFamily: AppFontFamily.display,
           fontSize: 26,
           fontWeight: FontWeight.w700,
-          color: AppColors.textPrimary,
+          letterSpacing: -0.4,
+          color: AppColors.hearth,
+          height: 1.2,
+        ),
+        headlineMedium: TextStyle(
+          fontFamily: AppFontFamily.display,
+          fontSize: 22,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+          color: AppColors.hearth,
           height: 1.25,
         ),
         headlineSmall: TextStyle(
-          fontSize: 20,
-          fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
-          height: 1.3,
+          fontFamily: AppFontFamily.display,
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.2,
+          color: AppColors.hearth,
+          height: 1.28,
+        ),
+        titleLarge: TextStyle(
+          fontFamily: AppFontFamily.display,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+          color: AppColors.hearth,
         ),
         titleMedium: TextStyle(
+          fontFamily: AppFontFamily.body,
           fontSize: 16,
           fontWeight: FontWeight.w600,
           color: AppColors.textPrimary,
         ),
+        titleSmall: TextStyle(
+          fontFamily: AppFontFamily.body,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
         bodyLarge: TextStyle(
+          fontFamily: AppFontFamily.body,
           fontSize: 15,
           fontWeight: FontWeight.w400,
           color: AppColors.textPrimary,
           height: 1.45,
         ),
         bodyMedium: TextStyle(
+          fontFamily: AppFontFamily.body,
           fontSize: 14,
           fontWeight: FontWeight.w400,
           color: AppColors.textSecondary,
           height: 1.4,
         ),
         bodySmall: TextStyle(
+          fontFamily: AppFontFamily.body,
           fontSize: 12,
           fontWeight: FontWeight.w500,
           color: AppColors.textSecondary,
+        ),
+        labelLarge: TextStyle(
+          fontFamily: AppFontFamily.body,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textPrimary,
+        ),
+        labelMedium: TextStyle(
+          fontFamily: AppFontFamily.body,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textSecondary,
+        ),
+        labelSmall: TextStyle(
+          fontFamily: AppFontFamily.body,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textSubtle,
         ),
       ),
       cardTheme: CardThemeData(
@@ -74,32 +140,47 @@ class AppTheme {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-          side: const BorderSide(color: AppColors.border),
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: AppColors.borderSoft),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.surface,
+        fillColor: AppColors.surfaceSoft,
+        hintStyle: const TextStyle(
+          fontFamily: AppFontFamily.body,
+          fontSize: 14,
+          color: AppColors.textSubtle,
+        ),
+        labelStyle: const TextStyle(
+          fontFamily: AppFontFamily.body,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textSecondary,
+        ),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: AppSpacing.lg,
           vertical: 14,
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          borderSide: const BorderSide(color: AppColors.border),
+          borderSide: const BorderSide(color: AppColors.borderSoft),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-          borderSide: const BorderSide(color: AppColors.primary, width: 1.8),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           borderSide: const BorderSide(color: AppColors.error),
+        ),
+        focusedErrorBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          borderSide: const BorderSide(color: AppColors.error, width: 1.5),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -112,6 +193,7 @@ class AppTheme {
             borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           ),
           textStyle: const TextStyle(
+            fontFamily: AppFontFamily.body,
             fontSize: 15,
             fontWeight: FontWeight.w600,
           ),
@@ -119,14 +201,25 @@ class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
+          foregroundColor: AppColors.hearth,
           minimumSize: const Size.fromHeight(48),
-          side: const BorderSide(color: AppColors.primary),
+          side: const BorderSide(color: AppColors.border),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
           ),
           textStyle: const TextStyle(
+            fontFamily: AppFontFamily.body,
             fontSize: 15,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.primary,
+          textStyle: const TextStyle(
+            fontFamily: AppFontFamily.body,
+            fontSize: 13.5,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -137,8 +230,9 @@ class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final isSelected = states.contains(WidgetState.selected);
           return TextStyle(
+            fontFamily: AppFontFamily.body,
             fontSize: 12,
-            fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+            fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
             color: isSelected ? AppColors.primary : AppColors.textSecondary,
           );
         }),
