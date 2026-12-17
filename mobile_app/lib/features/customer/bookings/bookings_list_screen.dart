@@ -66,7 +66,7 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'Sign in to review itemized NPR quotes, inspection schedules, and work progress.',
+                'Sign in to review itemised NPR price estimates, inspection schedules, and work progress.',
                 style: Theme.of(context).textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
@@ -170,7 +170,7 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                             ),
                             const SizedBox(height: AppSpacing.xs),
                             Text(
-                              'Find a verified technician from Home and your quotes and jobs will appear here.',
+                              'Find a verified technician from Home and your price estimates and jobs will appear here.',
                               style: Theme.of(context).textTheme.bodyMedium,
                               textAlign: TextAlign.center,
                             ),
@@ -261,16 +261,27 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                                 child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    ProfileAvatar(
-                                      name: b.technicianName.isNotEmpty
-                                          ? b.technicianName
-                                          : 'Assigned Pro',
-                                      photoUrl: b.technicianPhoto,
-                                      radius: 25,
-                                      backgroundColor: b.technicianName.isNotEmpty
-                                          ? AppColors.hearth
-                                          : AppColors.textSubtle,
-                                    ),
+                                    if (b.isManaged)
+                                      const CircleAvatar(
+                                        radius: 25,
+                                        backgroundColor: AppColors.primarySoft,
+                                        child: Icon(
+                                          Icons.verified_user_outlined,
+                                          color: AppColors.primary,
+                                          size: 24,
+                                        ),
+                                      )
+                                    else
+                                      ProfileAvatar(
+                                        name: b.technicianName.isNotEmpty
+                                            ? b.technicianName
+                                            : 'Assigned Pro',
+                                        photoUrl: b.technicianPhoto,
+                                        radius: 25,
+                                        backgroundColor: b.technicianName.isNotEmpty
+                                            ? AppColors.hearth
+                                            : AppColors.textSubtle,
+                                      ),
                                     const SizedBox(width: 12),
                                     Expanded(
                                       child: Column(
@@ -292,7 +303,7 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                                           const SizedBox(height: 3),
                                           Row(
                                             children: [
-                                              if (b.technicianVerified) ...[
+                                              if (b.technicianVerified || b.isManaged) ...[
                                                 const Icon(
                                                   Icons.verified_rounded,
                                                   size: 13.5,
@@ -302,7 +313,11 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                                               ],
                                               Flexible(
                                                 child: Text(
-                                                  b.technicianName,
+                                                  b.isManaged
+                                                      ? (b.technicianName.isNotEmpty
+                                                          ? b.technicianName
+                                                          : 'GHARSEWA Managed Support')
+                                                      : b.technicianName,
                                                   maxLines: 1,
                                                   overflow:
                                                       TextOverflow.ellipsis,
@@ -391,7 +406,7 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                                             ? 'NPR ${b.finalPrice}'
                                             : (b.bookingType ==
                                                     'QUOTE_REQUIRED'
-                                                ? 'Awaiting quotation'
+                                                ? 'Awaiting price estimate'
                                                 : 'Inspection flow'),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,

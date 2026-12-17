@@ -1,4 +1,5 @@
 """Common API views, including the system health check."""
+from django.conf import settings
 from django.db import connection
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
@@ -6,6 +7,7 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
+from common.business_model import get_platform_configuration
 from common.responses import error_response, success_response
 
 
@@ -38,5 +40,27 @@ class HealthCheckView(APIView):
                 "status": "healthy",
                 "service": "gharsewa-api",
                 "database": "connected",
+            }
+        )
+
+
+class PublicConfigView(APIView):
+    """Expose non-sensitive platform operating mode and support contact metadata."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["System"])
+    def get(self, request):
+        cfg = get_platform_configuration()
+        return success_response(
+            data={
+                "active_business_model": cfg.active_business_model,
+                "managed_services_enabled": cfg.active_business_model == "MANAGED",
+                "direct_marketplace_enabled": cfg.active_business_model == "DIRECT",
+                "demo_mode_enabled": bool(getattr(settings, "ENABLE_DEMO_PAYMENTS", False)),
+                "support_phone": cfg.support_phone,
+                "support_whatsapp": cfg.support_whatsapp,
+                "currency": "NPR",
             }
         )

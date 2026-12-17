@@ -1,7 +1,12 @@
-"""Django Admin registration for AdminAuditLog."""
+"""Django Admin registration for PlatformConfiguration and AdminAuditLog."""
 from django.contrib import admin
 
-from .models import AdminAuditLog
+from .models import AdminAuditLog, PlatformConfiguration
+
+
+@admin.register(PlatformConfiguration)
+class PlatformConfigurationAdmin(admin.ModelAdmin):
+    list_display = ("active_business_model", "commission_rate_percent", "commission_basis", "payout_day_of_week", "updated_at")
 
 
 @admin.register(AdminAuditLog)

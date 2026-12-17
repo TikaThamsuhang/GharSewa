@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -23,6 +24,7 @@ from apps.technicians.models import (
 User = get_user_model()
 
 
+@override_settings(ACTIVE_BUSINESS_MODEL="DIRECT")
 class StageDBookingAndQuotationTests(APITestCase):
     """Comprehensive tests covering booking workflows, quotation versioning/expiry, and role isolation."""
 

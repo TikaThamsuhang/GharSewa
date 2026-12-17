@@ -13,6 +13,41 @@ class CustomerRepository {
 
   final ApiClient _client;
 
+  Future<PlatformConfigModel> fetchPlatformConfig() async {
+    try {
+      final resp = await _client.dio.get(ApiConstants.platformConfig);
+      return PlatformConfigModel.fromJson(
+        _client.unwrapData<Map<String, dynamic>>(resp),
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<ServiceAvailabilityModel> fetchServiceAvailability(
+    String serviceId, {
+    String? city,
+    String? district,
+    int? wardNumber,
+  }) async {
+    try {
+      final resp = await _client.dio.get(
+        '${ApiConstants.services}$serviceId/availability/',
+        queryParameters: {
+          if (city != null && city.trim().isNotEmpty) 'city': city.trim(),
+          if (district != null && district.trim().isNotEmpty)
+            'district': district.trim(),
+          'ward_number': ?wardNumber,
+        },
+      );
+      return ServiceAvailabilityModel.fromJson(
+        _client.unwrapData<Map<String, dynamic>>(resp),
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
   Future<List<ServiceCategoryModel>> fetchCategories() async {
     try {
       final resp = await _client.dio.get(ApiConstants.serviceCategories);
@@ -145,13 +180,14 @@ class CustomerRepository {
   }
 
   Future<BookingModel> createBooking({
-    required String technicianId,
+    String? technicianId,
     required String serviceId,
     required String addressId,
     required String bookingType,
     String problemName = '',
     String description = '',
     String customerNotes = '',
+    String locationLandmark = '',
     String urgency = 'NORMAL',
     DateTime? preferredDatetime,
     double? serviceLatitude,
@@ -161,13 +197,16 @@ class CustomerRepository {
       final resp = await _client.dio.post(
         ApiConstants.bookings,
         data: {
-          'technician_id': technicianId,
+          if (technicianId != null && technicianId.trim().isNotEmpty)
+            'technician_id': technicianId.trim(),
           'service_id': serviceId,
           'address_id': addressId,
           'booking_type': bookingType,
           'problem_name': problemName,
           'description': description,
           'customer_notes': customerNotes,
+          if (locationLandmark.trim().isNotEmpty)
+            'location_landmark': locationLandmark.trim(),
           'urgency': urgency,
           if (preferredDatetime != null)
             'preferred_datetime': preferredDatetime.toUtc().toIso8601String(),
@@ -178,6 +217,25 @@ class CustomerRepository {
         },
       );
       return BookingModel.fromJson(_client.unwrapData<Map<String, dynamic>>(resp));
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<void> approveInspectionFee(String bookingId) async {
+    try {
+      await _client.dio.post('${ApiConstants.bookings}$bookingId/approve-inspection-fee/');
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<void> rejectWork(String bookingId, String reason) async {
+    try {
+      await _client.dio.post(
+        '${ApiConstants.bookings}$bookingId/reject-work/',
+        data: {'reason': reason},
+      );
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
     }
@@ -269,6 +327,77 @@ class CustomerRepository {
     }
   }
 
+  Future<PaymentConfigModel> fetchPaymentConfig() async {
+    try {
+      final resp = await _client.dio.get(ApiConstants.paymentsConfig);
+      return PaymentConfigModel.fromJson(_client.unwrapData<Map<String, dynamic>>(resp));
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<PaymentSummaryModel?> fetchBookingPayment(String bookingId) async {
+    try {
+      final resp = await _client.dio.get('${ApiConstants.bookings}$bookingId/payment/');
+      return PaymentSummaryModel.fromJson(_client.unwrapData<Map<String, dynamic>>(resp));
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<PaymentSummaryModel> initiateOnlinePayment(
+    String bookingId, {
+    String paymentMethod = 'DEMO',
+    String? idempotencyKey,
+  }) async {
+    try {
+      final resp = await _client.dio.post(
+        '${ApiConstants.bookings}$bookingId/payment/initiate/',
+        data: {
+          'payment_method': paymentMethod,
+          if (idempotencyKey != null && idempotencyKey.trim().isNotEmpty)
+            'idempotency_key': idempotencyKey.trim(),
+        },
+      );
+      return PaymentSummaryModel.fromJson(_client.unwrapData<Map<String, dynamic>>(resp));
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<OnlinePaymentVerificationResult> verifyOnlinePayment(
+    String bookingId, {
+    String paymentMethod = 'DEMO',
+    required String transactionReference,
+    String outcome = 'SUCCESS',
+    String? amount,
+    String currency = 'NPR',
+    String failureReason = '',
+    String? idempotencyKey,
+  }) async {
+    try {
+      final resp = await _client.dio.post(
+        '${ApiConstants.bookings}$bookingId/payment/verify/',
+        data: {
+          'payment_method': paymentMethod,
+          'transaction_reference': transactionReference,
+          'outcome': outcome,
+          if (amount != null && amount.trim().isNotEmpty) 'amount': amount.trim(),
+          'currency': currency,
+          if (failureReason.trim().isNotEmpty) 'failure_reason': failureReason.trim(),
+          if (idempotencyKey != null && idempotencyKey.trim().isNotEmpty)
+            'idempotency_key': idempotencyKey.trim(),
+        },
+      );
+      return OnlinePaymentVerificationResult.fromJson(
+        _client.unwrapData<Map<String, dynamic>>(resp),
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
   Future<void> cancelBooking(String bookingId, String reason) async {
     try {
       await _client.dio.post(
@@ -342,4 +471,13 @@ class CustomerRepository {
 
 final customerRepositoryProvider = Provider<CustomerRepository>((ref) {
   return CustomerRepository(ref.watch(apiClientProvider));
+});
+
+final platformConfigProvider = FutureProvider<PlatformConfigModel>((ref) {
+  return ref.watch(customerRepositoryProvider).fetchPlatformConfig();
+});
+
+final serviceAvailabilityProvider = FutureProvider.autoDispose
+    .family<ServiceAvailabilityModel, String>((ref, serviceId) {
+  return ref.watch(customerRepositoryProvider).fetchServiceAvailability(serviceId);
 });

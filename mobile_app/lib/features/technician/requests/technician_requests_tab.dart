@@ -50,7 +50,7 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
             children: [
               _filterPill('ALL', 'All'),
               _filterPill('NEW', 'New Requests'),
-              _filterPill('ACTIVE', 'In Progress / Quoted'),
+              _filterPill('ACTIVE', 'In Progress / Estimated'),
               _filterPill('COMPLETED', 'Completed'),
             ],
           ),
@@ -68,13 +68,16 @@ class _TechnicianRequestsTabState extends ConsumerState<TechnicianRequestsTab> {
             data: (bookings) {
               final filtered = bookings.where((b) {
                 return switch (_filter) {
-                  'NEW' => b.status == 'REQUESTED',
+                  'NEW' =>
+                    b.status == 'REQUESTED' || b.status == 'TECHNICIAN_ASSIGNED',
                   'COMPLETED' => b.status == 'COMPLETED',
                   'ACTIVE' => !{
                       'REQUESTED',
+                      'TECHNICIAN_ASSIGNED',
                       'COMPLETED',
                       'CANCELLED',
                       'REJECTED',
+                      'TECHNICIAN_DECLINED',
                       'DISPUTED',
                     }.contains(b.status),
                   _ => true,

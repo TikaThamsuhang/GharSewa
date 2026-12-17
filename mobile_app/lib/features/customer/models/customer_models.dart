@@ -1,4 +1,77 @@
 /// Immutable domain models for Customer mobile flows.
+class PlatformConfigModel {
+  const PlatformConfigModel({
+    this.activeBusinessModel = 'MANAGED',
+    this.managedServicesEnabled = true,
+    this.directMarketplaceEnabled = false,
+    this.demoModeEnabled = true,
+    this.supportPhone = '+977-9800000000',
+    this.supportWhatsapp = '+977-9800000000',
+    this.currency = 'NPR',
+  });
+
+  final String activeBusinessModel;
+  final bool managedServicesEnabled;
+  final bool directMarketplaceEnabled;
+  final bool demoModeEnabled;
+  final String supportPhone;
+  final String supportWhatsapp;
+  final String currency;
+
+  bool get isManaged => managedServicesEnabled || activeBusinessModel == 'MANAGED';
+  bool get isDirect => directMarketplaceEnabled && activeBusinessModel == 'DIRECT';
+
+  factory PlatformConfigModel.fromJson(Map<String, dynamic> json) {
+    return PlatformConfigModel(
+      activeBusinessModel: (json['active_business_model'] ?? 'MANAGED').toString(),
+      managedServicesEnabled: json['managed_services_enabled'] != false,
+      directMarketplaceEnabled: json['direct_marketplace_enabled'] == true,
+      demoModeEnabled: json['demo_mode_enabled'] != false,
+      supportPhone: (json['support_phone'] ?? '+977-9800000000').toString(),
+      supportWhatsapp: (json['support_whatsapp'] ?? '+977-9800000000').toString(),
+      currency: (json['currency'] ?? 'NPR').toString(),
+    );
+  }
+}
+
+class ServiceAvailabilityModel {
+  const ServiceAvailabilityModel({
+    required this.serviceId,
+    required this.serviceName,
+    required this.availabilityStatus,
+    required this.availableTechnicianCount,
+    this.city = '',
+    this.district = '',
+    this.wardNumber,
+  });
+
+  final String serviceId;
+  final String serviceName;
+  final String availabilityStatus;
+  final int availableTechnicianCount;
+  final String city;
+  final String district;
+  final int? wardNumber;
+
+  String get displayLabel => switch (availabilityStatus.toUpperCase()) {
+        'AVAILABLE' => 'Available',
+        'LIMITED' => 'Limited availability',
+        _ => 'Unavailable',
+      };
+
+  factory ServiceAvailabilityModel.fromJson(Map<String, dynamic> json) {
+    return ServiceAvailabilityModel(
+      serviceId: (json['service_id'] ?? '').toString(),
+      serviceName: (json['service_name'] ?? '').toString(),
+      availabilityStatus: (json['availability_status'] ?? 'UNAVAILABLE').toString(),
+      availableTechnicianCount: (json['available_technician_count'] as num?)?.toInt() ?? 0,
+      city: (json['city'] ?? '').toString(),
+      district: (json['district'] ?? '').toString(),
+      wardNumber: (json['ward_number'] as num?)?.toInt(),
+    );
+  }
+}
+
 class ServiceCategoryModel {
   const ServiceCategoryModel({
     required this.id,
@@ -282,6 +355,8 @@ class BookingAttachmentModel {
 class BookingModel {
   const BookingModel({
     required this.id,
+    this.businessModel = 'DIRECT',
+    this.sourceChannel = 'APP',
     required this.bookingType,
     required this.status,
     this.customerName = '',
@@ -291,18 +366,25 @@ class BookingModel {
     required this.technicianName,
     required this.technicianVerified,
     this.technicianPhoto,
+    this.serviceId = '',
     required this.serviceName,
     this.problemName = '',
     required this.address,
+    this.locationLandmark = '',
     this.description = '',
     this.customerNotes = '',
     this.urgency = 'NORMAL',
     this.preferredDatetime,
     this.serviceLatitude,
     this.serviceLongitude,
+    this.inspectionFee,
+    this.inspectionFeeApprovedAt,
     this.inspectionScheduledAt,
     this.inspectionCompletedAt,
     this.inspectionNotes = '',
+    this.scheduledAppointmentAt,
+    this.onHoldReason = '',
+    this.onHoldAt,
     this.directAgreedPrice,
     this.directAgreementDescription = '',
     this.directAgreementProposedAt,
@@ -315,10 +397,13 @@ class BookingModel {
     this.disputeReason = '',
     this.resolutionNote = '',
     this.attachments = const [],
+    this.paymentSummary,
     required this.createdAt,
   });
 
   final String id;
+  final String businessModel;
+  final String sourceChannel;
   final String bookingType;
   final String status;
   final String customerName;
@@ -328,18 +413,25 @@ class BookingModel {
   final String technicianName;
   final bool technicianVerified;
   final String? technicianPhoto;
+  final String serviceId;
   final String serviceName;
   final String problemName;
   final AddressModel address;
+  final String locationLandmark;
   final String description;
   final String customerNotes;
   final String urgency;
   final String? preferredDatetime;
   final double? serviceLatitude;
   final double? serviceLongitude;
+  final String? inspectionFee;
+  final String? inspectionFeeApprovedAt;
   final String? inspectionScheduledAt;
   final String? inspectionCompletedAt;
   final String inspectionNotes;
+  final String? scheduledAppointmentAt;
+  final String onHoldReason;
+  final String? onHoldAt;
   final String? directAgreedPrice;
   final String directAgreementDescription;
   final String? directAgreementProposedAt;
@@ -352,10 +444,14 @@ class BookingModel {
   final String disputeReason;
   final String resolutionNote;
   final List<BookingAttachmentModel> attachments;
+  final PaymentSummaryModel? paymentSummary;
   final String createdAt;
 
-  String get bookingTypeLabel =>
-      bookingType == 'INSPECTION_FIRST' ? 'Inspection First' : 'Quote Required';
+  bool get isManaged => businessModel == 'MANAGED';
+
+  String get bookingTypeLabel => bookingType == 'INSPECTION_FIRST'
+      ? 'Inspection First'
+      : 'Price Estimate Required';
 
   List<BookingAttachmentModel> get beforePhotos =>
       attachments.where((a) => a.attachmentType == 'BEFORE_PHOTO').toList();
@@ -369,6 +465,8 @@ class BookingModel {
   factory BookingModel.fromJson(Map<String, dynamic> json) {
     return BookingModel(
       id: json['id'].toString(),
+      businessModel: (json['business_model'] ?? 'MANAGED').toString(),
+      sourceChannel: (json['source_channel'] ?? 'APP').toString(),
       bookingType: (json['booking_type'] ?? 'QUOTE_REQUIRED').toString(),
       status: (json['status'] ?? 'REQUESTED').toString(),
       customerName: (json['customer_name'] ?? '').toString(),
@@ -378,18 +476,25 @@ class BookingModel {
       technicianName: (json['technician_name'] ?? '').toString(),
       technicianVerified: json['technician_verified'] == true,
       technicianPhoto: json['technician_photo']?.toString(),
+      serviceId: (json['service_id'] ?? '').toString(),
       serviceName: (json['service_name'] ?? '').toString(),
       problemName: (json['problem_name'] ?? '').toString(),
       address: AddressModel.fromJson(json['address'] as Map<String, dynamic>),
+      locationLandmark: (json['location_landmark'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       customerNotes: (json['customer_notes'] ?? '').toString(),
       urgency: (json['urgency'] ?? 'NORMAL').toString(),
       preferredDatetime: json['preferred_datetime']?.toString(),
       serviceLatitude: double.tryParse((json['service_latitude'] ?? '').toString()),
       serviceLongitude: double.tryParse((json['service_longitude'] ?? '').toString()),
+      inspectionFee: json['inspection_fee']?.toString(),
+      inspectionFeeApprovedAt: json['inspection_fee_approved_at']?.toString(),
       inspectionScheduledAt: json['inspection_scheduled_at']?.toString(),
       inspectionCompletedAt: json['inspection_completed_at']?.toString(),
       inspectionNotes: (json['inspection_notes'] ?? '').toString(),
+      scheduledAppointmentAt: json['scheduled_appointment_at']?.toString(),
+      onHoldReason: (json['on_hold_reason'] ?? '').toString(),
+      onHoldAt: json['on_hold_at']?.toString(),
       directAgreedPrice: json['direct_agreed_price']?.toString(),
       directAgreementDescription: (json['direct_agreement_description'] ?? '').toString(),
       directAgreementProposedAt: json['direct_agreement_proposed_at']?.toString(),
@@ -404,7 +509,118 @@ class BookingModel {
       attachments: (json['attachments'] as List<dynamic>? ?? [])
           .map((e) => BookingAttachmentModel.fromJson(e as Map<String, dynamic>))
           .toList(),
+      paymentSummary: json['payment_summary'] is Map<String, dynamic>
+          ? PaymentSummaryModel.fromJson(json['payment_summary'] as Map<String, dynamic>)
+          : null,
       createdAt: (json['created_at'] ?? '').toString(),
+    );
+  }
+}
+
+class PaymentSummaryModel {
+  const PaymentSummaryModel({
+    required this.id,
+    required this.amount,
+    this.currency = 'NPR',
+    required this.paymentMethod,
+    required this.status,
+    this.transactionReference = '',
+    this.isDemo = false,
+    this.failureReason = '',
+    this.paidAt,
+  });
+
+  final String id;
+  final String amount;
+  final String currency;
+  final String paymentMethod;
+  final String status;
+  final String transactionReference;
+  final bool isDemo;
+  final String failureReason;
+  final String? paidAt;
+
+  String get methodLabel => switch (paymentMethod.toUpperCase()) {
+        'DEMO' => 'Demo Payment',
+        'ESEWA' => 'eSewa',
+        'KHALTI' => 'Khalti',
+        'CASH' => 'Cash',
+        _ => paymentMethod,
+      };
+
+  factory PaymentSummaryModel.fromJson(Map<String, dynamic> json) {
+    return PaymentSummaryModel(
+      id: json['id'].toString(),
+      amount: (json['amount'] ?? '0.00').toString(),
+      currency: (json['currency'] ?? 'NPR').toString(),
+      paymentMethod: (json['payment_method'] ?? 'DEMO').toString(),
+      status: (json['status'] ?? 'PENDING').toString(),
+      transactionReference: (json['transaction_reference'] ?? '').toString(),
+      isDemo: json['is_demo'] == true,
+      failureReason: (json['failure_reason'] ?? '').toString(),
+      paidAt: json['paid_at']?.toString(),
+    );
+  }
+}
+
+class PaymentMethodOption {
+  const PaymentMethodOption({
+    required this.code,
+    required this.label,
+    required this.isDemo,
+  });
+
+  final String code;
+  final String label;
+  final bool isDemo;
+
+  factory PaymentMethodOption.fromJson(Map<String, dynamic> json) {
+    return PaymentMethodOption(
+      code: (json['code'] ?? 'DEMO').toString(),
+      label: (json['label'] ?? 'Demo Mode').toString(),
+      isDemo: json['is_demo'] == true,
+    );
+  }
+}
+
+class PaymentConfigModel {
+  const PaymentConfigModel({
+    required this.demoModeEnabled,
+    this.currency = 'NPR',
+    this.availableMethods = const [],
+  });
+
+  final bool demoModeEnabled;
+  final String currency;
+  final List<PaymentMethodOption> availableMethods;
+
+  factory PaymentConfigModel.fromJson(Map<String, dynamic> json) {
+    return PaymentConfigModel(
+      demoModeEnabled: json['demo_mode_enabled'] == true,
+      currency: (json['currency'] ?? 'NPR').toString(),
+      availableMethods: (json['available_methods'] as List<dynamic>? ?? [])
+          .map((e) => PaymentMethodOption.fromJson(e as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+}
+
+class OnlinePaymentVerificationResult {
+  const OnlinePaymentVerificationResult({
+    required this.payment,
+    required this.booking,
+    required this.newlyVerified,
+  });
+
+  final PaymentSummaryModel payment;
+  final BookingModel booking;
+  final bool newlyVerified;
+
+  factory OnlinePaymentVerificationResult.fromJson(Map<String, dynamic> json) {
+    return OnlinePaymentVerificationResult(
+      payment: PaymentSummaryModel.fromJson(json['payment'] as Map<String, dynamic>),
+      booking: BookingModel.fromJson(json['booking'] as Map<String, dynamic>),
+      newlyVerified: json['newly_verified'] == true,
     );
   }
 }
@@ -446,6 +662,7 @@ class QuotationItemModel {
     required this.name,
     this.description = '',
     this.quantity = 1,
+    this.unit = '',
     required this.unitPrice,
     required this.total,
   });
@@ -453,13 +670,20 @@ class QuotationItemModel {
   final String name;
   final String description;
   final double quantity;
+  final String unit;
   final String unitPrice;
   final String total;
+
+  String get quantityDisplay {
+    final qtyText = quantity % 1 == 0 ? quantity.toInt().toString() : quantity.toString();
+    return unit.trim().isNotEmpty ? '$qtyText ${unit.trim()}' : qtyText;
+  }
 
   Map<String, dynamic> toJson() => {
         'name': name,
         'description': description,
         'quantity': quantity,
+        if (unit.trim().isNotEmpty) 'unit': unit.trim(),
         'unit_price': unitPrice,
         'total': total,
       };
@@ -469,6 +693,7 @@ class QuotationItemModel {
       name: (json['name'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
       quantity: double.tryParse((json['quantity'] ?? '1').toString()) ?? 1,
+      unit: (json['unit'] ?? '').toString(),
       unitPrice: (json['unit_price'] ?? '0.00').toString(),
       total: (json['total'] ?? '0.00').toString(),
     );
@@ -480,30 +705,40 @@ class QuotationModel {
     required this.id,
     required this.bookingId,
     required this.version,
+    this.isChangeOrder = false,
     required this.labourCost,
     required this.materialCost,
     required this.additionalCost,
+    this.additionalChargeDescription = '',
     required this.totalAmount,
     this.items = const [],
     this.description = '',
+    this.termsAndConditions = '',
     required this.validUntil,
     required this.status,
+    this.approvalChannel = 'APP',
     this.rejectionReason = '',
+    this.sentToCustomerAt,
     this.customerResponseAt,
   });
 
   final String id;
   final String bookingId;
   final int version;
+  final bool isChangeOrder;
   final String labourCost;
   final String materialCost;
   final String additionalCost;
+  final String additionalChargeDescription;
   final String totalAmount;
   final List<QuotationItemModel> items;
   final String description;
+  final String termsAndConditions;
   final String validUntil;
   final String status;
+  final String approvalChannel;
   final String rejectionReason;
+  final String? sentToCustomerAt;
   final String? customerResponseAt;
 
   factory QuotationModel.fromJson(Map<String, dynamic> json) {
@@ -511,17 +746,22 @@ class QuotationModel {
       id: json['id'].toString(),
       bookingId: (json['booking_id'] ?? '').toString(),
       version: (json['version'] as num?)?.toInt() ?? 1,
+      isChangeOrder: json['is_change_order'] == true,
       labourCost: (json['labour_cost'] ?? '0.00').toString(),
       materialCost: (json['material_cost'] ?? '0.00').toString(),
       additionalCost: (json['additional_cost'] ?? '0.00').toString(),
+      additionalChargeDescription: (json['additional_charge_description'] ?? '').toString(),
       totalAmount: (json['total_amount'] ?? '0.00').toString(),
       items: (json['items'] as List<dynamic>? ?? [])
           .map((e) => QuotationItemModel.fromJson(e as Map<String, dynamic>))
           .toList(),
       description: (json['description'] ?? '').toString(),
+      termsAndConditions: (json['terms_and_conditions'] ?? '').toString(),
       validUntil: (json['valid_until'] ?? '').toString(),
       status: (json['status'] ?? 'PENDING').toString(),
+      approvalChannel: (json['approval_channel'] ?? 'APP').toString(),
       rejectionReason: (json['rejection_reason'] ?? '').toString(),
+      sentToCustomerAt: json['sent_to_customer_at']?.toString(),
       customerResponseAt: json['customer_response_at']?.toString(),
     );
   }

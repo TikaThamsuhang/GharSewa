@@ -241,6 +241,7 @@ class TechnicianRepository {
     required String labourCost,
     required String materialCost,
     required String additionalCost,
+    String additionalChargeDescription = '',
     List<QuotationItemModel> items = const [],
     String description = '',
     required DateTime validUntil,
@@ -252,6 +253,8 @@ class TechnicianRepository {
           'labour_cost': labourCost,
           'material_cost': materialCost,
           'additional_cost': additionalCost,
+          if (additionalChargeDescription.trim().isNotEmpty)
+            'additional_charge_description': additionalChargeDescription.trim(),
           if (items.isNotEmpty) 'items': items.map((e) => e.toJson()).toList(),
           'description': description.trim(),
           'valid_until': validUntil.toUtc().toIso8601String(),
@@ -306,6 +309,146 @@ class TechnicianRepository {
       final resp = await _client.dio.get(ApiConstants.payments);
       final raw = _client.unwrapData<List<dynamic>>(resp);
       return raw.map((e) => PaymentRecordModel.fromJson(e as Map<String, dynamic>)).toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<List<TechnicianScheduleModel>> fetchSchedules() async {
+    try {
+      final resp = await _client.dio.get(ApiConstants.technicianSchedules);
+      final raw = _client.unwrapData<List<dynamic>>(resp);
+      return raw
+          .map((e) => TechnicianScheduleModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<TechnicianScheduleModel> saveSchedule({
+    required int dayOfWeek,
+    required bool isWorking,
+    String startTime = '09:00:00',
+    String endTime = '18:00:00',
+  }) async {
+    try {
+      final resp = await _client.dio.post(
+        ApiConstants.technicianSchedules,
+        data: {
+          'day_of_week': dayOfWeek,
+          'is_working': isWorking,
+          'start_time': startTime,
+          'end_time': endTime,
+        },
+      );
+      return TechnicianScheduleModel.fromJson(
+        _client.unwrapData<Map<String, dynamic>>(resp),
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<List<TechnicianUnavailablePeriodModel>> fetchUnavailablePeriods() async {
+    try {
+      final resp = await _client.dio.get(ApiConstants.technicianUnavailablePeriods);
+      final raw = _client.unwrapData<List<dynamic>>(resp);
+      return raw
+          .map((e) => TechnicianUnavailablePeriodModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<void> createUnavailablePeriod({
+    required DateTime startDatetime,
+    required DateTime endDatetime,
+    String reason = '',
+  }) async {
+    try {
+      await _client.dio.post(
+        ApiConstants.technicianUnavailablePeriods,
+        data: {
+          'start_datetime': startDatetime.toUtc().toIso8601String(),
+          'end_datetime': endDatetime.toUtc().toIso8601String(),
+          'reason': reason.trim(),
+        },
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<void> deleteUnavailablePeriod(String id) async {
+    try {
+      await _client.dio.delete('${ApiConstants.technicianUnavailablePeriods}$id/');
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<List<TechnicianPayoutMethodModel>> fetchPayoutMethods() async {
+    try {
+      final resp = await _client.dio.get(ApiConstants.technicianPayoutMethods);
+      final raw = _client.unwrapData<List<dynamic>>(resp);
+      return raw
+          .map((e) => TechnicianPayoutMethodModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<TechnicianPayoutMethodModel> savePayoutMethod({
+    required String methodType,
+    required String accountHolderName,
+    String bankName = '',
+    String branchName = '',
+    String accountNumber = '',
+    String walletNumber = '',
+    bool isDefault = true,
+  }) async {
+    try {
+      final resp = await _client.dio.post(
+        ApiConstants.technicianPayoutMethods,
+        data: {
+          'method_type': methodType,
+          'account_holder_name': accountHolderName.trim(),
+          'bank_name': bankName.trim(),
+          'branch_name': branchName.trim(),
+          'account_number': accountNumber.trim(),
+          'wallet_number': walletNumber.trim(),
+          'is_default': isDefault,
+        },
+      );
+      return TechnicianPayoutMethodModel.fromJson(
+        _client.unwrapData<Map<String, dynamic>>(resp),
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<TechnicianEarningsBundle> fetchManagedEarnings() async {
+    try {
+      final resp = await _client.dio.get(ApiConstants.technicianEarnings);
+      return TechnicianEarningsBundle.fromJson(
+        _client.unwrapData<Map<String, dynamic>>(resp),
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<List<TechnicianPayoutModel>> fetchManagedPayouts() async {
+    try {
+      final resp = await _client.dio.get(ApiConstants.technicianPayouts);
+      final raw = _client.unwrapData<List<dynamic>>(resp);
+      return raw
+          .map((e) => TechnicianPayoutModel.fromJson(e as Map<String, dynamic>))
+          .toList();
     } on DioException catch (e) {
       throw ApiException.fromDioException(e);
     }

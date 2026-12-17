@@ -195,22 +195,27 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     );
   }
 
-  String _tabTitle(int tabIndex) {
+  String _tabTitle(int tabIndex, {required bool isManaged}) {
     return switch (tabIndex) {
-      1 => 'Search Services',
+      1 => isManaged ? 'Services' : 'Search Services',
       2 => 'My Bookings',
       3 => 'Profile',
       _ => 'GHARSEWA',
     };
   }
 
-  void _refreshTabData(int idx, {required bool isGuest}) {
+  void _refreshTabData(int idx, {required bool isGuest, required bool isManaged}) {
+    ref.invalidate(platformConfigProvider);
     switch (idx) {
       case 0:
         ref.invalidate(customerCategoriesProvider);
-        ref.invalidate(
-          verifiedTechniciansProvider(const TechnicianSearchParams()),
-        );
+        if (isManaged) {
+          ref.invalidate(searchServicesProvider(const ServiceSearchParams()));
+        } else {
+          ref.invalidate(
+            verifiedTechniciansProvider(const TechnicianSearchParams()),
+          );
+        }
         if (!isGuest) {
           ref.invalidate(customerBookingsProvider);
           ref.invalidate(customerAddressesProvider);
@@ -219,7 +224,11 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
         break;
       case 1:
         ref.invalidate(searchCategoriesProvider);
-        ref.invalidate(verifiedTechniciansProvider);
+        if (isManaged) {
+          ref.invalidate(searchServicesProvider);
+        } else {
+          ref.invalidate(verifiedTechniciansProvider);
+        }
         break;
       case 2:
         if (!isGuest) {
@@ -247,6 +256,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
     final authState = ref.watch(authControllerProvider);
     final isGuest = authState.status != AuthStatus.authenticated;
     final user = authState.user;
+    final platformConfig = ref.watch(platformConfigProvider).value ??
+        const PlatformConfigModel();
+    final isManaged = platformConfig.isManaged;
 
     final addresses = isGuest
         ? const <AddressModel>[]
@@ -274,6 +286,9 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
       _CustomerHomeTab(
         userName: isGuest ? 'Guest' : (user?.fullName ?? 'Customer'),
         isGuest: isGuest,
+        isManaged: isManaged,
+        supportPhone: platformConfig.supportPhone,
+        supportWhatsapp: platformConfig.supportWhatsapp,
         activeAddress: defaultAddress,
         locationLabel: locationChipText,
         hasUnreadNotifs: hasUnreadNotifs,
@@ -340,7 +355,7 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
           ? null
           : AppBar(
               titleSpacing: AppSpacing.lg,
-              title: Text(_tabTitle(_tabIndex)),
+              title: Text(_tabTitle(_tabIndex, isManaged: isManaged)),
               bottom: const PreferredSize(
                 preferredSize: Size.fromHeight(1),
                 child: Divider(
@@ -372,25 +387,25 @@ class _CustomerHomeScreenState extends ConsumerState<CustomerHomeScreen> {
             if (_tabIndex != idx) {
               setState(() => _tabIndex = idx);
             }
-            _refreshTabData(idx, isGuest: isGuest);
+            _refreshTabData(idx, isGuest: isGuest, isManaged: isManaged);
           },
-          destinations: const [
-            NavigationDestination(
+          destinations: [
+            const NavigationDestination(
               icon: Icon(Icons.home_outlined),
               selectedIcon: Icon(Icons.home_rounded),
               label: 'Home',
             ),
             NavigationDestination(
-              icon: Icon(Icons.search_rounded),
-              selectedIcon: Icon(Icons.saved_search_rounded),
-              label: 'Search',
+              icon: const Icon(Icons.search_rounded),
+              selectedIcon: const Icon(Icons.saved_search_rounded),
+              label: isManaged ? 'Services' : 'Search',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.calendar_today_outlined),
               selectedIcon: Icon(Icons.calendar_today_rounded),
               label: 'Bookings',
             ),
-            NavigationDestination(
+            const NavigationDestination(
               icon: Icon(Icons.person_outline_rounded),
               selectedIcon: Icon(Icons.person_rounded),
               label: 'Profile',
@@ -406,6 +421,9 @@ class _CustomerHomeTab extends ConsumerWidget {
   const _CustomerHomeTab({
     required this.userName,
     required this.isGuest,
+    required this.isManaged,
+    required this.supportPhone,
+    required this.supportWhatsapp,
     required this.activeAddress,
     required this.locationLabel,
     required this.hasUnreadNotifs,
@@ -418,6 +436,9 @@ class _CustomerHomeTab extends ConsumerWidget {
 
   final String userName;
   final bool isGuest;
+  final bool isManaged;
+  final String supportPhone;
+  final String supportWhatsapp;
   final AddressModel? activeAddress;
   final String locationLabel;
   final bool hasUnreadNotifs;
@@ -443,29 +464,48 @@ class _CustomerHomeTab extends ConsumerWidget {
 
   String _activeBookingLabel(String status) {
     switch (status) {
+      case 'TECHNICIAN_ASSIGNED':
+        return 'Support Assigning Verified Technician';
+      case 'TECHNICIAN_ACCEPTED':
+      case 'ACCEPTED':
+        return 'Technician Confirmed • Next Step Pending';
+      case 'ESTIMATE_RECEIVED':
+        return 'Price Estimate Being Prepared';
+      case 'AWAITING_CUSTOMER_APPROVAL':
+      case 'QUOTATION_SENT':
       case 'QUOTED':
-        return 'Quote Ready • Review NPR Breakdown';
+        return 'Price Estimate Ready • Review NPR Breakdown';
       case 'DIRECT_AGREEMENT_PROPOSED':
         return 'Price Proposed • Confirm to Proceed';
       case 'INSPECTION_SCHEDULED':
         return 'Inspection Scheduled';
       case 'INSPECTION_COMPLETED':
-        return 'Inspection Done • Awaiting Agreement';
+        return 'Inspection Done • Awaiting Price Estimate';
       case 'IN_PROGRESS':
         return 'Work in Progress';
+      case 'WORK_SUBMITTED':
+        return 'Work Submitted • Review Photos';
+      case 'AWAITING_PAYMENT':
+        return 'Work Approved • Complete Online Payment';
+      case 'WORK_REJECTED':
+        return 'Rework Requested';
+      case 'ON_HOLD':
+        return 'Booking On Hold';
       case 'DISPUTED':
         return 'Dispute Under Review';
       case 'CONFIRMED':
         return 'Booking Confirmed';
-      case 'ACCEPTED':
-        return 'Technician Accepted';
       default:
-        return 'Request Pending';
+        return 'Request Received by Support';
     }
   }
 
   bool _needsCustomerAction(String status) {
-    return status == 'QUOTED' ||
+    return status == 'QUOTATION_SENT' ||
+        status == 'AWAITING_CUSTOMER_APPROVAL' ||
+        status == 'QUOTED' ||
+        status == 'WORK_SUBMITTED' ||
+        status == 'AWAITING_PAYMENT' ||
         status == 'DIRECT_AGREEMENT_PROPOSED' ||
         status == 'DISPUTED';
   }
@@ -494,9 +534,14 @@ class _CustomerHomeTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categoriesAsync = ref.watch(customerCategoriesProvider);
     final bookingsAsync = isGuest ? null : ref.watch(customerBookingsProvider);
-    final techniciansAsync = ref.watch(
-      verifiedTechniciansProvider(const TechnicianSearchParams()),
-    );
+    final techniciansAsync = isManaged
+        ? null
+        : ref.watch(
+            verifiedTechniciansProvider(const TechnicianSearchParams()),
+          );
+    final managedServicesAsync = isManaged
+        ? ref.watch(searchServicesProvider(const ServiceSearchParams()))
+        : null;
 
     final bookings = bookingsAsync?.value;
     final activeBooking = bookings != null
@@ -506,15 +551,20 @@ class _CustomerHomeTab extends ConsumerWidget {
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: () async {
+        ref.invalidate(platformConfigProvider);
         ref.invalidate(customerCategoriesProvider);
         if (!isGuest) {
           ref.invalidate(customerBookingsProvider);
           ref.invalidate(customerAddressesProvider);
           ref.invalidate(notificationsListProvider);
         }
-        ref.invalidate(
-          verifiedTechniciansProvider(const TechnicianSearchParams()),
-        );
+        if (isManaged) {
+          ref.invalidate(searchServicesProvider(const ServiceSearchParams()));
+        } else {
+          ref.invalidate(
+            verifiedTechniciansProvider(const TechnicianSearchParams()),
+          );
+        }
         await ref.read(customerCategoriesProvider.future);
       },
       child: CustomScrollView(
@@ -603,7 +653,9 @@ class _CustomerHomeTab extends ConsumerWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Search verified local technicians across Ghorahi, Dang.',
+                    isManaged
+                        ? 'GHARSEWA Managed home services across Ghorahi, Dang.'
+                        : 'Search verified local technicians across Ghorahi, Dang.',
                     style: TextStyle(
                       fontSize: 13.5,
                       color: Colors.white.withValues(alpha: 0.86),
@@ -852,57 +904,183 @@ class _CustomerHomeTab extends ConsumerWidget {
 
                 const SizedBox(height: AppSpacing.xl),
 
-                // Featured Technicians Shelf (Sajilo Sewa Guest Home 2 clean visual cards)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Featured technicians',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          Text(
-                            activeAddress?.wardNumber != null
-                                ? 'Matched to Ghorahi Ward ${activeAddress!.wardNumber}'
-                                : 'ID-verified professionals in Ghorahi',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    TextButton(
-                      onPressed: onFindTechnicianTap,
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
+                if (isManaged) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Popular services',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            Text(
+                              'Coordinated & guaranteed by GHARSEWA Support',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
                         ),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
-                      child: const Text('View more'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                techniciansAsync.when(
-                  loading: () => const SizedBox(
-                    height: 140,
-                    child: Center(
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: onFindTechnicianTap,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('Browse all'),
+                      ),
+                    ],
                   ),
-                  error: (_, _) => Container(
-                    padding: const EdgeInsets.all(AppSpacing.md),
+                  const SizedBox(height: AppSpacing.md),
+                  managedServicesAsync!.when(
+                    loading: () => const SizedBox(
+                      height: 120,
+                      child: Center(
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                    error: (_, _) => const SizedBox.shrink(),
+                    data: (services) {
+                      final showcase = services.take(8).toList();
+                      return SizedBox(
+                        height: 152,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: showcase.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(width: 12),
+                          itemBuilder: (context, idx) {
+                            final svc = showcase[idx];
+                            return SizedBox(
+                              width: 185,
+                              child: Material(
+                                color: AppColors.surface,
+                                borderRadius: BorderRadius.circular(14),
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(14),
+                                  onTap: () {
+                                    if (isGuest) {
+                                      showGuestAuthSheet(
+                                        context,
+                                        actionTitle:
+                                            'Sign in to request ${svc.name}',
+                                      );
+                                    } else {
+                                      context.push(
+                                        '/customer/request/${svc.id}',
+                                        extra: svc,
+                                      );
+                                    }
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(14),
+                                      border: Border.all(
+                                        color: AppColors.borderSoft,
+                                      ),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Container(
+                                              width: 36,
+                                              height: 36,
+                                              decoration: BoxDecoration(
+                                                color: AppColors.primarySoft,
+                                                borderRadius:
+                                                    BorderRadius.circular(10),
+                                              ),
+                                              child: Icon(
+                                                categoryIconFor(
+                                                  svc.categorySlug,
+                                                  svc.categoryName,
+                                                ),
+                                                size: 18,
+                                                color: AppColors.hearth,
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 7,
+                                                vertical: 3,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: AppColors.successSoft,
+                                                borderRadius:
+                                                    BorderRadius.circular(20),
+                                              ),
+                                              child: const Text(
+                                                'Managed',
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: AppColors.success,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          svc.name,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.hearth,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          svc.categoryName,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                        const Spacer(),
+                                        const Text(
+                                          'Request Service →',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.primary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Container(
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: AppColors.surface,
                       borderRadius: BorderRadius.circular(14),
@@ -910,68 +1088,163 @@ class _CustomerHomeTab extends ConsumerWidget {
                     ),
                     child: Row(
                       children: [
-                        const Expanded(
-                          child: Text(
-                            'Could not load verified technicians.',
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.accentSoft,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.support_agent_rounded,
+                            color: AppColors.accent,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Need quick help via Phone or WhatsApp?',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.hearth,
+                                ),
+                              ),
+                              Text(
+                                'Call: $supportPhone • WhatsApp: $supportWhatsapp',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ] else ...[
+                  // Direct Marketplace Featured Technicians Shelf (Preserved for DIRECT mode)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Featured technicians',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            Text(
+                              activeAddress?.wardNumber != null
+                                  ? 'Matched to Ghorahi Ward ${activeAddress!.wardNumber}'
+                                  : 'ID-verified professionals in Ghorahi',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: onFindTechnicianTap,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        child: const Text('View more'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  techniciansAsync!.when(
+                    loading: () => const SizedBox(
+                      height: 140,
+                      child: Center(
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                    error: (_, _) => Container(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppColors.surface,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.borderSoft),
+                      ),
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Could not load verified technicians.',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => ref.invalidate(
+                              verifiedTechniciansProvider(
+                                const TechnicianSearchParams(),
+                              ),
+                            ),
+                            child: const Text('Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    data: (techs) {
+                      final prioritized = _prioritizeByAddressWard(
+                        techs,
+                        activeAddress?.wardNumber,
+                      );
+                      if (prioritized.isEmpty) {
+                        return Container(
+                          padding: const EdgeInsets.all(AppSpacing.lg),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppColors.borderSoft),
+                          ),
+                          child: const Text(
+                            'Verified technicians will appear here once approved by GHARSEWA.',
                             style: TextStyle(
                               fontSize: 13,
                               color: AppColors.textSecondary,
                             ),
                           ),
-                        ),
-                        TextButton(
-                          onPressed: () => ref.invalidate(
-                            verifiedTechniciansProvider(
-                              const TechnicianSearchParams(),
-                            ),
-                          ),
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  data: (techs) {
-                    final prioritized = _prioritizeByAddressWard(
-                      techs,
-                      activeAddress?.wardNumber,
-                    );
-                    if (prioritized.isEmpty) {
-                      return Container(
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        decoration: BoxDecoration(
-                          color: AppColors.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.borderSoft),
-                        ),
-                        child: const Text(
-                          'Verified technicians will appear here once approved by GHARSEWA.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppColors.textSecondary,
-                          ),
+                        );
+                      }
+                      final showcase = prioritized.take(8).toList();
+                      return SizedBox(
+                        height: 214,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: showcase.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 14),
+                          itemBuilder: (context, idx) {
+                            final tech = showcase[idx];
+                            return _FeaturedTechTile(
+                              technician: tech,
+                              onTap: () => context.push(
+                                '/customer/technicians/${tech.id}',
+                              ),
+                            );
+                          },
                         ),
                       );
-                    }
-                    final showcase = prioritized.take(8).toList();
-                    return SizedBox(
-                      height: 214,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: showcase.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 14),
-                        itemBuilder: (context, idx) {
-                          final tech = showcase[idx];
-                          return _FeaturedTechTile(
-                            technician: tech,
-                            onTap: () => context.push(
-                              '/customer/technicians/${tech.id}',
-                            ),
-                          );
-                        },
-                      ),
-                    );
-                  },
-                ),
+                    },
+                  ),
+                ],
 
                 const SizedBox(height: AppSpacing.xl),
 
@@ -1097,7 +1370,9 @@ class _ActiveBookingStrip extends StatelessWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          '${booking.serviceName} • ${booking.technicianName}',
+                          booking.isManaged
+                              ? '${booking.serviceName} • GHARSEWA Managed'
+                              : '${booking.serviceName} • ${booking.technicianName}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

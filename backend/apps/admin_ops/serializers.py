@@ -2,6 +2,7 @@
 from rest_framework import serializers
 
 from apps.accounts.models import User
+from apps.accounts.serializers import NepalPhoneField
 from apps.quotations.models import Quotation
 from apps.reviews.models import Review
 from apps.services.models import Service, ServiceCategory
@@ -10,7 +11,7 @@ from apps.technicians.serializers import (
     TechnicianServiceAreaSerializer,
     TechnicianServiceSerializer,
 )
-from .models import AdminAuditLog
+from .models import AdminAuditLog, BusinessModel, CommissionBasis, PlatformConfiguration
 
 
 class AdminUserSerializer(serializers.ModelSerializer):
@@ -117,7 +118,7 @@ class AdminServiceWriteSerializer(serializers.Serializer):
 
 
 class AdminQuotationSerializer(serializers.ModelSerializer):
-    technician_name = serializers.CharField(source="technician.user.full_name", read_only=True)
+    technician_name = serializers.CharField(source="technician.user.full_name", read_only=True, default=None)
     customer_name = serializers.CharField(source="booking.customer.full_name", read_only=True)
     service_name = serializers.CharField(source="booking.service.name", read_only=True)
     booking_status = serializers.CharField(source="booking.status", read_only=True)
@@ -195,3 +196,43 @@ class AdminVerificationLogSerializer(serializers.ModelSerializer):
             "reason",
             "created_at",
         )
+
+
+class AdminPlatformConfigSerializer(serializers.ModelSerializer):
+    updated_by_name = serializers.CharField(source="updated_by.full_name", read_only=True, default=None)
+
+    class Meta:
+        model = PlatformConfiguration
+        fields = (
+            "active_business_model",
+            "commission_rate_percent",
+            "commission_basis",
+            "payout_day_of_week",
+            "support_phone",
+            "support_whatsapp",
+            "updated_by_name",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+
+class AdminPlatformConfigUpdateSerializer(serializers.Serializer):
+    active_business_model = serializers.ChoiceField(choices=BusinessModel.choices, required=False)
+    commission_rate_percent = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=0,
+        max_value=50,
+        required=False,
+    )
+    commission_basis = serializers.ChoiceField(choices=CommissionBasis.choices, required=False)
+    support_phone = serializers.CharField(max_length=24, required=False, allow_blank=True)
+    support_whatsapp = serializers.CharField(max_length=24, required=False, allow_blank=True)
+
+
+class AdminCreateSupportUserSerializer(serializers.Serializer):
+    phone_number = NepalPhoneField(max_length=20)
+    password = serializers.CharField(write_only=True, min_length=8)
+    first_name = serializers.CharField(max_length=100)
+    last_name = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    email = serializers.EmailField(required=False, allow_blank=True, allow_null=True, default=None)

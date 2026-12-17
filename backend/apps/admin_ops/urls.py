@@ -5,11 +5,13 @@ from .views import (
     AdminAuditLogListView,
     AdminCategoryDetailView,
     AdminCategoryListCreateView,
+    AdminPlatformConfigView,
     AdminQuotationListView,
     AdminReviewListView,
     AdminServiceDetailView,
     AdminServiceListCreateView,
     AdminStatsView,
+    AdminSupportUserCreateView,
     AdminTechnicianListView,
     AdminToggleReviewVisibilityView,
     AdminToggleUserActiveView,
@@ -21,6 +23,8 @@ app_name = "admin_ops"
 
 urlpatterns = [
     path("stats/", AdminStatsView.as_view(), name="stats"),
+    path("config/", AdminPlatformConfigView.as_view(), name="platform-config"),
+    path("support-users/", AdminSupportUserCreateView.as_view(), name="support-user-create"),
     path("users/", AdminUserListView.as_view(), name="user-list"),
     path("users/<uuid:pk>/toggle-active/", AdminToggleUserActiveView.as_view(), name="user-toggle-active"),
     path("technicians/", AdminTechnicianListView.as_view(), name="technician-list"),

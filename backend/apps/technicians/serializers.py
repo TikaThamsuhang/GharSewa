@@ -8,8 +8,10 @@ from .models import (
     TechnicianProfile,
     TechnicianService,
     TechnicianServiceArea,
+    TechnicianUnavailablePeriod,
     TechnicianVerificationLog,
     TechnicianVerificationStatus,
+    TechnicianWorkingSchedule,
 )
 
 
@@ -56,6 +58,37 @@ class TechnicianServiceAreaSerializer(serializers.ModelSerializer):
         model = TechnicianServiceArea
         fields = ("id", "city", "district", "ward_number", "is_active")
         read_only_fields = ("id",)
+
+
+class TechnicianWorkingScheduleSerializer(serializers.ModelSerializer):
+    day_name = serializers.CharField(source="get_day_of_week_display", read_only=True)
+
+    class Meta:
+        model = TechnicianWorkingSchedule
+        fields = ("id", "day_of_week", "day_name", "is_working", "start_time", "end_time")
+        read_only_fields = ("id", "day_name")
+
+    def validate(self, attrs):
+        is_working = attrs.get("is_working", True)
+        start_time = attrs.get("start_time")
+        end_time = attrs.get("end_time")
+        if is_working and start_time and end_time and start_time >= end_time:
+            raise serializers.ValidationError({"end_time": "End time must be after start time."})
+        return attrs
+
+
+class TechnicianUnavailablePeriodSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = TechnicianUnavailablePeriod
+        fields = ("id", "start_datetime", "end_datetime", "reason", "created_at")
+        read_only_fields = ("id", "created_at")
+
+    def validate(self, attrs):
+        start_dt = attrs.get("start_datetime")
+        end_dt = attrs.get("end_datetime")
+        if start_dt and end_dt and end_dt <= start_dt:
+            raise serializers.ValidationError({"end_datetime": "End time must be after start time."})
+        return attrs
 
 
 class TechnicianVerificationUploadSerializer(serializers.Serializer):

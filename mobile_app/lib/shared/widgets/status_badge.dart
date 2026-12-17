@@ -32,19 +32,61 @@ class AppStatusBadge extends StatelessWidget {
   static (Color, Color, String) _styleFor(String raw) {
     final normalized = raw.toUpperCase();
     return switch (normalized) {
-      'VERIFIED' || 'CONFIRMED' || 'COMPLETED' || 'APPROVED' || 'PAID' => (
+      'QUOTATION_SENT' => (
+          AppColors.warningSoft,
+          AppColors.warning,
+          'PRICE ESTIMATE SENT',
+        ),
+      'ESTIMATE_RECEIVED' => (
+          AppColors.infoSoft,
+          AppColors.info,
+          'ESTIMATE RECEIVED',
+        ),
+      'AWAITING_CUSTOMER_APPROVAL' => (
+          AppColors.warningSoft,
+          AppColors.warning,
+          'AWAITING APPROVAL',
+        ),
+      'QUOTATION_REJECTED' => (
+          AppColors.errorSoft,
+          AppColors.error,
+          'PRICE ESTIMATE DECLINED',
+        ),
+      'VERIFIED' || 'CONFIRMED' || 'COMPLETED' || 'APPROVED' || 'PAID' || 'AVAILABLE' => (
           AppColors.successSoft,
           AppColors.success,
           normalized.replaceAll('_', ' '),
         ),
-      'IN_PROGRESS' || 'ACCEPTED' || 'INSPECTION_COMPLETED' => (
+      'IN_PROGRESS' ||
+      'ACCEPTED' ||
+      'TECHNICIAN_ACCEPTED' ||
+      'INSPECTION_COMPLETED' ||
+      'WORK_SUBMITTED' ||
+      'PROCESSING' ||
+      'INCLUDED_IN_PAYOUT' => (
           AppColors.infoSoft,
           AppColors.info,
-          normalized.replaceAll('_', ' '),
+          normalized == 'WORK_SUBMITTED'
+              ? 'WORK SUBMITTED'
+              : normalized.replaceAll('_', ' '),
         ),
-      'REJECTED' || 'QUOTATION_REJECTED' || 'CANCELLED' || 'DISPUTED' || 'SUSPENDED' || 'EXPIRED' => (
+      'REJECTED' ||
+      'CANCELLED' ||
+      'DISPUTED' ||
+      'SUSPENDED' ||
+      'EXPIRED' ||
+      'FAILED' ||
+      'WORK_REJECTED' ||
+      'REVERSED' ||
+      'REFUND_REQUIRED' ||
+      'REFUNDED' => (
           AppColors.errorSoft,
           AppColors.error,
+          normalized.replaceAll('_', ' '),
+        ),
+      'DRAFT' || 'SUPERSEDED' || 'ON_HOLD' => (
+          AppColors.surfaceSoft,
+          AppColors.textSecondary,
           normalized.replaceAll('_', ' '),
         ),
       _ => (

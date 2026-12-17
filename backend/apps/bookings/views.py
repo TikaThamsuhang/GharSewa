@@ -7,16 +7,23 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.accounts.models import UserRole
-from common.permissions import IsAdminRole, IsCustomer, IsTechnician
+from apps.technicians.services import find_eligible_technicians_for_service
+from common.permissions import IsAdminRole, IsCustomer, IsSupportOrAdmin, IsTechnician
 from common.responses import success_response
 from . import services
-from .models import Booking
+from .models import (
+    Booking,
+    BookingStatus,
+    BookingTechnicianAssignment,
+)
 from .serializers import (
     BookingActivityLogSerializer,
     BookingAttachmentSerializer,
     BookingAttachmentUploadSerializer,
     BookingCreateSerializer,
+    BookingHoldSerializer,
     BookingSerializer,
+    BookingTechnicianAssignmentSerializer,
     CompleteInspectionSerializer,
     DirectAgreementProposeSerializer,
     OptionalNoteSerializer,
@@ -24,6 +31,10 @@ from .serializers import (
     ReasonSerializer,
     ResolveDisputeSerializer,
     ScheduleInspectionSerializer,
+    SupportAssignTechnicianSerializer,
+    SupportConfirmAppointmentSerializer,
+    SupportCreateBookingSerializer,
+    SupportUpdateBookingSerializer,
 )
 
 
@@ -34,6 +45,7 @@ def _get_booking_or_404(pk):
             "technician__user",
             "service__category",
             "address",
+            "payment",
         ).prefetch_related("attachments__uploaded_by"),
         pk=pk,
     )
@@ -60,9 +72,10 @@ class BookingListCreateView(generics.ListAPIView):
             "technician__user",
             "service__category",
             "address",
+            "payment",
         ).prefetch_related("attachments__uploaded_by")
 
-        if user.is_staff or user.role == UserRole.ADMIN:
+        if user.is_staff or user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}:
             qs = base_qs
         elif user.role == UserRole.TECHNICIAN:
             qs = base_qs.filter(technician__user=user)
@@ -73,6 +86,10 @@ class BookingListCreateView(generics.ListAPIView):
             qs = qs.filter(status=status_param)
         if booking_type := self.request.query_params.get("booking_type"):
             qs = qs.filter(booking_type=booking_type)
+        if business_model := self.request.query_params.get("business_model"):
+            qs = qs.filter(business_model=business_model)
+        if source_channel := self.request.query_params.get("source_channel"):
+            qs = qs.filter(source_channel=source_channel)
         return qs
 
     @extend_schema(request=BookingCreateSerializer, responses={201: BookingSerializer}, tags=["Bookings"])
@@ -116,7 +133,7 @@ class BookingHistoryView(APIView):
 
 
 class AcceptBookingView(APIView):
-    permission_classes = [IsTechnician]
+    permission_classes = [IsTechnician | IsSupportOrAdmin]
 
     @extend_schema(request=OptionalNoteSerializer, responses={200: BookingSerializer}, tags=["Bookings"])
     def post(self, request, pk):
@@ -125,14 +142,14 @@ class AcceptBookingView(APIView):
         serializer.is_valid(raise_exception=True)
         services.accept_booking(
             booking=booking,
-            technician_user=request.user,
+            actor_user=request.user,
             note=serializer.validated_data.get("note", ""),
         )
         return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
 
 
 class RejectBookingView(APIView):
-    permission_classes = [IsTechnician]
+    permission_classes = [IsTechnician | IsSupportOrAdmin]
 
     @extend_schema(request=OptionalReasonSerializer, responses={200: BookingSerializer}, tags=["Bookings"])
     def post(self, request, pk):
@@ -141,14 +158,14 @@ class RejectBookingView(APIView):
         serializer.is_valid(raise_exception=True)
         services.reject_booking(
             booking=booking,
-            technician_user=request.user,
+            actor_user=request.user,
             reason=serializer.validated_data.get("reason", ""),
         )
         return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
 
 
 class ScheduleInspectionView(APIView):
-    permission_classes = [IsTechnician]
+    permission_classes = [IsTechnician | IsSupportOrAdmin]
 
     @extend_schema(request=ScheduleInspectionSerializer, responses={200: BookingSerializer}, tags=["Bookings"])
     def post(self, request, pk):
@@ -157,14 +174,14 @@ class ScheduleInspectionView(APIView):
         serializer.is_valid(raise_exception=True)
         services.schedule_inspection(
             booking=booking,
-            technician_user=request.user,
+            actor_user=request.user,
             **serializer.validated_data,
         )
         return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
 
 
 class CompleteInspectionView(APIView):
-    permission_classes = [IsTechnician]
+    permission_classes = [IsTechnician | IsSupportOrAdmin]
 
     @extend_schema(request=CompleteInspectionSerializer, responses={200: BookingSerializer}, tags=["Bookings"])
     def post(self, request, pk):
@@ -173,7 +190,7 @@ class CompleteInspectionView(APIView):
         serializer.is_valid(raise_exception=True)
         services.complete_inspection(
             booking=booking,
-            technician_user=request.user,
+            actor_user=request.user,
             inspection_notes=serializer.validated_data.get("inspection_notes", ""),
         )
         return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
@@ -244,7 +261,7 @@ class CompleteWorkView(APIView):
 
 
 class ConfirmCompletionView(APIView):
-    permission_classes = [IsCustomer]
+    permission_classes = [IsCustomer | IsSupportOrAdmin]
 
     @extend_schema(request=OptionalNoteSerializer, responses={200: BookingSerializer}, tags=["Bookings"])
     def post(self, request, pk):
@@ -326,3 +343,223 @@ class BookingAttachmentUploadView(APIView):
             data=BookingAttachmentSerializer(attachment, context={"request": request}).data,
             status_code=status.HTTP_201_CREATED,
         )
+
+
+class SupportBookingCreateView(APIView):
+    """Support/Admin manual booking creation for Phone or WhatsApp customers."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(request=SupportCreateBookingSerializer, responses={201: BookingSerializer}, tags=["Support Bookings"])
+    def post(self, request):
+        serializer = SupportCreateBookingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        booking = services.support_create_booking(
+            support_user=request.user,
+            data=serializer.validated_data,
+        )
+        return success_response(
+            data=BookingSerializer(_get_booking_or_404(booking.pk), context={"request": request}).data,
+            status_code=status.HTTP_201_CREATED,
+        )
+
+
+class SupportBookingUpdateView(APIView):
+    """Support/Admin edits missing details on a booking request."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(request=SupportUpdateBookingSerializer, responses={200: BookingSerializer}, tags=["Support Bookings"])
+    def patch(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        serializer = SupportUpdateBookingSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        services.support_update_booking(
+            booking=booking,
+            support_user=request.user,
+            **serializer.validated_data,
+        )
+        return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
+
+
+class SupportEligibleTechniciansView(APIView):
+    """Return verified, eligible technicians + schedules + workload for Support coordination."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(tags=["Support Bookings"])
+    def get(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        results = find_eligible_technicians_for_service(
+            service=booking.service,
+            city=booking.address.city,
+            district=booking.address.district,
+            ward_number=booking.address.ward_number,
+            target_dt=booking.preferred_datetime,
+        )
+        payload = [
+            {
+                "id": str(item["technician"].id),
+                "full_name": item["technician"].user.full_name,
+                "phone_number": item["technician"].user.phone_number,
+                "average_rating": str(item["technician"].average_rating),
+                "total_reviews": item["technician"].total_reviews,
+                "years_experience": item["technician"].years_experience,
+                "eligible": item["eligible"],
+                "reasons": item["reasons"],
+                "active_job_count": item["active_job_count"],
+                "service_areas": [str(a) for a in item["technician"].service_areas.filter(is_active=True)],
+            }
+            for item in results
+        ]
+        return success_response(data=payload)
+
+
+class SupportAssignTechnicianView(APIView):
+    """Support/Admin assigns or replaces a verified technician on a Managed booking."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(request=SupportAssignTechnicianSerializer, responses={200: BookingSerializer}, tags=["Support Bookings"])
+    def post(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        serializer = SupportAssignTechnicianSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.support_assign_technician(
+            booking=booking,
+            technician=serializer.validated_data["technician"],
+            support_user=request.user,
+            note=serializer.validated_data.get("note", ""),
+            replacement_reason=serializer.validated_data.get("replacement_reason", ""),
+        )
+        return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
+
+
+class SupportConfirmAppointmentView(APIView):
+    """Support/Admin confirms the coordinated service appointment timestamp."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(request=SupportConfirmAppointmentSerializer, responses={200: BookingSerializer}, tags=["Support Bookings"])
+    def post(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        serializer = SupportConfirmAppointmentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.support_confirm_appointment(
+            booking=booking,
+            support_user=request.user,
+            scheduled_appointment_at=serializer.validated_data["scheduled_appointment_at"],
+            note=serializer.validated_data.get("note", ""),
+        )
+        return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
+
+
+class ApproveInspectionFeeView(APIView):
+    """Customer or Support records approval of a disclosed inspection fee."""
+
+    permission_classes = [IsCustomer | IsSupportOrAdmin]
+
+    @extend_schema(request=OptionalNoteSerializer, responses={200: BookingSerializer}, tags=["Bookings"])
+    def post(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        serializer = OptionalNoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.approve_inspection_fee(
+            booking=booking,
+            actor_user=request.user,
+            note=serializer.validated_data.get("note", ""),
+        )
+        return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
+
+
+class RejectWorkView(APIView):
+    """Customer or Support rejects submitted work so technician can rework or dispute."""
+
+    permission_classes = [IsCustomer | IsSupportOrAdmin]
+
+    @extend_schema(request=ReasonSerializer, responses={200: BookingSerializer}, tags=["Bookings"])
+    def post(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        serializer = ReasonSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.reject_work(
+            booking=booking,
+            actor_user=request.user,
+            reason=serializer.validated_data["reason"],
+        )
+        return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
+
+
+class PlaceOnHoldView(APIView):
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(request=BookingHoldSerializer, responses={200: BookingSerializer}, tags=["Support Bookings"])
+    def post(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        serializer = BookingHoldSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.place_booking_on_hold(
+            booking=booking,
+            support_user=request.user,
+            reason=serializer.validated_data["reason"],
+        )
+        return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
+
+
+class ResumeFromHoldView(APIView):
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(request=OptionalNoteSerializer, responses={200: BookingSerializer}, tags=["Support Bookings"])
+    def post(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        serializer = OptionalNoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.resume_booking_from_hold(
+            booking=booking,
+            support_user=request.user,
+            note=serializer.validated_data.get("note", ""),
+        )
+        return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
+
+
+class SupportDashboardSummaryView(APIView):
+    """Operational counts and queue summary for Customer Support staff."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(tags=["Support Bookings"])
+    def get(self, request):
+        from apps.complaints.models import Complaint, ComplaintStatus
+
+        return success_response(
+            data={
+                "requested": Booking.objects.filter(status=BookingStatus.REQUESTED).count(),
+                "technician_assigned": Booking.objects.filter(status=BookingStatus.TECHNICIAN_ASSIGNED).count(),
+                "technician_declined": Booking.objects.filter(status=BookingStatus.TECHNICIAN_DECLINED).count(),
+                "estimate_received": Booking.objects.filter(status=BookingStatus.ESTIMATE_RECEIVED).count(),
+                "awaiting_customer_approval": Booking.objects.filter(
+                    status__in={BookingStatus.AWAITING_CUSTOMER_APPROVAL, BookingStatus.QUOTATION_SENT}
+                ).count(),
+                "in_progress": Booking.objects.filter(status=BookingStatus.IN_PROGRESS).count(),
+                "work_submitted": Booking.objects.filter(status=BookingStatus.WORK_SUBMITTED).count(),
+                "awaiting_payment": Booking.objects.filter(status=BookingStatus.AWAITING_PAYMENT).count(),
+                "on_hold": Booking.objects.filter(status=BookingStatus.ON_HOLD).count(),
+                "disputed": Booking.objects.filter(status=BookingStatus.DISPUTED).count(),
+                "completed": Booking.objects.filter(status=BookingStatus.COMPLETED).count(),
+                "open_complaints": Complaint.objects.filter(
+                    status__in={ComplaintStatus.OPEN, ComplaintStatus.IN_REVIEW}
+                ).count(),
+            }
+        )
+
+
+class BookingAssignmentsHistoryView(APIView):
+    """Support/Admin-only technician assignment & replacement history."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(responses={200: BookingTechnicianAssignmentSerializer(many=True)}, tags=["Support Bookings"])
+    def get(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        qs = booking.technician_assignments.select_related("technician__user", "assigned_by").all()
+        return success_response(data=BookingTechnicianAssignmentSerializer(qs, many=True).data)

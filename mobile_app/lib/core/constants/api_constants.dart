@@ -53,6 +53,7 @@ class ApiConstants {
 
   // System
   static const String health = '/health/';
+  static const String platformConfig = '/config/';
 
   // Authentication
   static const String register = '/auth/register/';
@@ -74,10 +75,21 @@ class ApiConstants {
   static const String customerAddresses = '/customers/addresses/';
   static const String technicians = '/technicians/';
   static const String technicianProfile = '/technicians/profile/';
+  static const String technicianSchedules = '/technicians/schedules/';
+  static const String technicianUnavailablePeriods = '/technicians/unavailable-periods/';
 
-  // Bookings & Notifications
+  // Bookings, Payments & Notifications
   static const String bookings = '/bookings/';
+  static const String supportDashboard = '/bookings/support-dashboard/';
+  static const String supportCreateBooking = '/bookings/support-create/';
   static const String complaints = '/complaints/';
   static const String payments = '/payments/';
+  static const String paymentsConfig = '/payments/config/';
+  static const String technicianPayoutMethods = '/payments/technician/payout-methods/';
+  static const String technicianEarnings = '/payments/technician/earnings/';
+  static const String technicianPayouts = '/payments/technician/payouts/';
+  static const String adminFinancialSummary = '/payments/admin/financial-summary/';
+  static const String adminPayouts = '/payments/admin/payouts/';
+  static const String adminBase = '/admin/';
   static const String notifications = '/notifications/';
 }

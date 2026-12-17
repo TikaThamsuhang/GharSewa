@@ -1,4 +1,4 @@
-"""API views for viewing payment/earnings records and confirming cash payments."""
+"""API views for viewing payment records, online demo checkout verification, and cash confirmation."""
 from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
@@ -7,13 +7,39 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import UserRole
 from apps.bookings.models import Booking
+from apps.bookings.serializers import BookingSerializer
 from apps.bookings.services import _require_participant
+from apps.bookings.views import _get_booking_or_404
+from apps.technicians.services import get_or_create_technician_profile
 from common.exceptions import ServiceError
-from common.permissions import IsAdminRole
+from common.permissions import IsAdminRole, IsCustomer, IsTechnician
 from common.responses import success_response
 from . import services
-from .models import Payment
-from .serializers import ConfirmCashPaymentSerializer, PaymentSerializer
+from .models import Payment, TechnicianEarning, TechnicianPayout, TechnicianPayoutMethod
+from .serializers import (
+    ConfirmCashPaymentSerializer,
+    GenerateWeeklyPayoutSerializer,
+    InitiateOnlinePaymentSerializer,
+    MarkPayoutFailedSerializer,
+    MarkPayoutPaidSerializer,
+    PaymentRefundSerializer,
+    PaymentSerializer,
+    RefundPaymentSerializer,
+    TechnicianEarningSerializer,
+    TechnicianPayoutMethodSerializer,
+    TechnicianPayoutSerializer,
+    VerifyOnlinePaymentSerializer,
+)
+
+
+class PaymentConfigView(APIView):
+    """Return active online payment configuration (including whether Demo Mode is enabled)."""
+
+    permission_classes = [IsAuthenticated]
+
+    @extend_schema(tags=["Payments"])
+    def get(self, request):
+        return success_response(data=services.get_payment_config())
 
 
 @extend_schema(tags=["Payments"])
@@ -27,8 +53,10 @@ class PaymentListView(generics.ListAPIView):
         if getattr(self, "swagger_fake_view", False) or not self.request.user.is_authenticated:
             return Payment.objects.none()
         user = self.request.user
-        base_qs = Payment.objects.select_related("booking__service", "booking__customer", "booking__technician__user")
-        if user.is_staff or user.role == UserRole.ADMIN:
+        base_qs = Payment.objects.select_related(
+            "booking__service", "booking__customer", "booking__technician__user"
+        ).prefetch_related("attempts")
+        if user.is_staff or user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}:
             return base_qs
         if user.role == UserRole.TECHNICIAN:
             return base_qs.filter(booking__technician__user=user)
@@ -44,7 +72,12 @@ class BookingPaymentDetailView(APIView):
     def get(self, request, booking_id):
         booking = get_object_or_404(Booking.objects.select_related("technician__user"), pk=booking_id)
         _require_participant(booking, request.user)
-        payment = Payment.objects.select_related("booking__service").filter(booking=booking).first()
+        payment = (
+            Payment.objects.select_related("booking__service")
+            .prefetch_related("attempts")
+            .filter(booking=booking)
+            .first()
+        )
         if not payment:
             raise ServiceError(
                 code="PAYMENT_NOT_FOUND",
@@ -52,6 +85,54 @@ class BookingPaymentDetailView(APIView):
                 status_code=status.HTTP_404_NOT_FOUND,
             )
         return success_response(data=PaymentSerializer(payment).data)
+
+
+class InitiateOnlinePaymentView(APIView):
+    """Customer endpoint to initiate an online (or Demo Mode) payment attempt."""
+
+    permission_classes = [IsCustomer]
+
+    @extend_schema(request=InitiateOnlinePaymentSerializer, responses={200: PaymentSerializer}, tags=["Payments"])
+    def post(self, request, booking_id):
+        booking = get_object_or_404(Booking, pk=booking_id)
+        serializer = InitiateOnlinePaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        payment = services.initiate_online_payment(
+            booking=booking,
+            customer_user=request.user,
+            **serializer.validated_data,
+        )
+        return success_response(data=PaymentSerializer(payment).data)
+
+
+class VerifyOnlinePaymentView(APIView):
+    """Customer/callback endpoint to verify payment server-side and complete the booking."""
+
+    permission_classes = [IsCustomer]
+
+    @extend_schema(request=VerifyOnlinePaymentSerializer, tags=["Payments"])
+    def post(self, request, booking_id):
+        booking = get_object_or_404(Booking, pk=booking_id)
+        serializer = VerifyOnlinePaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        payment, updated_booking, newly_verified = services.verify_online_payment(
+            booking=booking,
+            customer_user=request.user,
+            **serializer.validated_data,
+        )
+        booking_data = BookingSerializer(
+            _get_booking_or_404(updated_booking.pk),
+            context={"request": request},
+        ).data
+        return success_response(
+            data={
+                "payment": PaymentSerializer(payment).data,
+                "booking": booking_data,
+                "newly_verified": newly_verified,
+            },
+        )
 
 
 class ConfirmCashPaymentView(APIView):
@@ -74,3 +155,171 @@ class ConfirmCashPaymentView(APIView):
             data=PaymentSerializer(payment).data,
             status_code=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
+
+
+class RefundPaymentView(APIView):
+    """Admin-only endpoint to record a customer payment refund & reverse unpaid earnings."""
+
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(request=RefundPaymentSerializer, responses={200: PaymentRefundSerializer}, tags=["Payments Admin"])
+    def post(self, request, booking_id):
+        booking = get_object_or_404(Booking, pk=booking_id)
+        serializer = RefundPaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        refund = services.refund_payment(
+            booking=booking,
+            admin_user=request.user,
+            **serializer.validated_data,
+        )
+        return success_response(data=PaymentRefundSerializer(refund).data)
+
+
+class TechnicianPayoutMethodListCreateView(APIView):
+    """Technician manages preferred Bank Transfer or eSewa/Khalti payout methods."""
+
+    permission_classes = [IsTechnician]
+
+    @extend_schema(responses={200: TechnicianPayoutMethodSerializer(many=True)}, tags=["Technician Earnings"])
+    def get(self, request):
+        profile = get_or_create_technician_profile(request.user)
+        qs = TechnicianPayoutMethod.objects.filter(technician=profile, is_active=True)
+        return success_response(data=TechnicianPayoutMethodSerializer(qs, many=True).data)
+
+    @extend_schema(request=TechnicianPayoutMethodSerializer, responses={201: TechnicianPayoutMethodSerializer}, tags=["Technician Earnings"])
+    def post(self, request):
+        profile = get_or_create_technician_profile(request.user)
+        serializer = TechnicianPayoutMethodSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        method = services.upsert_payout_method(
+            technician_profile=profile,
+            data=serializer.validated_data,
+        )
+        return success_response(
+            data=TechnicianPayoutMethodSerializer(method).data,
+            status_code=status.HTTP_201_CREATED,
+        )
+
+
+class TechnicianOwnEarningsView(APIView):
+    """Technician views gross/commission/net earnings breakdown and balances."""
+
+    permission_classes = [IsTechnician]
+
+    @extend_schema(tags=["Technician Earnings"])
+    def get(self, request):
+        profile = get_or_create_technician_profile(request.user)
+        earnings = TechnicianEarning.objects.select_related("booking__service", "technician__user").filter(
+            technician=profile
+        )
+        summary = services.get_technician_earnings_summary(profile)
+        return success_response(
+            data={
+                "summary": summary,
+                "earnings": TechnicianEarningSerializer(earnings, many=True).data,
+            }
+        )
+
+
+class TechnicianOwnPayoutListView(APIView):
+    """Technician views weekly payout batch history and statuses."""
+
+    permission_classes = [IsTechnician]
+
+    @extend_schema(responses={200: TechnicianPayoutSerializer(many=True)}, tags=["Technician Earnings"])
+    def get(self, request):
+        profile = get_or_create_technician_profile(request.user)
+        payouts = TechnicianPayout.objects.prefetch_related("items__earning__booking__service").filter(
+            technician=profile
+        )
+        return success_response(data=TechnicianPayoutSerializer(payouts, many=True).data)
+
+
+class AdminFinancialSummaryView(APIView):
+    """Admin-only financial dashboard summary."""
+
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(tags=["Payments Admin"])
+    def get(self, request):
+        return success_response(data=services.get_admin_financial_summary())
+
+
+class AdminPayoutListGenerateView(APIView):
+    """Admin lists weekly payout batches or generates Monday payout batches for closed Mon–Sun earnings."""
+
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(responses={200: TechnicianPayoutSerializer(many=True)}, tags=["Payments Admin"])
+    def get(self, request):
+        qs = TechnicianPayout.objects.select_related("technician__user", "processed_by").prefetch_related(
+            "items__earning__booking__service"
+        )
+        if status_param := request.query_params.get("status"):
+            qs = qs.filter(status=status_param)
+        return success_response(data=TechnicianPayoutSerializer(qs, many=True).data)
+
+    @extend_schema(request=GenerateWeeklyPayoutSerializer, responses={201: TechnicianPayoutSerializer(many=True)}, tags=["Payments Admin"])
+    def post(self, request):
+        serializer = GenerateWeeklyPayoutSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payouts = services.generate_weekly_payouts(
+            admin_user=request.user,
+            **serializer.validated_data,
+        )
+        return success_response(
+            data=TechnicianPayoutSerializer(payouts, many=True).data,
+            status_code=status.HTTP_201_CREATED,
+        )
+
+
+class AdminPayoutProcessView(APIView):
+    """Admin moves a PENDING or FAILED payout batch into PROCESSING."""
+
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(responses={200: TechnicianPayoutSerializer}, tags=["Payments Admin"])
+    def post(self, request, pk):
+        payout = get_object_or_404(TechnicianPayout, pk=pk)
+        updated = services.mark_payout_processing(
+            payout=payout,
+            admin_user=request.user,
+            notes=str(request.data.get("notes", "")),
+        )
+        return success_response(data=TechnicianPayoutSerializer(updated).data)
+
+
+class AdminPayoutMarkPaidView(APIView):
+    """Admin authorizes and confirms a completed payout transfer with transaction reference."""
+
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(request=MarkPayoutPaidSerializer, responses={200: TechnicianPayoutSerializer}, tags=["Payments Admin"])
+    def post(self, request, pk):
+        payout = get_object_or_404(TechnicianPayout, pk=pk)
+        serializer = MarkPayoutPaidSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        updated = services.authorize_mark_payout_paid(
+            payout=payout,
+            admin_user=request.user,
+            **serializer.validated_data,
+        )
+        return success_response(data=TechnicianPayoutSerializer(updated).data)
+
+
+class AdminPayoutMarkFailedView(APIView):
+    """Admin marks a payout transfer FAILED so payable balance remains available for retry."""
+
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(request=MarkPayoutFailedSerializer, responses={200: TechnicianPayoutSerializer}, tags=["Payments Admin"])
+    def post(self, request, pk):
+        payout = get_object_or_404(TechnicianPayout, pk=pk)
+        serializer = MarkPayoutFailedSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        updated = services.mark_payout_failed(
+            payout=payout,
+            admin_user=request.user,
+            **serializer.validated_data,
+        )
+        return success_response(data=TechnicianPayoutSerializer(updated).data)

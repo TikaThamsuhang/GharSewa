@@ -52,20 +52,23 @@ class ComplaintListView(generics.ListAPIView):
             return Complaint.objects.none()
         user = self.request.user
         base_qs = Complaint.objects.select_related("submitted_by", "booking")
-        if user.is_staff or user.role == UserRole.ADMIN:
+        if user.is_staff or user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}:
             return base_qs
         return base_qs.filter(submitted_by=user)
 
 
 class ComplaintDetailView(APIView):
-    """Retrieve a single complaint (restricted to submitter or admin)."""
+    """Retrieve a single complaint (restricted to submitter, support, or admin)."""
 
     permission_classes = [IsAuthenticated]
 
     @extend_schema(responses={200: ComplaintSerializer}, tags=["Complaints"])
     def get(self, request, pk):
         complaint = get_object_or_404(Complaint.objects.select_related("submitted_by"), pk=pk)
-        if not (request.user.is_staff or request.user.role == UserRole.ADMIN) and complaint.submitted_by_id != request.user.id:
+        if (
+            not (request.user.is_staff or request.user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT})
+            and complaint.submitted_by_id != request.user.id
+        ):
             raise ServiceError(
                 code="PERMISSION_DENIED",
                 message="You do not have access to this complaint.",

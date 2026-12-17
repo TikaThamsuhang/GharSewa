@@ -10,10 +10,15 @@ from rest_framework.permissions import AllowAny
 from rest_framework.views import APIView
 
 from common.exceptions import ServiceError
-from common.permissions import IsAdminRole, IsTechnician
+from common.permissions import IsAdminRole, IsDirectMarketplaceActive, IsTechnician
 from common.responses import success_response
 from . import services
-from .models import TechnicianProfile, TechnicianService, TechnicianServiceArea
+from .models import (
+    TechnicianProfile,
+    TechnicianService,
+    TechnicianServiceArea,
+    TechnicianUnavailablePeriod,
+)
 from .serializers import (
     AdminVerificationDecisionSerializer,
     PublicTechnicianSerializer,
@@ -21,8 +26,10 @@ from .serializers import (
     TechnicianServiceAreaSerializer,
     TechnicianServiceSerializer,
     TechnicianServiceUpdateSerializer,
+    TechnicianUnavailablePeriodSerializer,
     TechnicianVerificationLogSerializer,
     TechnicianVerificationUploadSerializer,
+    TechnicianWorkingScheduleSerializer,
 )
 
 
@@ -176,15 +183,83 @@ class TechnicianAreaDetailView(APIView):
         return success_response(data={"message": "Service area removed."})
 
 
+class TechnicianWorkingScheduleListUpsertView(APIView):
+    """List or configure weekly working schedules for the authenticated technician."""
+
+    permission_classes = [IsTechnician]
+
+    @extend_schema(responses={200: TechnicianWorkingScheduleSerializer(many=True)}, tags=["Technicians"])
+    def get(self, request):
+        profile = services.get_or_create_technician_profile(request.user)
+        return success_response(
+            data=TechnicianWorkingScheduleSerializer(profile.working_schedules.all(), many=True).data
+        )
+
+    @extend_schema(request=TechnicianWorkingScheduleSerializer, responses={200: TechnicianWorkingScheduleSerializer}, tags=["Technicians"])
+    def post(self, request):
+        profile = services.get_or_create_technician_profile(request.user)
+        serializer = TechnicianWorkingScheduleSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        sched = services.upsert_working_schedule(
+            profile=profile,
+            day_of_week=serializer.validated_data["day_of_week"],
+            is_working=serializer.validated_data.get("is_working", True),
+            start_time=serializer.validated_data["start_time"],
+            end_time=serializer.validated_data["end_time"],
+        )
+        return success_response(data=TechnicianWorkingScheduleSerializer(sched).data)
+
+
+class TechnicianUnavailablePeriodListCreateView(APIView):
+    """List or add unavailable/leave blocks for the authenticated technician."""
+
+    permission_classes = [IsTechnician]
+
+    @extend_schema(responses={200: TechnicianUnavailablePeriodSerializer(many=True)}, tags=["Technicians"])
+    def get(self, request):
+        profile = services.get_or_create_technician_profile(request.user)
+        return success_response(
+            data=TechnicianUnavailablePeriodSerializer(profile.unavailable_periods.all(), many=True).data
+        )
+
+    @extend_schema(request=TechnicianUnavailablePeriodSerializer, responses={201: TechnicianUnavailablePeriodSerializer}, tags=["Technicians"])
+    def post(self, request):
+        profile = services.get_or_create_technician_profile(request.user)
+        serializer = TechnicianUnavailablePeriodSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        block = TechnicianUnavailablePeriod.objects.create(
+            technician=profile,
+            **serializer.validated_data,
+        )
+        return success_response(
+            data=TechnicianUnavailablePeriodSerializer(block).data,
+            status_code=status.HTTP_201_CREATED,
+        )
+
+
+class TechnicianUnavailablePeriodDetailView(APIView):
+    """Delete an unavailable period block."""
+
+    permission_classes = [IsTechnician]
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["Technicians"])
+    def delete(self, request, pk):
+        profile = services.get_or_create_technician_profile(request.user)
+        block = get_object_or_404(TechnicianUnavailablePeriod, pk=pk, technician=profile)
+        block.delete()
+        return success_response(data={"message": "Unavailable block removed."})
+
+
 @extend_schema(tags=["Technicians"])
 class PublicTechnicianListView(generics.ListAPIView):
     """
     Search and filter publicly visible technicians.
 
-    Strictly enforces that ONLY VERIFIED and active technicians appear.
+    Strictly enforces that ONLY VERIFIED and active technicians appear,
+    and only when DIRECT marketplace mode is active.
     """
 
-    permission_classes = [AllowAny]
+    permission_classes = [IsDirectMarketplaceActive]
     authentication_classes = []
     serializer_class = PublicTechnicianSerializer
     search_fields = ("user__first_name", "user__last_name", "bio", "services__service__name")
@@ -211,9 +286,9 @@ class PublicTechnicianListView(generics.ListAPIView):
 
 
 class PublicTechnicianDetailView(APIView):
-    """Retrieve a single verified technician's public profile (404 if unverified)."""
+    """Retrieve a single verified technician's public profile (DIRECT mode only)."""
 
-    permission_classes = [AllowAny]
+    permission_classes = [IsDirectMarketplaceActive]
     authentication_classes = []
 
     @extend_schema(responses={200: PublicTechnicianSerializer}, tags=["Technicians"])

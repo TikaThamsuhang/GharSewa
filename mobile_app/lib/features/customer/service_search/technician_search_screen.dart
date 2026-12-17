@@ -6,8 +6,11 @@ import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../shared/widgets/async_state_view.dart';
+import '../../../shared/widgets/guest_auth_prompt.dart';
 import '../../../shared/widgets/profile_avatar.dart';
+import '../../authentication/presentation/auth_controller.dart';
 import '../data/customer_repository.dart';
+import '../home/categories_list_screen.dart';
 import '../models/customer_models.dart';
 
 class TechnicianSearchParams {
@@ -143,15 +146,24 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
 
   @override
   Widget build(BuildContext context) {
+    final config = ref.watch(platformConfigProvider).value ??
+        const PlatformConfigModel();
+    final isManaged = config.isManaged;
+    final isGuest =
+        ref.watch(authControllerProvider).status != AuthStatus.authenticated;
+
     final params = TechnicianSearchParams(
       categorySlug: _selectedCategorySlug,
       serviceId: _selectedServiceId,
       search: _submittedSearch,
       availableOnly: _availableOnly,
     );
-    final techsAsync = ref.watch(verifiedTechniciansProvider(params));
+    final techsAsync =
+        isManaged ? null : ref.watch(verifiedTechniciansProvider(params));
     final categoriesAsync = ref.watch(searchCategoriesProvider);
-    final servicesAsync = (_selectedCategorySlug != null || _submittedSearch.isNotEmpty)
+    final servicesAsync = (isManaged ||
+            _selectedCategorySlug != null ||
+            _submittedSearch.isNotEmpty)
         ? ref.watch(
             searchServicesProvider(
               ServiceSearchParams(
@@ -262,15 +274,16 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
             children: [
-              Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.sm),
-                child: _FilterPill(
-                  label: 'Available now',
-                  selected: _availableOnly,
-                  selectedColor: AppColors.primary,
-                  onTap: () => setState(() => _availableOnly = !_availableOnly),
+              if (!isManaged)
+                Padding(
+                  padding: const EdgeInsets.only(right: AppSpacing.sm),
+                  child: _FilterPill(
+                    label: 'Available now',
+                    selected: _availableOnly,
+                    selectedColor: AppColors.primary,
+                    onTap: () => setState(() => _availableOnly = !_availableOnly),
+                  ),
                 ),
-              ),
               Padding(
                 padding: const EdgeInsets.only(right: AppSpacing.sm),
                 child: _FilterPill(
@@ -306,8 +319,8 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
           ),
         ),
 
-        // Sub-Services Strip when a Category or Query is active
-        if (servicesAsync != null)
+        // Sub-Services Strip when Direct search/category is active
+        if (!isManaged && servicesAsync != null)
           servicesAsync.maybeWhen(
             data: (services) {
               if (services.isEmpty) return const SizedBox.shrink();
@@ -351,9 +364,71 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
 
         const SizedBox(height: AppSpacing.sm),
 
-        // Verified Professionals Results
+        // Results: Managed Service Catalog (with aggregate availability) OR Direct Professionals
         Expanded(
-          child: techsAsync.when(
+          child: isManaged
+              ? servicesAsync!.when(
+                  loading: () => const Center(
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                  error: (err, _) => AsyncStateView(
+                    icon: Icons.wifi_off_rounded,
+                    isError: true,
+                    title: 'Failed to load services',
+                    message: err is ApiException ? err.message : 'Could not fetch services.',
+                    onRetry: () => ref.invalidate(searchServicesProvider),
+                  ),
+                  data: (services) {
+                    if (services.isEmpty) {
+                      return AsyncStateView(
+                        icon: Icons.home_repair_service_outlined,
+                        title: 'No matching services',
+                        message: 'Try clearing filters or searching another home service.',
+                        onRetry: hasFilters ? _clearAll : null,
+                      );
+                    }
+                    return RefreshIndicator(
+                      color: AppColors.primary,
+                      onRefresh: () => ref.refresh(
+                        searchServicesProvider(
+                          ServiceSearchParams(
+                            categorySlug: _selectedCategorySlug,
+                            search: _submittedSearch,
+                          ),
+                        ).future,
+                      ),
+                      child: ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.lg,
+                          AppSpacing.xs,
+                          AppSpacing.lg,
+                          AppSpacing.xl,
+                        ),
+                        itemCount: services.length,
+                        separatorBuilder: (_, _) =>
+                            const SizedBox(height: AppSpacing.md),
+                        itemBuilder: (context, idx) => _ManagedServiceCard(
+                          service: services[idx],
+                          onRequestTap: () {
+                            if (isGuest) {
+                              showGuestAuthSheet(
+                                context,
+                                actionTitle: 'Sign in to request ${services[idx].name}',
+                              );
+                            } else {
+                              context.push(
+                                '/customer/request/${services[idx].id}',
+                                extra: services[idx],
+                              );
+                            }
+                          },
+                        ),
+                      ),
+                    );
+                  },
+                )
+              : techsAsync!.when(
             loading: () => ListView.separated(
               padding: const EdgeInsets.all(AppSpacing.lg),
               itemCount: 4,
@@ -549,21 +624,23 @@ class _TechnicianDiscoveryRow extends StatelessWidget {
       if (technician.serviceAreas.isNotEmpty) technician.serviceAreas.first.label.toUpperCase(),
     ].join(' • ');
 
-    return Material(
-      color: AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Material(
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppColors.borderSoft),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderSoft),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               // Left Rectangular Full-Cover Photo Frame
               Stack(
                 clipBehavior: Clip.none,
@@ -716,6 +793,156 @@ class _TechnicianDiscoveryRow extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+    );
+  }
+}
+
+class _ManagedServiceCard extends ConsumerWidget {
+  const _ManagedServiceCard({
+    required this.service,
+    required this.onRequestTap,
+  });
+
+  final ServiceItemModel service;
+  final VoidCallback onRequestTap;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final availAsync = ref.watch(serviceAvailabilityProvider(service.id));
+
+    return Material(
+      color: AppColors.surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onRequestTap,
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: AppColors.borderSoft),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      categoryIconFor(service.categorySlug, service.categoryName),
+                      color: AppColors.hearth,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          service.categoryName.toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            color: AppColors.textSubtle,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          service.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                color: AppColors.hearth,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  availAsync.when(
+                    loading: () => const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 1.8),
+                    ),
+                    error: (_, _) => const SizedBox.shrink(),
+                    data: (avail) {
+                      final (bg, fg) = switch (avail.availabilityStatus) {
+                        'AVAILABLE' => (AppColors.successSoft, AppColors.success),
+                        'LIMITED' => (AppColors.warningSoft, AppColors.warning),
+                        _ => (AppColors.surfaceSoft, AppColors.textSecondary),
+                      };
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: bg,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          avail.displayLabel,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: fg,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+              if (service.description.trim().isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  service.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Verified GHARSEWA Service',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Request Service →',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

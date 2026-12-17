@@ -11,6 +11,7 @@ class UserRole(models.TextChoices):
 
     CUSTOMER = "CUSTOMER", "Customer"
     TECHNICIAN = "TECHNICIAN", "Technician"
+    CUSTOMER_SUPPORT = "CUSTOMER_SUPPORT", "Customer Support"
     ADMIN = "ADMIN", "Administrator"
 
 

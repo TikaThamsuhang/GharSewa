@@ -1,5 +1,7 @@
 """Business logic for Technician profiles, verification security, and audit logging."""
+from datetime import timedelta
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
 
@@ -11,8 +13,10 @@ from .models import (
     TechnicianProfile,
     TechnicianService,
     TechnicianServiceArea,
+    TechnicianUnavailablePeriod,
     TechnicianVerificationLog,
     TechnicianVerificationStatus,
+    TechnicianWorkingSchedule,
 )
 
 ALLOWED_VERIFICATION_TRANSITIONS = {
@@ -198,3 +202,181 @@ def add_technician_area(*, profile: TechnicianProfile, city: str, district: str,
         district=district.strip(),
         ward_number=ward_number,
     )
+
+
+def upsert_working_schedule(
+    *,
+    profile: TechnicianProfile,
+    day_of_week: int,
+    is_working: bool,
+    start_time,
+    end_time,
+) -> TechnicianWorkingSchedule:
+    schedule, _ = TechnicianWorkingSchedule.objects.update_or_create(
+        technician=profile,
+        day_of_week=day_of_week,
+        defaults={
+            "is_working": is_working,
+            "start_time": start_time,
+            "end_time": end_time,
+        },
+    )
+    return schedule
+
+
+def find_eligible_technicians_for_service(
+    *,
+    service,
+    city: str | None = None,
+    district: str | None = None,
+    ward_number: int | None = None,
+    target_dt=None,
+) -> list[dict]:
+    """
+    Evaluate real technician eligibility using:
+    1) Verified & active user account
+    2) Active offered service
+    3) Service area coverage (if specified)
+    4) Manual availability toggle + working schedule for the target weekday/time
+    5) Unavailable periods (leave/blocks)
+    6) Overlapping active bookings within +/- 2 hours of target_dt
+    """
+    from apps.bookings.models import Booking, BookingStatus
+
+    qs = (
+        TechnicianProfile.objects.select_related("user")
+        .prefetch_related("services", "service_areas", "working_schedules", "unavailable_periods")
+        .filter(
+            verification_status=TechnicianVerificationStatus.VERIFIED,
+            user__is_active=True,
+            is_available=True,
+            services__service=service,
+            services__is_active=True,
+        )
+        .distinct()
+    )
+
+    if city:
+        qs = qs.filter(service_areas__city__iexact=city.strip(), service_areas__is_active=True)
+    if district:
+        qs = qs.filter(service_areas__district__iexact=district.strip(), service_areas__is_active=True)
+    if ward_number is not None:
+        qs = qs.filter(
+            Q(service_areas__ward_number=ward_number) | Q(service_areas__ward_number__isnull=True),
+            service_areas__is_active=True,
+        )
+
+    local_dt = timezone.localtime(target_dt) if target_dt else None
+    weekday = local_dt.weekday() if local_dt else None
+    local_time = local_dt.time() if local_dt else None
+
+    active_overlap_statuses = {
+        BookingStatus.TECHNICIAN_ASSIGNED,
+        BookingStatus.TECHNICIAN_ACCEPTED,
+        BookingStatus.INSPECTION_SCHEDULED,
+        BookingStatus.INSPECTION_COMPLETED,
+        BookingStatus.QUOTATION_SENT,
+        BookingStatus.ESTIMATE_RECEIVED,
+        BookingStatus.AWAITING_CUSTOMER_APPROVAL,
+        BookingStatus.CONFIRMED,
+        BookingStatus.IN_PROGRESS,
+    }
+
+    candidates = list(qs.distinct())
+    results = []
+    for tech in candidates:
+        reasons = []
+
+        # Schedule check when a target date/time is given
+        if local_dt is not None:
+            schedules = {s.day_of_week: s for s in tech.working_schedules.all()}
+            if weekday in schedules:
+                day_sched = schedules[weekday]
+                if not day_sched.is_working:
+                    reasons.append("Not working on selected day")
+                elif not (day_sched.start_time <= local_time <= day_sched.end_time):
+                    reasons.append("Outside configured working hours")
+
+            # Unavailable periods
+            if tech.unavailable_periods.filter(
+                start_datetime__lte=target_dt,
+                end_datetime__gte=target_dt,
+            ).exists():
+                reasons.append("Marked unavailable / on leave during requested time")
+
+            # Overlapping confirmed/active jobs within +/- 2 hours
+            window_start = target_dt - timedelta(hours=2)
+            window_end = target_dt + timedelta(hours=2)
+            overlapping = Booking.objects.filter(
+                technician=tech,
+                status__in=active_overlap_statuses,
+            ).filter(
+                Q(scheduled_appointment_at__range=(window_start, window_end))
+                | Q(scheduled_appointment_at__isnull=True, preferred_datetime__range=(window_start, window_end))
+                | Q(inspection_scheduled_at__range=(window_start, window_end))
+            ).count()
+            if overlapping > 0:
+                reasons.append(f"Has {overlapping} overlapping active job(s)")
+        else:
+            # General availability: verify not currently blocked right now
+            now = timezone.now()
+            if tech.unavailable_periods.filter(start_datetime__lte=now, end_datetime__gte=now).exists():
+                reasons.append("Currently marked unavailable / on leave")
+
+        active_job_count = Booking.objects.filter(
+            technician=tech,
+            status__in=active_overlap_statuses,
+        ).count()
+
+        results.append(
+            {
+                "technician": tech,
+                "eligible": len(reasons) == 0,
+                "reasons": reasons,
+                "active_job_count": active_job_count,
+            }
+        )
+
+    return results
+
+
+def compute_aggregate_service_availability(
+    *,
+    service,
+    city: str | None = None,
+    district: str | None = None,
+    ward_number: int | None = None,
+    target_dt=None,
+) -> dict:
+    """
+    Compute anonymized aggregate availability for customers (no pro identities exposed).
+    """
+    evaluated = find_eligible_technicians_for_service(
+        service=service,
+        city=city,
+        district=district,
+        ward_number=ward_number,
+        target_dt=target_dt,
+    )
+    available_count = sum(1 for item in evaluated if item["eligible"])
+    if available_count >= 2:
+        availability_status = "AVAILABLE"
+        label = "Available"
+        message = "Verified GHARSEWA technicians are available for this service."
+    elif available_count == 1:
+        availability_status = "LIMITED"
+        label = "Limited availability"
+        message = "Limited slots available. Support will coordinate the earliest slot with you."
+    else:
+        availability_status = "UNAVAILABLE"
+        label = "Unavailable"
+        message = "No technician is currently available for that selection. Support can check alternative slots."
+
+    return {
+        "service_id": str(service.id),
+        "service_name": service.name,
+        "availability_status": availability_status,
+        "label": label,
+        "message": message,
+        "eligible_capacity_band": "HIGH" if available_count >= 2 else ("LOW" if available_count == 1 else "NONE"),
+    }

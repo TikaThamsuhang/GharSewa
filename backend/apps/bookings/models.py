@@ -1,4 +1,5 @@
-"""Models for Booking lifecycle, activity audit logs, and photo attachments."""
+"""Models for Booking lifecycle, activity audit logs, assignments, and photo attachments."""
+from decimal import Decimal
 from django.conf import settings
 from django.db import models
 
@@ -9,8 +10,20 @@ from common.models import TimeStampedModel
 
 
 class BookingType(models.TextChoices):
-    QUOTE_REQUIRED = "QUOTE_REQUIRED", "Quote Required"
+    QUOTE_REQUIRED = "QUOTE_REQUIRED", "Price Estimate Required"
     INSPECTION_FIRST = "INSPECTION_FIRST", "Inspection First"
+
+
+class BookingBusinessModel(models.TextChoices):
+    MANAGED = "MANAGED", "Managed Services"
+    DIRECT = "DIRECT", "Direct Marketplace"
+    HYBRID = "HYBRID", "Hybrid"
+
+
+class BookingSourceChannel(models.TextChoices):
+    APP = "APP", "Mobile App"
+    WHATSAPP = "WHATSAPP", "WhatsApp"
+    PHONE = "PHONE", "Phone Call"
 
 
 class FulfillmentMode(models.TextChoices):
@@ -20,14 +33,28 @@ class FulfillmentMode(models.TextChoices):
 
 class BookingStatus(models.TextChoices):
     REQUESTED = "REQUESTED", "Requested"
+    # Direct Marketplace transitions (preserved)
     ACCEPTED = "ACCEPTED", "Accepted"
+    QUOTATION_SENT = "QUOTATION_SENT", "Price Estimate Sent"
+    QUOTATION_REJECTED = "QUOTATION_REJECTED", "Price Estimate Declined"
+    # Managed Services lifecycle transitions
+    TECHNICIAN_ASSIGNED = "TECHNICIAN_ASSIGNED", "Technician Assigned"
+    TECHNICIAN_ACCEPTED = "TECHNICIAN_ACCEPTED", "Technician Accepted"
+    TECHNICIAN_DECLINED = "TECHNICIAN_DECLINED", "Technician Declined"
+    ESTIMATE_RECEIVED = "ESTIMATE_RECEIVED", "Price Estimate Received by Support"
+    AWAITING_CUSTOMER_APPROVAL = "AWAITING_CUSTOMER_APPROVAL", "Awaiting Customer Approval"
+    ESTIMATE_REJECTED = "ESTIMATE_REJECTED", "Price Estimate Declined"
+    # Shared execution, inspection, payment & terminal transitions
     INSPECTION_SCHEDULED = "INSPECTION_SCHEDULED", "Inspection Scheduled"
     INSPECTION_COMPLETED = "INSPECTION_COMPLETED", "Inspection Completed"
-    QUOTATION_SENT = "QUOTATION_SENT", "Quotation Sent"
-    QUOTATION_REJECTED = "QUOTATION_REJECTED", "Quotation Rejected"
     CONFIRMED = "CONFIRMED", "Confirmed"
     IN_PROGRESS = "IN_PROGRESS", "In Progress"
+    WORK_SUBMITTED = "WORK_SUBMITTED", "Work Submitted for Review"
+    WORK_REJECTED = "WORK_REJECTED", "Work Rejected / Needs Rework"
+    AWAITING_PAYMENT = "AWAITING_PAYMENT", "Awaiting Payment"
     COMPLETED = "COMPLETED", "Completed"
+    ON_HOLD = "ON_HOLD", "On Hold"
+    REFUND_REQUIRED = "REFUND_REQUIRED", "Refund Required"
     REJECTED = "REJECTED", "Rejected"
     CANCELLED = "CANCELLED", "Cancelled"
     DISPUTED = "DISPUTED", "Disputed"
@@ -62,6 +89,8 @@ class Booking(TimeStampedModel):
     technician = models.ForeignKey(
         TechnicianProfile,
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="bookings",
     )
     service = models.ForeignKey(
@@ -73,6 +102,31 @@ class Booking(TimeStampedModel):
         Address,
         on_delete=models.PROTECT,
         related_name="bookings",
+    )
+    business_model = models.CharField(
+        max_length=20,
+        choices=BookingBusinessModel.choices,
+        default=BookingBusinessModel.DIRECT,
+        db_index=True,
+    )
+    source_channel = models.CharField(
+        max_length=20,
+        choices=BookingSourceChannel.choices,
+        default=BookingSourceChannel.APP,
+    )
+    created_by_support = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="support_created_bookings",
+    )
+    assigned_support = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="support_assigned_bookings",
     )
     booking_type = models.CharField(
         max_length=30,
@@ -101,10 +155,18 @@ class Booking(TimeStampedModel):
     preferred_datetime = models.DateTimeField(null=True, blank=True)
     service_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     service_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    location_landmark = models.CharField(max_length=255, blank=True, default="")
+    location_accuracy_meters = models.FloatField(null=True, blank=True)
+    inspection_fee = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+    inspection_fee_approved_at = models.DateTimeField(null=True, blank=True)
     inspection_scheduled_at = models.DateTimeField(null=True, blank=True)
     inspection_completed_at = models.DateTimeField(null=True, blank=True)
     inspection_notes = models.TextField(blank=True)
     confirmed_datetime = models.DateTimeField(null=True, blank=True)
+    scheduled_appointment_at = models.DateTimeField(null=True, blank=True)
+    appointment_confirmed_at = models.DateTimeField(null=True, blank=True)
+    on_hold_reason = models.TextField(blank=True, default="")
+    previous_status_before_hold = models.CharField(max_length=30, blank=True, default="")
     expires_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -232,3 +294,53 @@ class BookingAttachment(TimeStampedModel):
     class Meta:
         db_table = "booking_attachments"
         ordering = ["created_at"]
+
+
+class AssignmentStatus(models.TextChoices):
+    ASSIGNED = "ASSIGNED", "Assigned"
+    ACCEPTED = "ACCEPTED", "Accepted"
+    DECLINED = "DECLINED", "Declined"
+    REPLACED = "REPLACED", "Replaced"
+
+
+class BookingTechnicianAssignment(TimeStampedModel):
+    """Immutable assignment & reassignment trail enforcing assignment-based technician access."""
+
+    booking = models.ForeignKey(
+        Booking,
+        on_delete=models.CASCADE,
+        related_name="technician_assignments",
+    )
+    technician = models.ForeignKey(
+        TechnicianProfile,
+        on_delete=models.PROTECT,
+        related_name="job_assignments",
+    )
+    assigned_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        related_name="created_assignments",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=AssignmentStatus.choices,
+        default=AssignmentStatus.ASSIGNED,
+        db_index=True,
+    )
+    is_current = models.BooleanField(default=True, db_index=True)
+    assignment_note = models.TextField(blank=True, default="")
+    decline_reason = models.TextField(blank=True, default="")
+    replacement_reason = models.TextField(blank=True, default="")
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "booking_technician_assignments"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["booking", "is_current"]),
+            models.Index(fields=["technician", "is_current"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"Assignment(Booking={self.booking_id}, Tech={self.technician_id}, {self.status})"

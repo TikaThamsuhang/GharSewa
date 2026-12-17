@@ -10,12 +10,14 @@ from apps.accounts.models import User, UserRole
 from apps.bookings.models import Booking, BookingStatus
 from apps.complaints.models import Complaint, ComplaintStatus
 from apps.payments.models import Payment, PaymentStatus
+from apps.payments.services import get_admin_financial_summary
 from apps.reviews.models import Review
 from apps.reviews.services import recalculate_technician_rating
 from apps.services.models import Service, ServiceCategory
 from apps.technicians.models import TechnicianProfile, TechnicianVerificationStatus
+from common.business_model import get_platform_configuration
 from common.exceptions import ServiceError
-from .models import AdminAuditLog
+from .models import AdminAuditLog, PlatformConfiguration
 
 
 def record_admin_audit(
@@ -52,6 +54,8 @@ def get_operational_stats() -> dict:
         BookingStatus.QUOTATION_REJECTED,
         BookingStatus.CONFIRMED,
         BookingStatus.IN_PROGRESS,
+        BookingStatus.WORK_SUBMITTED,
+        BookingStatus.AWAITING_PAYMENT,
     }
 
     return {
@@ -96,6 +100,7 @@ def get_operational_stats() -> dict:
             "paid_count": Payment.objects.filter(status=PaymentStatus.PAID).count(),
             "total_confirmed_npr": str(paid_sum.quantize(Decimal("0.01"))),
         },
+        "financial": get_admin_financial_summary(),
     }
 
 
@@ -292,3 +297,104 @@ def toggle_review_visibility(*, review: Review, admin_user: User, is_visible: bo
         metadata={"is_visible": is_visible, "technician_id": str(review.technician_id)},
     )
     return review
+
+
+@transaction.atomic
+def update_platform_configuration(*, admin_user: User, **data) -> PlatformConfiguration:
+    """Persist Admin updates to active business model, commission rate/basis, and support info."""
+    if not (admin_user.is_staff or admin_user.role == UserRole.ADMIN):
+        raise ServiceError(
+            code="PERMISSION_DENIED",
+            message="Only administrators can update platform configuration.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    defaults = get_platform_configuration()
+    config, _ = PlatformConfiguration.objects.get_or_create(
+        config_key="default",
+        defaults={
+            "active_business_model": defaults.active_business_model,
+            "commission_rate_percent": defaults.commission_rate_percent,
+            "commission_basis": defaults.commission_basis,
+            "payout_day_of_week": defaults.payout_day_of_week,
+            "support_phone": defaults.support_phone,
+            "support_whatsapp": defaults.support_whatsapp,
+        },
+    )
+
+    changed = {}
+    for field in (
+        "active_business_model",
+        "commission_rate_percent",
+        "commission_basis",
+        "support_phone",
+        "support_whatsapp",
+    ):
+        if field in data:
+            new_val = data[field].strip() if isinstance(data[field], str) else data[field]
+            old_val = getattr(config, field)
+            if old_val != new_val:
+                setattr(config, field, new_val)
+                changed[field] = {"from": str(old_val), "to": str(new_val)}
+
+    config.updated_by = admin_user
+    config.save()
+    record_admin_audit(
+        actor=admin_user,
+        action="PLATFORM_CONFIG_UPDATED",
+        target_type="PLATFORM_CONFIG",
+        target_id=config.id,
+        summary=f"Updated platform config ({', '.join(changed.keys()) or 'no change'}).",
+        metadata=changed,
+    )
+    return config
+
+
+@transaction.atomic
+def create_support_user(
+    *,
+    admin_user: User,
+    phone_number: str,
+    password: str,
+    first_name: str,
+    last_name: str = "",
+    email: str | None = None,
+) -> User:
+    """Admin-only creation of verified Customer Support staff accounts."""
+    if not (admin_user.is_staff or admin_user.role == UserRole.ADMIN):
+        raise ServiceError(
+            code="PERMISSION_DENIED",
+            message="Only administrators can create Customer Support accounts.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+    if User.objects.filter(phone_number=phone_number).exists():
+        raise ServiceError(
+            code="DUPLICATE_PHONE",
+            message="An account with this phone number already exists.",
+            field="phone_number",
+        )
+    if email and User.objects.filter(email__iexact=email.strip()).exists():
+        raise ServiceError(
+            code="DUPLICATE_EMAIL",
+            message="An account with this email address already exists.",
+            field="email",
+        )
+
+    support_user = User.objects.create_user(
+        phone_number=phone_number,
+        password=password,
+        first_name=first_name.strip(),
+        last_name=(last_name or "").strip(),
+        email=email,
+        role=UserRole.CUSTOMER_SUPPORT,
+        phone_verified=True,
+        is_active=True,
+    )
+    record_admin_audit(
+        actor=admin_user,
+        action="SUPPORT_USER_CREATED",
+        target_type="USER",
+        target_id=support_user.id,
+        summary=f"Created Customer Support user {support_user.full_name} ({support_user.phone_number}).",
+    )
+    return support_user

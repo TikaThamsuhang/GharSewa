@@ -1,0 +1,563 @@
+"""End-to-end verification of GHARSEWA Managed Services Phases 3–9."""
+from datetime import time, timedelta
+from decimal import Decimal
+import io
+
+from PIL import Image
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
+from django.test import override_settings
+from django.urls import reverse
+from django.utils import timezone
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+from apps.accounts.models import UserRole
+from apps.bookings.models import AttachmentType, Booking, BookingBusinessModel, BookingStatus, BookingType
+from apps.customers.models import Address
+from apps.payments.models import (
+    EarningStatus,
+    PaymentStatus,
+    PayoutMethodType,
+    PayoutStatus,
+    TechnicianEarning,
+    TechnicianPayout,
+    TechnicianPayoutItem,
+)
+from apps.services.models import Service
+from apps.technicians.models import (
+    TechnicianProfile,
+    TechnicianService,
+    TechnicianServiceArea,
+    TechnicianUnavailablePeriod,
+    TechnicianVerificationStatus,
+    TechnicianWorkingSchedule,
+)
+
+User = get_user_model()
+
+
+@override_settings(ACTIVE_BUSINESS_MODEL="MANAGED", ENABLE_DEMO_PAYMENTS=True)
+class ManagedServicesEndToEndTests(APITestCase):
+    """Comprehensive tests for Managed lifecycle, privacy, availability, 5% commission, and Monday payouts."""
+
+    def setUp(self):
+        call_command("seed_categories")
+        self.service = Service.objects.first()
+
+        self.admin = User.objects.create_superuser(
+            phone_number="9841000899",
+            password="AdminPassword123!",
+        )
+        self.support = User.objects.create_user(
+            phone_number="9841000890",
+            password="SupportPassword123!",
+            first_name="Anjana",
+            last_name="Support",
+            role=UserRole.CUSTOMER_SUPPORT,
+            phone_verified=True,
+        )
+        self.customer = User.objects.create_user(
+            phone_number="9841000801",
+            password="StrongPassword123!",
+            first_name="Sita",
+            last_name="Pun",
+            role=UserRole.CUSTOMER,
+            phone_verified=True,
+        )
+        self.tech_a_user = User.objects.create_user(
+            phone_number="9841000802",
+            password="StrongPassword123!",
+            first_name="Hari",
+            last_name="Oli",
+            role=UserRole.TECHNICIAN,
+            phone_verified=True,
+        )
+        self.tech_b_user = User.objects.create_user(
+            phone_number="9841000803",
+            password="StrongPassword123!",
+            first_name="Kamal",
+            last_name="Tharu",
+            role=UserRole.TECHNICIAN,
+            phone_verified=True,
+        )
+
+        self.tech_a = TechnicianProfile.objects.get(user=self.tech_a_user)
+        self.tech_b = TechnicianProfile.objects.get(user=self.tech_b_user)
+        for tech in (self.tech_a, self.tech_b):
+            tech.verification_status = TechnicianVerificationStatus.VERIFIED
+            tech.is_available = True
+            tech.save()
+            TechnicianService.objects.create(technician=tech, service=self.service)
+            TechnicianServiceArea.objects.create(technician=tech, city="Ghorahi", district="Dang", ward_number=15)
+
+        self.address = Address.objects.create(
+            user=self.customer,
+            label="Home",
+            street_address="Secret Ward 15 House 42",
+            ward_number=15,
+            city="Ghorahi",
+            district="Dang",
+            province="Lumbini",
+            latitude=Decimal("28.042200"),
+            longitude=Decimal("82.487200"),
+            is_default=True,
+        )
+
+    def _dummy_photo(self, name="after.jpg"):
+        buf = io.BytesIO()
+        Image.new("RGB", (10, 10), color=(20, 120, 200)).save(buf, format="JPEG")
+        return SimpleUploadedFile(name, buf.getvalue(), content_type="image/jpeg")
+
+    def test_aggregate_availability_and_full_19_step_managed_lifecycle_with_weekly_payout(self):
+        # 1. Aggregate availability respects schedules & unavailable periods without exposing pro names
+        avail_url = reverse("services:service-availability", args=[self.service.id])
+        avail_2 = self.client.get(avail_url, {"city": "Ghorahi", "district": "Dang", "ward_number": 15})
+        self.assertEqual(avail_2.status_code, status.HTTP_200_OK)
+        self.assertEqual(avail_2.json()["data"]["availability_status"], "AVAILABLE")
+        self.assertNotIn("Hari", avail_2.content.decode())
+
+        # Technician B adds working schedule marking today non-working + Technician A sets leave
+        self.client.force_authenticate(user=self.tech_b_user)
+        now_local = timezone.localtime(timezone.now())
+        sched_resp = self.client.post(
+            reverse("technicians:own-schedule-list"),
+            {
+                "day_of_week": now_local.weekday(),
+                "is_working": False,
+                "start_time": "09:00:00",
+                "end_time": "17:00:00",
+            },
+            format="json",
+        )
+        self.assertEqual(sched_resp.status_code, status.HTTP_200_OK)
+
+        target_iso = (timezone.now() + timedelta(minutes=15)).isoformat()
+        avail_1 = self.client.get(avail_url, {"city": "Ghorahi", "preferred_datetime": target_iso})
+        self.assertEqual(avail_1.json()["data"]["availability_status"], "LIMITED")
+
+        TechnicianUnavailablePeriod.objects.create(
+            technician=self.tech_a,
+            start_datetime=timezone.now() - timedelta(hours=1),
+            end_datetime=timezone.now() + timedelta(hours=3),
+            reason="Personal leave",
+        )
+        avail_0 = self.client.get(avail_url, {"city": "Ghorahi", "preferred_datetime": target_iso})
+        self.assertEqual(avail_0.json()["data"]["availability_status"], "UNAVAILABLE")
+        self.tech_a.unavailable_periods.all().delete()
+
+        # 2. Direct technician selection rejected in MANAGED mode
+        self.client.force_authenticate(user=self.customer)
+        direct_blocked = self.client.post(
+            reverse("bookings:booking-list-create"),
+            {
+                "technician_id": str(self.tech_a.id),
+                "service_id": str(self.service.id),
+                "address_id": str(self.address.id),
+                "booking_type": BookingType.QUOTE_REQUIRED,
+                "problem_name": "Tap leaking",
+            },
+            format="json",
+        )
+        self.assertEqual(direct_blocked.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 3. Customer creates Managed request without technician
+        create_resp = self.client.post(
+            reverse("bookings:booking-list-create"),
+            {
+                "service_id": str(self.service.id),
+                "address_id": str(self.address.id),
+                "booking_type": BookingType.QUOTE_REQUIRED,
+                "problem_name": "Bathroom pipe leak",
+                "description": "Water leaking behind sink",
+                "urgency": "HIGH",
+                "service_latitude": "28.042200",
+                "service_longitude": "82.487200",
+                "location_landmark": "Near Ghorahi Buspark",
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        b_data = create_resp.json()["data"]
+        booking_id = b_data["id"]
+        self.assertEqual(b_data["business_model"], BookingBusinessModel.MANAGED)
+        self.assertEqual(b_data["status"], BookingStatus.REQUESTED)
+        self.assertIsNone(b_data["technician_id"])
+
+        # 4. Support views queue & checks eligible technicians
+        self.client.force_authenticate(user=self.support)
+        dash = self.client.get(reverse("bookings:booking-support-dashboard"))
+        self.assertEqual(dash.status_code, status.HTTP_200_OK)
+        self.assertEqual(dash.json()["data"]["requested"], 1)
+
+        elig = self.client.get(reverse("bookings:booking-eligible-technicians", args=[booking_id]))
+        self.assertEqual(elig.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(elig.json()["data"]), 2)
+
+        # Assign Tech A -> Customer sees anonymized label; Tech A pre-acceptance has masked exact street/coords
+        assign_resp = self.client.post(
+            reverse("bookings:booking-assign-technician", args=[booking_id]),
+            {"technician_id": str(self.tech_a.id), "note": "Nearest plumber"},
+            format="json",
+        )
+        self.assertEqual(assign_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(assign_resp.json()["data"]["status"], BookingStatus.TECHNICIAN_ASSIGNED)
+
+        self.client.force_authenticate(user=self.customer)
+        cust_view = self.client.get(reverse("bookings:booking-detail", args=[booking_id])).json()["data"]
+        self.assertEqual(cust_view["technician_name"], "GHARSEWA Assigned Technician")
+        self.assertIsNone(cust_view["technician_id"])
+        self.assertEqual(cust_view["technician_phone"], "")
+
+        self.client.force_authenticate(user=self.tech_a_user)
+        pre_accept_tech = self.client.get(reverse("bookings:booking-detail", args=[booking_id])).json()["data"]
+        self.assertIsNone(pre_accept_tech["service_latitude"])
+        self.assertNotIn("House 42", pre_accept_tech["address"]["street_address"])
+        self.assertEqual(pre_accept_tech["customer_phone"], "")
+
+        # Tech B (unassigned) cannot view booking at all
+        self.client.force_authenticate(user=self.tech_b_user)
+        self.assertEqual(
+            self.client.get(reverse("bookings:booking-detail", args=[booking_id])).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Tech A accepts -> exact address revealed (phone remains Support-only)
+        self.client.force_authenticate(user=self.tech_a_user)
+        acc = self.client.post(reverse("bookings:booking-accept", args=[booking_id]), {}, format="json")
+        self.assertEqual(acc.status_code, status.HTTP_200_OK)
+        self.assertEqual(acc.json()["data"]["status"], BookingStatus.TECHNICIAN_ACCEPTED)
+        self.assertEqual(acc.json()["data"]["address"]["street_address"], "Secret Ward 15 House 42")
+        self.assertEqual(acc.json()["data"]["customer_phone"], "")
+
+        # 5. Tech A submits draft Price Estimate (hidden from customer until Support reviews & dispatches)
+        est = self.client.post(
+            reverse("quotations:quotation-list-create", args=[booking_id]),
+            {
+                "labour_cost": "1000.00",
+                "items": [{"name": "PVC Joint", "quantity": 2, "unit": "pcs", "unit_price": "500.00"}],
+                "terms_and_conditions": "Includes 30-day fitting warranty",
+                "valid_until": (timezone.now() + timedelta(hours=48)).isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(est.status_code, status.HTTP_201_CREATED)
+        q_id = est.json()["data"]["id"]
+        self.assertEqual(est.json()["data"]["status"], "DRAFT")
+        self.assertEqual(Decimal(est.json()["data"]["total_amount"]), Decimal("2000.00"))
+
+        self.client.force_authenticate(user=self.customer)
+        self.assertEqual(
+            len(self.client.get(reverse("quotations:quotation-list-create", args=[booking_id])).json()["data"]),
+            0,
+        )
+
+        # Support sends estimate to customer -> Customer approves -> Support confirms appointment
+        self.client.force_authenticate(user=self.support)
+        send_q = self.client.post(reverse("quotations:quotation-send", args=[booking_id, q_id]), {}, format="json")
+        self.assertEqual(send_q.status_code, status.HTTP_200_OK)
+        self.assertEqual(send_q.json()["data"]["status"], "PENDING")
+
+        self.client.force_authenticate(user=self.customer)
+        app_q = self.client.post(
+            reverse("quotations:quotation-approve", args=[booking_id, q_id]),
+            {"approval_channel": "APP"},
+            format="json",
+        )
+        self.assertEqual(app_q.status_code, status.HTTP_200_OK)
+        self.assertEqual(app_q.json()["data"]["approval_channel"], "APP")
+
+        self.client.force_authenticate(user=self.support)
+        appt = self.client.post(
+            reverse("bookings:booking-confirm-appointment", args=[booking_id]),
+            {"scheduled_appointment_at": (timezone.now() + timedelta(hours=4)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(appt.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(appt.json()["data"]["appointment_confirmed_at"])
+
+        # 6. Technician starts work; Managed complete_work blocked until AFTER_PHOTO uploaded
+        self.client.force_authenticate(user=self.tech_a_user)
+        self.assertEqual(
+            self.client.post(reverse("bookings:booking-start", args=[booking_id]), {}, format="json").status_code,
+            status.HTTP_200_OK,
+        )
+        no_photo_complete = self.client.post(reverse("bookings:booking-complete", args=[booking_id]), {}, format="json")
+        self.assertEqual(no_photo_complete.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(no_photo_complete.json()["error"]["code"], "EVIDENCE_REQUIRED")
+
+        self.assertEqual(
+            self.client.post(
+                reverse("bookings:booking-attachments", args=[booking_id]),
+                {"file": self._dummy_photo(), "attachment_type": AttachmentType.AFTER_PHOTO},
+                format="multipart",
+            ).status_code,
+            status.HTTP_201_CREATED,
+        )
+        sub_work = self.client.post(reverse("bookings:booking-complete", args=[booking_id]), {}, format="json")
+        self.assertEqual(sub_work.json()["data"]["status"], BookingStatus.WORK_SUBMITTED)
+
+        # 7. Customer confirms work -> AWAITING_PAYMENT -> Online Demo Payment -> COMPLETED & 5% Earning
+        self.client.force_authenticate(user=self.customer)
+        self.assertEqual(
+            self.client.post(reverse("bookings:booking-confirm-completion", args=[booking_id]), {}, format="json").json()["data"]["status"],
+            BookingStatus.AWAITING_PAYMENT,
+        )
+        init_pay = self.client.post(
+            reverse("booking-payment-initiate", args=[booking_id]),
+            {"payment_method": "DEMO"},
+            format="json",
+        )
+        tx_ref = init_pay.json()["data"]["transaction_reference"]
+        ver_pay = self.client.post(
+            reverse("booking-payment-verify", args=[booking_id]),
+            {"payment_method": "DEMO", "transaction_reference": tx_ref, "outcome": "SUCCESS"},
+            format="json",
+        )
+        self.assertEqual(ver_pay.status_code, status.HTTP_200_OK)
+        self.assertEqual(ver_pay.json()["data"]["booking"]["status"], BookingStatus.COMPLETED)
+
+        # Verify 5% commission calculation: NPR 2000 -> 100 commission, 1900 net
+        earning = TechnicianEarning.objects.get(booking_id=booking_id)
+        self.assertEqual(earning.gross_amount, Decimal("2000.00"))
+        self.assertEqual(earning.commission_rate_percent, Decimal("5.00"))
+        self.assertEqual(earning.commission_amount, Decimal("100.00"))
+        self.assertEqual(earning.net_earning, Decimal("1900.00"))
+        self.assertEqual(earning.status, EarningStatus.AVAILABLE)
+
+        # 8. Technician saves eSewa payout method, views earnings, Support cannot generate/authorize payouts
+        self.client.force_authenticate(user=self.tech_a_user)
+        pm = self.client.post(
+            reverse("payments:technician-payout-methods"),
+            {
+                "method_type": PayoutMethodType.ESEWA,
+                "account_holder_name": "Hari Oli",
+                "wallet_number": "9841000802",
+            },
+            format="json",
+        )
+        self.assertEqual(pm.status_code, status.HTTP_201_CREATED)
+
+        earn_resp = self.client.get(reverse("payments:technician-earnings")).json()["data"]
+        self.assertEqual(earn_resp["summary"]["available_earnings_npr"], "1900.00")
+
+        # Support blocked from generating or marking payouts PAID
+        self.client.force_authenticate(user=self.support)
+        self.assertEqual(
+            self.client.post(reverse("payments:admin-payouts"), {"include_current_week": True}, format="json").status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Admin generates weekly payout batch (include_current_week=True for immediate Monday test)
+        self.client.force_authenticate(user=self.admin)
+        gen = self.client.post(reverse("payments:admin-payouts"), {"include_current_week": True}, format="json")
+        self.assertEqual(gen.status_code, status.HTTP_201_CREATED)
+        payout_id = gen.json()["data"][0]["id"]
+        self.assertEqual(Decimal(gen.json()["data"][0]["net_payable_amount"]), Decimal("1900.00"))
+
+        # Test failed transfer -> retry -> paid (no duplicate earnings, no double payout)
+        fail_p = self.client.post(
+            reverse("payments:admin-payout-mark-failed", args=[payout_id]),
+            {"failure_reason": "Wallet timeout"},
+            format="json",
+        )
+        self.assertEqual(fail_p.status_code, status.HTTP_200_OK)
+        self.assertEqual(fail_p.json()["data"]["status"], PayoutStatus.FAILED)
+        earning.refresh_from_db()
+        self.assertEqual(earning.status, EarningStatus.AVAILABLE)
+
+        # Re-process and pay with mandatory transaction reference
+        self.assertEqual(
+            self.client.post(reverse("payments:admin-payout-process", args=[payout_id]), {}, format="json").status_code,
+            status.HTTP_200_OK,
+        )
+        no_ref_pay = self.client.post(
+            reverse("payments:admin-payout-mark-paid", args=[payout_id]),
+            {"transaction_reference": ""},
+            format="json",
+        )
+        self.assertEqual(no_ref_pay.status_code, status.HTTP_400_BAD_REQUEST)
+
+        paid_p = self.client.post(
+            reverse("payments:admin-payout-mark-paid", args=[payout_id]),
+            {"transaction_reference": "ESEWA-TXN-7788"},
+            format="json",
+        )
+        self.assertEqual(paid_p.status_code, status.HTTP_200_OK)
+        self.assertEqual(paid_p.json()["data"]["status"], PayoutStatus.PAID)
+        earning.refresh_from_db()
+        self.assertEqual(earning.status, EarningStatus.PAID)
+        self.assertEqual(TechnicianPayoutItem.objects.filter(earning=earning, is_active=True).count(), 1)
+
+        # Re-generating weekly payout yields 0 batches (earning already paid!)
+        gen_again = self.client.post(reverse("payments:admin-payouts"), {"include_current_week": True}, format="json")
+        self.assertEqual(len(gen_again.json()["data"]), 0)
+
+        # Admin financial summary verifies numbers
+        fin = self.client.get(reverse("payments:admin-financial-summary")).json()["data"]
+        self.assertEqual(fin["total_customer_payments_npr"], "2000.00")
+        self.assertEqual(fin["total_gharsewa_commission_npr"], "100.00")
+        self.assertEqual(fin["payouts"]["paid_npr"], "1900.00")
+
+    def test_support_manual_booking_reassignment_revocation_inspection_hold_refund(self):
+        # 1. Support creates a Phone/WhatsApp Inspection-First booking with disclosed inspection fee
+        self.client.force_authenticate(user=self.support)
+        sup_create = self.client.post(
+            reverse("bookings:booking-support-create"),
+            {
+                "customer_phone": "9841000855",
+                "customer_first_name": "Bimala",
+                "service_id": str(self.service.id),
+                "street_address": "New Road Ghorahi",
+                "ward_number": 14,
+                "source_channel": "WHATSAPP",
+                "booking_type": BookingType.INSPECTION_FIRST,
+                "problem_name": "Water motor noise",
+                "inspection_fee": "200.00",
+            },
+            format="json",
+        )
+        self.assertEqual(sup_create.status_code, status.HTTP_201_CREATED)
+        b_id = sup_create.json()["data"]["id"]
+
+        # Assign Tech A -> Tech A declines -> Support assigns Tech B -> Tech B accepts -> Replace with Tech A revokes Tech B
+        self.client.post(
+            reverse("bookings:booking-assign-technician", args=[b_id]),
+            {"technician_id": str(self.tech_a.id)},
+            format="json",
+        )
+        self.client.force_authenticate(user=self.tech_a_user)
+        dec = self.client.post(
+            reverse("bookings:booking-reject", args=[b_id]),
+            {"reason": "Busy on emergency repair"},
+            format="json",
+        )
+        self.assertEqual(dec.json()["data"]["status"], BookingStatus.TECHNICIAN_DECLINED)
+        self.assertEqual(self.client.get(reverse("bookings:booking-detail", args=[b_id])).status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.support)
+        self.client.post(
+            reverse("bookings:booking-assign-technician", args=[b_id]),
+            {"technician_id": str(self.tech_b.id)},
+            format="json",
+        )
+        self.client.force_authenticate(user=self.tech_b_user)
+        self.client.post(reverse("bookings:booking-accept", args=[b_id]), {}, format="json")
+
+        # Reassign from Tech B back to Tech A -> Tech B loses access immediately
+        self.client.force_authenticate(user=self.support)
+        self.client.post(
+            reverse("bookings:booking-assign-technician", args=[b_id]),
+            {"technician_id": str(self.tech_a.id), "replacement_reason": "Tech B delayed in traffic"},
+            format="json",
+        )
+        self.client.force_authenticate(user=self.tech_b_user)
+        self.assertEqual(self.client.get(reverse("bookings:booking-detail", args=[b_id])).status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.force_authenticate(user=self.tech_a_user)
+        self.client.post(reverse("bookings:booking-accept", args=[b_id]), {}, format="json")
+
+        # Inspection blocked until inspection fee approved
+        sched_blocked = self.client.post(
+            reverse("bookings:booking-schedule-inspection", args=[b_id]),
+            {"inspection_scheduled_at": (timezone.now() + timedelta(hours=3)).isoformat()},
+            format="json",
+        )
+        self.assertEqual(sched_blocked.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(sched_blocked.json()["error"]["code"], "INSPECTION_FEE_APPROVAL_REQUIRED")
+
+        self.client.force_authenticate(user=self.support)
+        self.assertEqual(
+            self.client.post(reverse("bookings:booking-approve-inspection-fee", args=[b_id]), {}, format="json").status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("bookings:booking-schedule-inspection", args=[b_id]),
+                {"inspection_scheduled_at": (timezone.now() + timedelta(hours=3)).isoformat()},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+
+        # Place on Hold -> Resume -> Complete Inspection -> Estimate -> Support records WhatsApp approval -> Paid -> Admin Refund reverses earning
+        self.assertEqual(
+            self.client.post(reverse("bookings:booking-hold", args=[b_id]), {"reason": "Customer travelling"}, format="json").json()["data"]["status"],
+            BookingStatus.ON_HOLD,
+        )
+        self.assertEqual(
+            self.client.post(reverse("bookings:booking-resume", args=[b_id]), {}, format="json").json()["data"]["status"],
+            BookingStatus.INSPECTION_SCHEDULED,
+        )
+        self.assertEqual(
+            self.client.post(
+                reverse("bookings:booking-complete-inspection", args=[b_id]),
+                {"inspection_notes": "Capacitor burnt out"},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        q_resp = self.client.post(
+            reverse("quotations:quotation-list-create", args=[b_id]),
+            {
+                "labour_cost": "500.00",
+                "items": [{"name": "Motor Capacitor", "quantity": 1, "unit_price": "1000.00"}],
+                "send_immediately": True,
+                "valid_until": (timezone.now() + timedelta(hours=24)).isoformat(),
+            },
+            format="json",
+        )
+        q_id = q_resp.json()["data"]["id"]
+        app_wa = self.client.post(
+            reverse("quotations:quotation-approve", args=[b_id, q_id]),
+            {"approval_channel": "WHATSAPP", "approval_note": "Customer confirmed on WhatsApp"},
+            format="json",
+        )
+        self.assertEqual(app_wa.json()["data"]["approval_channel"], "WHATSAPP")
+
+        # Complete -> Confirm -> Pay -> Refund by Admin reverses earning
+        self.client.force_authenticate(user=self.tech_a_user)
+        self.client.post(reverse("bookings:booking-start", args=[b_id]), {}, format="json")
+        self.client.post(
+            reverse("bookings:booking-attachments", args=[b_id]),
+            {"file": self._dummy_photo(), "attachment_type": AttachmentType.AFTER_PHOTO},
+            format="multipart",
+        )
+        self.client.post(reverse("bookings:booking-complete", args=[b_id]), {}, format="json")
+
+        cust_user = User.objects.get(phone_number="+9779841000855")
+        self.client.force_authenticate(user=cust_user)
+        self.client.post(reverse("bookings:booking-confirm-completion", args=[b_id]), {}, format="json")
+        tx = self.client.post(
+            reverse("booking-payment-initiate", args=[b_id]),
+            {"payment_method": "DEMO"},
+            format="json",
+        ).json()["data"]["transaction_reference"]
+        self.client.post(
+            reverse("booking-payment-verify", args=[b_id]),
+            {"payment_method": "DEMO", "transaction_reference": tx, "outcome": "SUCCESS"},
+            format="json",
+        )
+
+        # Support CANNOT issue refunds or resolve disputes; Admin CAN
+        self.client.force_authenticate(user=self.support)
+        self.assertEqual(
+            self.client.post(
+                reverse("booking-payment-refund", args=[b_id]),
+                {"reason": "Support cannot refund"},
+                format="json",
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        self.client.force_authenticate(user=self.admin)
+        refund_resp = self.client.post(
+            reverse("booking-payment-refund", args=[b_id]),
+            {"reason": "Service failure"},
+            format="json",
+        )
+        self.assertEqual(refund_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(Booking.objects.get(pk=b_id).status, BookingStatus.REFUND_REQUIRED)
+        self.assertEqual(TechnicianEarning.objects.get(booking_id=b_id).status, EarningStatus.REVERSED)

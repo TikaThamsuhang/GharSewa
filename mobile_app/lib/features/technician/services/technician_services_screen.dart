@@ -19,6 +19,16 @@ final activeServicesCatalogProvider = FutureProvider<List<ServiceCatalogItemMode
   return ref.watch(technicianRepositoryProvider).fetchAllActiveServices();
 });
 
+final technicianSchedulesProvider =
+    FutureProvider.autoDispose<List<TechnicianScheduleModel>>((ref) {
+  return ref.watch(technicianRepositoryProvider).fetchSchedules();
+});
+
+final technicianUnavailablePeriodsProvider =
+    FutureProvider.autoDispose<List<TechnicianUnavailablePeriodModel>>((ref) {
+  return ref.watch(technicianRepositoryProvider).fetchUnavailablePeriods();
+});
+
 class TechnicianServicesAndAreasTab extends ConsumerWidget {
   const TechnicianServicesAndAreasTab({super.key});
 
@@ -86,6 +96,8 @@ class TechnicianServicesAndAreasTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(techOwnProfileProvider);
+    final schedulesAsync = ref.watch(technicianSchedulesProvider);
+    final unavailableAsync = ref.watch(technicianUnavailablePeriodsProvider);
 
     return profileAsync.when(
       loading: () => const GharSewaLoadingView(),
@@ -322,7 +334,176 @@ class TechnicianServicesAndAreasTab extends ConsumerWidget {
                   ),
                 ),
               ),
+            const SizedBox(height: AppSpacing.xl),
+            Text(
+              'Weekly Working Schedule',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontFamily: AppFontFamily.display,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            schedulesAsync.when(
+              loading: () => const LinearProgressIndicator(),
+              error: (err, _) => Text('Could not load schedule: $err'),
+              data: (schedules) {
+                const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+                final byDay = {for (final s in schedules) s.dayOfWeek: s};
+                return Column(
+                  children: List.generate(7, (day) {
+                    final sched = byDay[day];
+                    final isWorking = sched?.isWorking ?? true;
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(color: AppColors.borderSoft),
+                      ),
+                      child: SwitchListTile(
+                        dense: true,
+                        title: Text(
+                          dayNames[day],
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(sched?.shortHours ?? '09:00–18:00'),
+                        value: isWorking,
+                        onChanged: (val) async {
+                          await ref.read(technicianRepositoryProvider).saveSchedule(
+                                dayOfWeek: day,
+                                isWorking: val,
+                                startTime: sched?.startTime ?? '09:00:00',
+                                endTime: sched?.endTime ?? '18:00:00',
+                              );
+                          ref.invalidate(technicianSchedulesProvider);
+                        },
+                      ),
+                    );
+                  }),
+                );
+              },
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Text(
+                    'Leave / Unavailable Periods',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontFamily: AppFontFamily.display,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _showAddUnavailableSheet(context, ref),
+                  icon: const Icon(Icons.event_busy_outlined, size: 18),
+                  label: const Text('Add Leave'),
+                ),
+              ],
+            ),
+            unavailableAsync.when(
+              loading: () => const LinearProgressIndicator(),
+              error: (_, _) => const SizedBox.shrink(),
+              data: (periods) {
+                if (periods.isEmpty) {
+                  return const Text(
+                    'No scheduled leave or unavailable blocks.',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                  );
+                }
+                return Column(
+                  children: periods
+                      .map(
+                        (p) => Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            side: const BorderSide(color: AppColors.borderSoft),
+                          ),
+                          child: ListTile(
+                            title: Text(
+                              p.reason.isNotEmpty ? p.reason : 'Unavailable',
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text('${p.startDatetime} → ${p.endDatetime}'),
+                            trailing: IconButton(
+                              icon: const Icon(Icons.delete_outline, color: AppColors.error),
+                              onPressed: () async {
+                                await ref
+                                    .read(technicianRepositoryProvider)
+                                    .deleteUnavailablePeriod(p.id);
+                                ref.invalidate(technicianUnavailablePeriodsProvider);
+                              },
+                            ),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                );
+              },
+            ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showAddUnavailableSheet(BuildContext context, WidgetRef ref) async {
+    final reasonCtrl = TextEditingController();
+    int days = 1;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            MediaQuery.of(ctx).viewInsets.bottom + AppSpacing.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Add Unavailable / Leave Period',
+                  style: Theme.of(ctx).textTheme.headlineSmall),
+              const SizedBox(height: AppSpacing.md),
+              GharSewaTextField(controller: reasonCtrl, label: 'Reason (Optional)'),
+              const SizedBox(height: AppSpacing.sm),
+              DropdownButtonFormField<int>(
+                initialValue: days,
+                decoration: const InputDecoration(labelText: 'Duration from now'),
+                items: const [
+                  DropdownMenuItem(value: 1, child: Text('Next 24 hours')),
+                  DropdownMenuItem(value: 2, child: Text('Next 2 days')),
+                  DropdownMenuItem(value: 7, child: Text('Next 7 days')),
+                ],
+                onChanged: (v) => setSheetState(() => days = v ?? 1),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              GharSewaButton(
+                label: 'Save Unavailable Block',
+                onPressed: () async {
+                  final now = DateTime.now();
+                  await ref.read(technicianRepositoryProvider).createUnavailablePeriod(
+                        startDatetime: now,
+                        endDatetime: now.add(Duration(days: days)),
+                        reason: reasonCtrl.text.trim(),
+                      );
+                  ref.invalidate(technicianUnavailablePeriodsProvider);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                },
+              ),
+            ],
+          ),
         ),
       ),
     );

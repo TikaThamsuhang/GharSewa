@@ -14,6 +14,7 @@ import '../../../shared/widgets/gharsewa_circle_back_button.dart';
 import '../../../shared/widgets/gharsewa_loading_view.dart';
 import '../../../shared/widgets/gharsewa_text_field.dart';
 import '../../../shared/widgets/profile_avatar.dart';
+import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/urgency_badge.dart';
 import '../addresses/addresses_screen.dart';
 import '../data/customer_repository.dart';
@@ -24,12 +25,16 @@ import 'bookings_list_screen.dart';
 class CreateBookingScreen extends ConsumerStatefulWidget {
   const CreateBookingScreen({
     super.key,
-    required this.technicianId,
+    this.technicianId,
     this.initialTechnician,
-  });
+    this.serviceId,
+    this.initialService,
+  }) : assert(technicianId != null || serviceId != null);
 
-  final String technicianId;
+  final String? technicianId;
   final PublicTechnicianModel? initialTechnician;
+  final String? serviceId;
+  final ServiceItemModel? initialService;
 
   @override
   ConsumerState<CreateBookingScreen> createState() =>
@@ -41,6 +46,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
   final _problemNameCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _notesCtrl = TextEditingController();
+  final _landmarkCtrl = TextEditingController();
 
   String? _selectedServiceId;
   String? _selectedAddressId;
@@ -101,6 +107,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
     _problemNameCtrl.dispose();
     _descCtrl.dispose();
     _notesCtrl.dispose();
+    _landmarkCtrl.dispose();
     super.dispose();
   }
 
@@ -275,9 +282,16 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
     );
   }
 
-  Future<void> _submit(PublicTechnicianModel tech) async {
+  Future<void> _submit({
+    PublicTechnicianModel? tech,
+    ServiceItemModel? managedService,
+  }) async {
     if (!_formKey.currentState!.validate()) return;
-    final serviceId = _selectedServiceId ?? tech.services.firstOrNull?.serviceId;
+    final serviceId =
+        managedService?.id ??
+        widget.serviceId ??
+        _selectedServiceId ??
+        tech?.services.firstOrNull?.serviceId;
     if (serviceId == null || _selectedAddressId == null) {
       setState(() => _error = 'Please select both a service and a saved address.');
       return;
@@ -291,13 +305,14 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
     try {
       final repo = ref.read(customerRepositoryProvider);
       var booking = await repo.createBooking(
-        technicianId: tech.id,
+        technicianId: tech?.id,
         serviceId: serviceId,
         addressId: _selectedAddressId!,
         bookingType: _bookingType,
         problemName: _problemNameCtrl.text.trim(),
         description: _descCtrl.text.trim(),
         customerNotes: _notesCtrl.text.trim(),
+        locationLandmark: _landmarkCtrl.text.trim(),
         urgency: _urgency,
         preferredDatetime: _specifyPreferredTime ? _preferredDatetime : null,
         serviceLatitude: _pinLatitude,
@@ -345,10 +360,34 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
       );
     }
 
+    final isManagedMode = widget.serviceId != null && widget.technicianId == null;
+    final addressesAsync = ref.watch(customerAddressesProvider);
+
+    if (isManagedMode) {
+      final availAsync = ref.watch(serviceAvailabilityProvider(widget.serviceId!));
+      final config = ref.watch(platformConfigProvider).value ??
+          const PlatformConfigModel();
+      final svc = widget.initialService;
+      return Scaffold(
+        appBar: AppBar(
+          leadingWidth: 56,
+          leading: const GharSewaCircleBackButton(),
+          title: Text(svc?.name ?? 'Request Service'),
+        ),
+        body: _buildBookingFormBody(
+          context,
+          tech: null,
+          managedService: svc,
+          managedAvailability: availAsync,
+          supportPhone: config.supportPhone,
+          addressesAsync: addressesAsync,
+        ),
+      );
+    }
+
     final techAsync = widget.initialTechnician != null
         ? AsyncValue.data(widget.initialTechnician!)
-        : ref.watch(technicianDetailProvider(widget.technicianId));
-    final addressesAsync = ref.watch(customerAddressesProvider);
+        : ref.watch(technicianDetailProvider(widget.technicianId!));
 
     return Scaffold(
       appBar: AppBar(
@@ -359,14 +398,37 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
       body: techAsync.when(
         loading: () => const GharSewaLoadingView(),
         error: (err, _) => Center(child: Text(err.toString())),
-        data: (tech) {
-          _selectedServiceId ??= tech.services.firstOrNull?.serviceId;
-          final activeSvc = tech.services
-                  .where((s) => s.serviceId == _selectedServiceId)
-                  .firstOrNull ??
-              tech.services.firstOrNull;
+        data: (tech) => _buildBookingFormBody(
+          context,
+          tech: tech,
+          managedService: null,
+          managedAvailability: null,
+          supportPhone: '',
+          addressesAsync: addressesAsync,
+        ),
+      ),
+    );
+  }
 
-          return Column(
+  Widget _buildBookingFormBody(
+    BuildContext context, {
+    required PublicTechnicianModel? tech,
+    required ServiceItemModel? managedService,
+    required AsyncValue<ServiceAvailabilityModel>? managedAvailability,
+    required String supportPhone,
+    required AsyncValue<List<AddressModel>> addressesAsync,
+  }) {
+    if (tech != null) {
+      _selectedServiceId ??= tech.services.firstOrNull?.serviceId;
+    } else if (widget.serviceId != null) {
+      _selectedServiceId ??= widget.serviceId;
+    }
+    final activeSvc = tech == null
+        ? null
+        : (tech.services.where((s) => s.serviceId == _selectedServiceId).firstOrNull ??
+            tech.services.firstOrNull);
+
+    return Column(
             children: [
               Expanded(
                 child: SingleChildScrollView(
@@ -381,104 +443,181 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Top Service & Technician Summary Card (Making a Booking 1 style)
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: AppColors.surface,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: AppColors.borderSoft),
-                          ),
-                          child: Row(
-                            children: [
-                              SizedBox(
-                                width: 52,
-                                height: 52,
-                                child: RectangularProfilePhoto(
-                                  name: tech.fullName,
-                                  photoUrl: tech.profilePhoto,
-                                  borderRadius: 12,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                        // Top Service Summary Card (Managed vs Direct)
+                        if (tech == null) ...[
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: AppColors.borderSoft),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   children: [
-                                    Text(
-                                      activeSvc?.serviceName ?? 'Home Service',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 14.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.hearth,
+                                    Container(
+                                      width: 44,
+                                      height: 44,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primarySoft,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: const Icon(
+                                        Icons.verified_user_outlined,
+                                        color: AppColors.primary,
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
-                                    Row(
-                                      children: [
-                                        if (tech.isVerified) ...[
-                                          const Icon(
-                                            Icons.verified_rounded,
-                                            size: 13.5,
-                                            color: AppColors.success,
-                                          ),
-                                          const SizedBox(width: 4),
-                                        ],
-                                        Flexible(
-                                          child: Text(
-                                            tech.fullName,
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            managedService?.name ??
+                                                managedAvailability?.value
+                                                    ?.serviceName ??
+                                                'GHARSEWA Managed Service',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
-                                              color: AppColors.textSecondary,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.hearth,
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      activeSvc?.priceRangeLabel ?? 'Quote on request',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: AppColors.accent,
+                                          const SizedBox(height: 2),
+                                          Text(
+                                            managedService?.categoryName ??
+                                                'Assigned & coordinated by GHARSEWA Support',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ],
                                       ),
                                     ),
+                                    if (managedAvailability?.value != null) ...[
+                                      const SizedBox(width: 8),
+                                      AppStatusBadge(
+                                        status: managedAvailability!
+                                            .value!
+                                            .availabilityStatus,
+                                      ),
+                                    ],
                                   ],
                                 ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        if (tech.services.length > 1) ...[
-                          const SizedBox(height: AppSpacing.md),
-                          DropdownButtonFormField<String>(
-                            initialValue: _selectedServiceId,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Service requested',
+                                const SizedBox(height: 10),
+                                Text(
+                                  'GHARSEWA Support selects a verified specialist, coordinates price estimates, and stays in touch ($supportPhone).',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ],
                             ),
-                            items: tech.services
-                                .map(
-                                  (s) => DropdownMenuItem(
-                                    value: s.serviceId,
-                                    child: Text(
-                                      '${s.serviceName} (${s.priceRangeLabel})',
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) => setState(() => _selectedServiceId = v),
                           ),
+                        ] else ...[
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppColors.surface,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: AppColors.borderSoft),
+                            ),
+                            child: Row(
+                              children: [
+                                SizedBox(
+                                  width: 52,
+                                  height: 52,
+                                  child: RectangularProfilePhoto(
+                                    name: tech.fullName,
+                                    photoUrl: tech.profilePhoto,
+                                    borderRadius: 12,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        activeSvc?.serviceName ?? 'Home Service',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.hearth,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Row(
+                                        children: [
+                                          if (tech.isVerified) ...[
+                                            const Icon(
+                                              Icons.verified_rounded,
+                                              size: 13.5,
+                                              color: AppColors.success,
+                                            ),
+                                            const SizedBox(width: 4),
+                                          ],
+                                          Flexible(
+                                            child: Text(
+                                              tech.fullName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        activeSvc?.priceRangeLabel ??
+                                            'Price estimate on request',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.accent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (tech.services.length > 1) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            DropdownButtonFormField<String>(
+                              initialValue: _selectedServiceId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Service requested',
+                              ),
+                              items: tech.services
+                                  .map(
+                                    (s) => DropdownMenuItem(
+                                      value: s.serviceId,
+                                      child: Text(
+                                        '${s.serviceName} (${s.priceRangeLabel})',
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) =>
+                                  setState(() => _selectedServiceId = v),
+                            ),
+                          ],
                         ],
 
                         if (_error != null) ...[
@@ -522,7 +661,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Choose Quote Required or Inspection First.',
+                          'Choose Price Estimate Required or Inspection First.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: AppSpacing.sm),
@@ -530,8 +669,8 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                           children: [
                             Expanded(
                               child: _WorkflowOptionCard(
-                                title: 'Quote Required',
-                                subtitle: 'Itemized quote before repair',
+                                title: 'Price Estimate Required',
+                                subtitle: 'Itemised price estimate before repair',
                                 icon: Icons.request_quote_outlined,
                                 selected: _bookingType == 'QUOTE_REQUIRED',
                                 onTap: () =>
@@ -850,7 +989,9 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                                               ),
                                             ),
                                             Text(
-                                              'Save where ${tech.fullName} should visit in Ghorahi',
+                                              tech != null
+                                                  ? 'Save where ${tech.fullName} should visit in Ghorahi'
+                                                  : 'Save where service is needed in Ghorahi',
                                               style: Theme.of(context)
                                                   .textTheme
                                                   .bodySmall,
@@ -1036,6 +1177,14 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                         const SizedBox(height: AppSpacing.md),
 
                         GharSewaTextField(
+                          controller: _landmarkCtrl,
+                          label: 'Landmark or Directions (Optional)',
+                          hintText: 'e.g., Near Tulsipur Chowk, yellow gate on left',
+                        ),
+
+                        const SizedBox(height: AppSpacing.md),
+
+                        GharSewaTextField(
                           controller: _notesCtrl,
                           label: 'Customer Important Notes (Optional)',
                           hintText:
@@ -1142,7 +1291,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                                   Flexible(
                                     child: Text(
                                       activeSvc?.priceRangeLabel ??
-                                          'Quote / Inspection',
+                                          'Price Estimate / Inspection',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.end,
@@ -1156,11 +1305,11 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                                 ],
                               ),
                               const SizedBox(height: 6),
-                              const Row(
+                              Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Flexible(
+                                  const Flexible(
                                     child: Text(
                                       'Payment',
                                       maxLines: 1,
@@ -1171,14 +1320,16 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                                       ),
                                     ),
                                   ),
-                                  SizedBox(width: 10),
+                                  const SizedBox(width: 10),
                                   Flexible(
                                     child: Text(
-                                      'Cash after completion',
+                                      tech != null
+                                          ? 'Cash after completion'
+                                          : 'Online payment after review',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       textAlign: TextAlign.end,
-                                      style: TextStyle(
+                                      style: const TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w700,
                                         color: AppColors.primary,
@@ -1193,7 +1344,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                         const SizedBox(height: 8),
                         Center(
                           child: Text(
-                            'You only pay after confirming the final quote or completed repair.',
+                            'You only pay online after approving the price estimate and completed work.',
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
@@ -1217,16 +1368,16 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                     child: GharSewaButton(
                       label: 'Submit Booking Request',
                       isLoading: _submitting,
-                      onPressed: () => _submit(tech),
+                      onPressed: () => _submit(
+                        tech: tech,
+                        managedService: managedService,
+                      ),
                     ),
                   ),
                 ),
               ),
             ],
           );
-        },
-      ),
-    );
   }
 }
 
@@ -1359,7 +1510,9 @@ class _BookingConfirmationView extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Your request has been sent to ${booking.technicianName}. You will receive a notification once they accept and send a quote or schedule inspection.',
+                      booking.isManaged
+                          ? 'Your request for ${booking.serviceName} has been received by GHARSEWA Support. Our team will assign a verified technician and contact you with updates.'
+                          : 'Your request has been sent to ${booking.technicianName}. You will receive a notification once they accept and send a price estimate or schedule inspection.',
                       style: Theme.of(context).textTheme.bodyMedium,
                       textAlign: TextAlign.center,
                     ),

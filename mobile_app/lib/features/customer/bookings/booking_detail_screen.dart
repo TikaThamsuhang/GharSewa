@@ -16,6 +16,7 @@ import '../../../shared/widgets/status_badge.dart';
 import '../../../shared/widgets/urgency_badge.dart';
 import '../data/customer_repository.dart';
 import '../models/customer_models.dart';
+import 'online_payment_screen.dart';
 
 final bookingDetailProvider =
     FutureProvider.autoDispose.family<BookingModel, String>((ref, id) {
@@ -315,23 +316,41 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     Color fg,
     IconData icon,
   }) _statusBannerInfo(BookingModel b) {
+    final actorLabel = b.isManaged
+        ? (b.technicianName.isNotEmpty ? b.technicianName : 'Your assigned specialist')
+        : b.technicianName;
     return switch (b.status) {
       'REQUESTED' => (
-          title: 'AWAITING TECHNICIAN',
-          subtitle:
-              'Waiting for ${b.technicianName} to accept this request.',
+          title: b.isManaged ? 'RECEIVED BY GHARSEWA SUPPORT' : 'AWAITING TECHNICIAN',
+          subtitle: b.isManaged
+              ? 'GHARSEWA Support is reviewing your request and assigning a verified technician.'
+              : 'Waiting for $actorLabel to accept this request.',
           bg: AppColors.warningSoft,
           fg: AppColors.warning,
           icon: Icons.schedule_rounded,
         ),
-      'ACCEPTED' => (
+      'TECHNICIAN_ASSIGNED' || 'TECHNICIAN_DECLINED' => (
+          title: 'CONFIRMING TECHNICIAN',
+          subtitle: 'GHARSEWA Support is coordinating availability with a verified specialist.',
+          bg: AppColors.warningSoft,
+          fg: AppColors.warning,
+          icon: Icons.support_agent_outlined,
+        ),
+      'ACCEPTED' || 'TECHNICIAN_ACCEPTED' => (
           title: 'REQUEST ACCEPTED',
           subtitle: b.bookingType == 'QUOTE_REQUIRED'
-              ? '${b.technicianName} accepted and is preparing your itemized quotation.'
-              : '${b.technicianName} accepted and will schedule an on-site inspection.',
+              ? '$actorLabel accepted and a Price Estimate is being prepared.'
+              : '$actorLabel accepted and GHARSEWA Support will confirm the inspection.',
           bg: AppColors.infoSoft,
           fg: AppColors.info,
           icon: Icons.thumb_up_alt_outlined,
+        ),
+      'ESTIMATE_RECEIVED' => (
+          title: 'PRICE ESTIMATE IN REVIEW',
+          subtitle: 'GHARSEWA Support is verifying the technician price estimate before sending it to you.',
+          bg: AppColors.infoSoft,
+          fg: AppColors.info,
+          icon: Icons.receipt_long_outlined,
         ),
       'INSPECTION_SCHEDULED' => (
           title: 'INSPECTION SCHEDULED',
@@ -346,51 +365,84 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
           title: 'INSPECTION COMPLETED',
           subtitle: b.directAgreedPrice != null
               ? 'Review and approve the proposed price below to confirm work.'
-              : 'Waiting for ${b.technicianName} to send final price or quote.',
+              : 'Waiting for final price or price estimate.',
           bg: AppColors.accentSoft,
           fg: AppColors.accent,
           icon: Icons.fact_check_outlined,
         ),
-      'QUOTATION_SENT' => (
-          title: 'QUOTATION READY',
+      'QUOTATION_SENT' || 'AWAITING_CUSTOMER_APPROVAL' => (
+          title: 'PRICE ESTIMATE READY',
           subtitle:
-              'Review the itemized NPR breakdown below and approve or reject.',
+              'Review the itemised Price Estimate below and accept or decline.',
           bg: AppColors.accentSoft,
           fg: AppColors.accent,
           icon: Icons.request_quote_outlined,
         ),
       'QUOTATION_REJECTED' => (
-          title: 'QUOTATION REJECTED',
-          subtitle:
-              '${b.technicianName} may send an updated quotation version.',
+          title: 'PRICE ESTIMATE DECLINED',
+          subtitle: 'An updated price estimate will be sent after review.',
           bg: AppColors.errorSoft,
           fg: AppColors.error,
           icon: Icons.edit_note_rounded,
         ),
       'CONFIRMED' => (
           title: 'BOOKING CONFIRMED',
-          subtitle: 'Price is agreed. Technician can begin scheduled work.',
+          subtitle: b.scheduledAppointmentAt != null
+              ? 'Appointment confirmed for ${_formatDateTime(b.scheduledAppointmentAt!)}.'
+              : 'Price is agreed. Technician can begin scheduled work.',
           bg: AppColors.primarySoft,
           fg: AppColors.primary,
           icon: Icons.verified_outlined,
         ),
       'IN_PROGRESS' => (
           title: 'WORK IN PROGRESS',
-          subtitle: '${b.technicianName} has started working on this job.',
+          subtitle: '$actorLabel has started working on this job.',
           bg: AppColors.infoSoft,
           fg: AppColors.info,
           icon: Icons.construction_rounded,
         ),
+      'WORK_SUBMITTED' => (
+          title: 'WORK SUBMITTED FOR REVIEW',
+          subtitle:
+              'Review the before & after photos below and confirm completion or request rework.',
+          bg: AppColors.accentSoft,
+          fg: AppColors.accent,
+          icon: Icons.rate_review_outlined,
+        ),
+      'WORK_REJECTED' => (
+          title: 'REWORK REQUESTED',
+          subtitle: b.rejectionReason.isNotEmpty
+              ? b.rejectionReason
+              : 'You requested rework. GHARSEWA Support & the technician are notified.',
+          bg: AppColors.errorSoft,
+          fg: AppColors.error,
+          icon: Icons.build_circle_outlined,
+        ),
+      'AWAITING_PAYMENT' => (
+          title: 'AWAITING PAYMENT',
+          subtitle:
+              'Work approved! Complete online payment below to mark this booking completed.',
+          bg: AppColors.warningSoft,
+          fg: AppColors.warning,
+          icon: Icons.payment_rounded,
+        ),
       'COMPLETED' => (
-          title: b.customerConfirmedAt != null
-              ? 'COMPLETED & CONFIRMED'
-              : 'WORK MARKED COMPLETE',
-          subtitle: b.customerConfirmedAt != null
-              ? 'Completed job. Settle in cash with your technician if not already settled.'
-              : 'Confirm job completion below once satisfied with the work.',
+          title: 'COMPLETED & PAID',
+          subtitle: b.paymentSummary?.status == 'PAID'
+              ? 'Verified payment recorded. View your payment receipt below.'
+              : 'Completed job recorded in your history.',
           bg: AppColors.successSoft,
           fg: AppColors.success,
           icon: Icons.check_circle_outline_rounded,
+        ),
+      'ON_HOLD' => (
+          title: 'BOOKING ON HOLD',
+          subtitle: b.onHoldReason.isNotEmpty
+              ? b.onHoldReason
+              : 'GHARSEWA Support temporarily placed this booking on hold.',
+          bg: AppColors.surfaceSoft,
+          fg: AppColors.textSecondary,
+          icon: Icons.pause_circle_outline_rounded,
         ),
       'DISPUTED' => (
           title: 'DISPUTE UNDER REVIEW',
@@ -411,13 +463,13 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
           icon: Icons.block_rounded,
         ),
       _ => (
-          title: 'CANCELLED',
+          title: b.status.replaceAll('_', ' '),
           subtitle: b.cancellationReason.isNotEmpty
               ? b.cancellationReason
-              : 'This booking was cancelled.',
+              : 'See booking timeline below.',
           bg: AppColors.surfaceSoft,
           fg: AppColors.textSecondary,
-          icon: Icons.cancel_outlined,
+          icon: Icons.info_outline_rounded,
         ),
     };
   }
@@ -446,15 +498,23 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
         data: (b) {
           final isCancellable = {
             'REQUESTED',
+            'TECHNICIAN_ASSIGNED',
+            'TECHNICIAN_ACCEPTED',
+            'TECHNICIAN_DECLINED',
             'ACCEPTED',
             'INSPECTION_SCHEDULED',
             'INSPECTION_COMPLETED',
+            'ESTIMATE_RECEIVED',
+            'AWAITING_CUSTOMER_APPROVAL',
             'QUOTATION_SENT',
             'QUOTATION_REJECTED',
             'CONFIRMED',
+            'ON_HOLD',
           }.contains(b.status);
 
           final canDispute = b.status == 'IN_PROGRESS' ||
+              b.status == 'WORK_SUBMITTED' ||
+              b.status == 'WORK_REJECTED' ||
               (b.status == 'COMPLETED' && b.customerConfirmedAt == null);
 
           final banner = _statusBannerInfo(b);
@@ -534,13 +594,23 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                     children: [
                       Row(
                         children: [
-                          ProfileAvatar(
-                            name: b.technicianName.isNotEmpty
-                                ? b.technicianName
-                                : 'Assigned Pro',
-                            photoUrl: b.technicianPhoto,
-                            radius: 24,
-                          ),
+                          if (b.isManaged)
+                            CircleAvatar(
+                              radius: 24,
+                              backgroundColor: AppColors.primarySoft,
+                              child: const Icon(
+                                Icons.verified_user_outlined,
+                                color: AppColors.primary,
+                              ),
+                            )
+                          else
+                            ProfileAvatar(
+                              name: b.technicianName.isNotEmpty
+                                  ? b.technicianName
+                                  : 'Assigned Pro',
+                              photoUrl: b.technicianPhoto,
+                              radius: 24,
+                            ),
                           const SizedBox(width: 12),
                           Expanded(
                             child: Column(
@@ -556,7 +626,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                 const SizedBox(height: 2),
                                 Row(
                                   children: [
-                                    if (b.technicianVerified) ...[
+                                    if (b.technicianVerified || b.isManaged) ...[
                                       const Icon(
                                         Icons.verified_rounded,
                                         size: 13.5,
@@ -566,7 +636,11 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                     ],
                                     Flexible(
                                       child: Text(
-                                        b.technicianName,
+                                        b.isManaged
+                                            ? (b.technicianName.isNotEmpty
+                                                ? b.technicianName
+                                                : 'Coordinated by GHARSEWA Support')
+                                            : b.technicianName,
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
@@ -638,7 +712,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                           SizedBox(width: 10),
                           Flexible(
                             child: Text(
-                              'Cash after completion',
+                              'Online payment via GHARSEWA',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textAlign: TextAlign.end,
@@ -707,6 +781,20 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                         'Address',
                         '${b.address.label} — ${b.address.fullLine}',
                       ),
+                      if (b.locationLandmark.trim().isNotEmpty)
+                        _detailRow('Landmark', b.locationLandmark),
+                      if (b.scheduledAppointmentAt != null)
+                        _detailRow(
+                          'Appointment',
+                          _formatDateTime(b.scheduledAppointmentAt!),
+                        ),
+                      if (b.inspectionFee != null)
+                        _detailRow(
+                          'Inspection Fee',
+                          b.inspectionFeeApprovedAt != null
+                              ? 'NPR ${b.inspectionFee} (Approved)'
+                              : 'NPR ${b.inspectionFee} (Pending approval)',
+                        ),
                       if (b.description.trim().isNotEmpty)
                         _detailRow('Problem Description', b.description),
                       if (b.customerNotes.trim().isNotEmpty)
@@ -734,6 +822,22 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                   CustomerProblemPhotosSection(photos: b.customerPhotos),
                 ],
 
+                if (b.inspectionFee != null && b.inspectionFeeApprovedAt == null &&
+                    {'TECHNICIAN_ASSIGNED', 'TECHNICIAN_ACCEPTED', 'ACCEPTED', 'INSPECTION_SCHEDULED'}
+                        .contains(b.status)) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  GharSewaButton(
+                    label: 'Approve Inspection Fee (NPR ${b.inspectionFee})',
+                    icon: Icons.check_circle_outline,
+                    isLoading: _busy,
+                    onPressed: () => _runAction(
+                      () => ref
+                          .read(customerRepositoryProvider)
+                          .approveInspectionFee(b.id),
+                      'Inspection fee approved.',
+                    ),
+                  ),
+                ],
                 // Direct Price Agreement Card (INSPECTION_FIRST)
                 if (b.directAgreedPrice != null) ...[
                   const SizedBox(height: AppSpacing.lg),
@@ -802,6 +906,8 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                 if (b.beforePhotos.isNotEmpty ||
                     b.afterPhotos.isNotEmpty ||
                     b.status == 'IN_PROGRESS' ||
+                    b.status == 'WORK_SUBMITTED' ||
+                    b.status == 'AWAITING_PAYMENT' ||
                     b.status == 'COMPLETED' ||
                     b.status == 'DISPUTED') ...[
                   const SizedBox(height: AppSpacing.xl),
@@ -812,13 +918,103 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                   ),
                 ],
 
-                // Quotations Breakdown Section
+                // Payment & Receipt Section
+                if (b.status == 'AWAITING_PAYMENT' || b.paymentSummary != null) ...[
+                  const SizedBox(height: AppSpacing.xl),
+                  Text('Payment', style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: AppSpacing.sm),
+                  Container(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: b.paymentSummary?.status == 'PAID'
+                            ? AppColors.success.withValues(alpha: 0.35)
+                            : AppColors.borderSoft,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              b.paymentSummary?.status == 'PAID'
+                                  ? 'Payment Receipt'
+                                  : 'Online Payment',
+                              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    color: AppColors.hearth,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                            ),
+                            AppStatusBadge(
+                              status: b.paymentSummary?.status ?? 'PENDING',
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        _detailRow('Booking Ref', _shortRef(b.id)),
+                        _detailRow('Service', b.serviceName),
+                        _detailRow(
+                          b.paymentSummary?.status == 'PAID'
+                              ? 'Amount Paid'
+                              : 'Amount to Pay',
+                          'NPR ${b.paymentSummary?.amount ?? b.finalPrice ?? '0.00'}',
+                        ),
+                        _detailRow(
+                          'Payment Method',
+                          b.paymentSummary?.methodLabel ?? 'Demo Payment (Online)',
+                        ),
+                        if ((b.paymentSummary?.transactionReference ?? '').isNotEmpty)
+                          _detailRow(
+                            'Transaction Ref',
+                            b.paymentSummary!.transactionReference,
+                          ),
+                        if ((b.paymentSummary?.paidAt ?? '').isNotEmpty)
+                          _detailRow(
+                            'Payment Date',
+                            _formatDateTime(b.paymentSummary!.paidAt!),
+                          ),
+                        if ((b.paymentSummary?.failureReason ?? '').isNotEmpty)
+                          _detailRow(
+                            'Note',
+                            b.paymentSummary!.failureReason,
+                          ),
+                        if (b.status == 'AWAITING_PAYMENT') ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          GharSewaButton(
+                            label: 'Pay Now',
+                            icon: Icons.payment_rounded,
+                            isLoading: _busy,
+                            onPressed: () async {
+                              final paid = await Navigator.of(context).push<bool>(
+                                MaterialPageRoute<bool>(
+                                  builder: (_) => OnlinePaymentScreen(
+                                    bookingId: b.id,
+                                    initialBooking: b,
+                                  ),
+                                ),
+                              );
+                              if (paid == true && mounted) {
+                                await _refreshAll();
+                              }
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+
+                // Price Estimates Breakdown Section
                 const SizedBox(height: AppSpacing.xl),
-                Text('Quotations', style: Theme.of(context).textTheme.titleLarge),
+                Text('Price Estimates', style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: AppSpacing.sm),
                 quotesAsync.when(
                   loading: () => const LinearProgressIndicator(),
-                  error: (err, _) => Text('Error loading quotations: $err'),
+                  error: (err, _) => Text('Error loading price estimates: $err'),
                   data: (quotes) {
                     if (quotes.isEmpty) {
                       return Container(
@@ -828,11 +1024,12 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Text(
-                          'No quotations submitted yet.',
+                          'No price estimates received yet.',
                           style: TextStyle(color: AppColors.textSecondary),
                         ),
                       );
                     }
+                    final latestId = quotes.first.id;
                     return Column(
                       children: quotes
                           .map(
@@ -854,7 +1051,9 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                       children: [
                                         Expanded(
                                           child: Text(
-                                            'Quotation v${q.version}',
+                                            q.id == latestId && quotes.length > 1
+                                                ? 'Price Estimate v${q.version} (Latest)'
+                                                : 'Price Estimate v${q.version}',
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .titleMedium
@@ -918,7 +1117,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                               Padding(
                                                 padding: const EdgeInsets.only(top: 2),
                                                 child: Text(
-                                                  'Qty ${item.quantity % 1 == 0 ? item.quantity.toInt() : item.quantity} × NPR ${item.unitPrice}',
+                                                  'Qty ${item.quantityDisplay} × NPR ${item.unitPrice}',
                                                   style: const TextStyle(
                                                     fontSize: 11.5,
                                                     color: AppColors.textSubtle,
@@ -933,42 +1132,58 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                       const SizedBox(height: AppSpacing.sm),
                                       Text(q.description),
                                     ],
+                                    if (q.validUntil.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Estimate Validity: ${_formatDateTime(q.validUntil)}',
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.textSubtle,
+                                        ),
+                                      ),
+                                    ],
                                     const Divider(
                                       height: AppSpacing.lg,
                                       color: AppColors.borderSoft,
                                     ),
-                                    _costRow('Labour Cost', q.labourCost),
+                                    _costRow('Labour Charge', q.labourCost),
                                     _costRow('Material Cost', q.materialCost),
-                                    _costRow('Additional Cost', q.additionalCost),
+                                    _costRow(
+                                      q.additionalChargeDescription.isNotEmpty
+                                          ? 'Additional (${q.additionalChargeDescription})'
+                                          : 'Additional Charges',
+                                      q.additionalCost,
+                                    ),
                                     const Divider(
                                       height: AppSpacing.md,
                                       color: AppColors.borderSoft,
                                     ),
                                     _costRow(
-                                      'Total Amount',
+                                      'Estimated Amount',
                                       q.totalAmount,
                                       bold: true,
                                     ),
                                     if (q.status == 'PENDING' &&
-                                        b.status == 'QUOTATION_SENT') ...[
+                                        (b.status == 'QUOTATION_SENT' ||
+                                            b.status == 'AWAITING_CUSTOMER_APPROVAL')) ...[
                                       const SizedBox(height: AppSpacing.md),
                                       Row(
                                         children: [
                                           Expanded(
                                             child: GharSewaButton(
-                                              label: 'Reject',
+                                              label: 'Decline Price Estimate',
                                               variant:
                                                   GharSewaButtonVariant.danger,
                                               isLoading: _busy,
                                               onPressed: () async {
                                                 final reason =
                                                     await _showReasonSheet(
-                                                  title: 'Reject quotation',
+                                                  title: 'Decline Price Estimate',
                                                   subtitle:
                                                       'Tell the technician what needs adjustment (optional).',
                                                   hint:
                                                       'e.g. Material cost seems higher than expected',
-                                                  submitLabel: 'Confirm Reject',
+                                                  submitLabel: 'Confirm Decline',
                                                   requiredReason: false,
                                                 );
                                                 if (reason != null) {
@@ -982,7 +1197,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                                           q.id,
                                                           reason,
                                                         ),
-                                                    'Quotation rejected. Technician can submit a revised quote.',
+                                                    'Price estimate declined. Technician can send an updated price estimate.',
                                                   );
                                                 }
                                               },
@@ -991,7 +1206,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                           const SizedBox(width: AppSpacing.md),
                                           Expanded(
                                             child: GharSewaButton(
-                                              label: 'Approve',
+                                              label: 'Accept Price Estimate',
                                               isLoading: _busy,
                                               onPressed: () => _runAction(
                                                 () => ref
@@ -1002,7 +1217,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                                       b.id,
                                                       q.id,
                                                     ),
-                                                'Quotation approved! Booking confirmed.',
+                                                'Price estimate approved! Booking confirmed.',
                                               ),
                                             ),
                                           ),
@@ -1021,16 +1236,39 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
 
                 // Customer Workflow Actions
                 const SizedBox(height: AppSpacing.md),
-                if (b.status == 'COMPLETED' && b.customerConfirmedAt == null) ...[
+                if (b.status == 'WORK_SUBMITTED') ...[
                   GharSewaButton(
-                    label: 'Confirm Job Completion',
+                    label: 'Confirm Work & Proceed to Payment',
                     isLoading: _busy,
                     onPressed: () => _runAction(
                       () => ref
                           .read(customerRepositoryProvider)
                           .confirmCompletion(b.id),
-                      'Job completion confirmed!',
+                      'Work confirmed! Proceed with online payment below.',
                     ),
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  GharSewaButton(
+                    label: 'Request Rework',
+                    variant: GharSewaButtonVariant.danger,
+                    isLoading: _busy,
+                    onPressed: () async {
+                      final reason = await _showReasonSheet(
+                        title: 'Request Rework',
+                        subtitle:
+                            'Describe what still needs to be fixed so Support and the technician can address it.',
+                        hint: 'e.g. Joint is still dripping slightly',
+                        submitLabel: 'Submit Rework Request',
+                      );
+                      if (reason != null && reason.isNotEmpty) {
+                        await _runAction(
+                          () => ref
+                              .read(customerRepositoryProvider)
+                              .rejectWork(b.id, reason),
+                          'Rework request recorded.',
+                        );
+                      }
+                    },
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],

@@ -171,3 +171,63 @@ class TechnicianServiceArea(TimeStampedModel):
     def __str__(self) -> str:
         ward = f" Ward {self.ward_number}" if self.ward_number else ""
         return f"{self.city}{ward}, {self.district}"
+
+
+class DayOfWeek(models.IntegerChoices):
+    MONDAY = 0, "Monday"
+    TUESDAY = 1, "Tuesday"
+    WEDNESDAY = 2, "Wednesday"
+    THURSDAY = 3, "Thursday"
+    FRIDAY = 4, "Friday"
+    SATURDAY = 5, "Saturday"
+    SUNDAY = 6, "Sunday"
+
+
+class TechnicianWorkingSchedule(TimeStampedModel):
+    """Weekly working hours per day of week for a technician."""
+
+    technician = models.ForeignKey(
+        TechnicianProfile,
+        on_delete=models.CASCADE,
+        related_name="working_schedules",
+    )
+    day_of_week = models.PositiveSmallIntegerField(choices=DayOfWeek.choices)
+    is_working = models.BooleanField(default=True)
+    start_time = models.TimeField(default="08:00:00")
+    end_time = models.TimeField(default="18:00:00")
+
+    class Meta:
+        db_table = "technician_working_schedules"
+        ordering = ["day_of_week"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["technician", "day_of_week"],
+                name="unique_schedule_day_per_technician",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.technician_id} day={self.day_of_week} ({self.start_time}-{self.end_time})"
+
+
+class TechnicianUnavailablePeriod(TimeStampedModel):
+    """Scheduled leave or unavailable block for a technician."""
+
+    technician = models.ForeignKey(
+        TechnicianProfile,
+        on_delete=models.CASCADE,
+        related_name="unavailable_periods",
+    )
+    start_datetime = models.DateTimeField()
+    end_datetime = models.DateTimeField()
+    reason = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        db_table = "technician_unavailable_periods"
+        ordering = ["-start_datetime"]
+        indexes = [
+            models.Index(fields=["technician", "start_datetime", "end_datetime"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.technician_id} unavailable {self.start_datetime}..{self.end_datetime}"

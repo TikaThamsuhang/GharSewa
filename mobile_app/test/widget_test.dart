@@ -12,6 +12,7 @@ import 'package:gharsewa_app/core/networking/api_client.dart';
 import 'package:gharsewa_app/core/networking/api_exception.dart';
 import 'package:gharsewa_app/core/storage/token_storage.dart';
 import 'package:gharsewa_app/core/theme/app_theme.dart';
+import 'package:gharsewa_app/features/admin/presentation/admin_dashboard_screen.dart';
 import 'package:gharsewa_app/features/authentication/data/auth_repository.dart';
 import 'package:gharsewa_app/features/authentication/presentation/auth_controller.dart';
 import 'package:gharsewa_app/features/authentication/presentation/login_screen.dart';
@@ -21,6 +22,7 @@ import 'package:gharsewa_app/features/customer/addresses/addresses_screen.dart';
 import 'package:gharsewa_app/features/customer/bookings/booking_detail_screen.dart';
 import 'package:gharsewa_app/features/customer/bookings/bookings_list_screen.dart';
 import 'package:gharsewa_app/features/customer/bookings/create_booking_screen.dart';
+import 'package:gharsewa_app/features/customer/bookings/online_payment_screen.dart';
 import 'package:gharsewa_app/features/customer/data/customer_repository.dart';
 import 'package:gharsewa_app/features/customer/home/categories_list_screen.dart';
 import 'package:gharsewa_app/features/customer/home/customer_home_screen.dart';
@@ -28,6 +30,8 @@ import 'package:gharsewa_app/features/customer/models/customer_models.dart';
 import 'package:gharsewa_app/features/customer/notifications/notifications_screen.dart';
 import 'package:gharsewa_app/features/customer/service_search/technician_search_screen.dart';
 import 'package:gharsewa_app/features/customer/technician_profiles/technician_profile_screen.dart';
+import 'package:gharsewa_app/features/support/data/support_admin_repository.dart';
+import 'package:gharsewa_app/features/support/presentation/support_dashboard_screen.dart';
 import 'package:gharsewa_app/features/technician/dashboard/technician_dashboard_screen.dart';
 import 'package:gharsewa_app/features/technician/data/technician_repository.dart';
 import 'package:gharsewa_app/features/technician/earnings/technician_earnings_screen.dart';
@@ -94,13 +98,14 @@ class _FakeBookingCustomerRepository extends CustomerRepository {
 
   @override
   Future<BookingModel> createBooking({
-    required String technicianId,
+    String? technicianId,
     required String serviceId,
     required String addressId,
     required String bookingType,
     String problemName = '',
     String description = '',
     String customerNotes = '',
+    String locationLandmark = '',
     String urgency = 'NORMAL',
     DateTime? preferredDatetime,
     double? serviceLatitude,
@@ -110,7 +115,7 @@ class _FakeBookingCustomerRepository extends CustomerRepository {
       id: 'b-new',
       bookingType: bookingType,
       status: 'REQUESTED',
-      technicianId: technicianId,
+      technicianId: technicianId ?? '',
       technicianName: 'Ramesh Tharu',
       technicianVerified: true,
       serviceName: 'Pipe Leak Repair',
@@ -295,19 +300,19 @@ void main() {
 
     expect(find.text('Pipe Leak Repair'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Quotation v1'),
+      find.text('Price Estimate v1'),
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Quotation v1'), findsOneWidget);
+    expect(find.text('Price Estimate v1'), findsOneWidget);
     expect(find.text('NPR 1250.00'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Approve'),
+      find.text('Accept Price Estimate'),
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Approve'), findsOneWidget);
-    expect(find.text('Reject'), findsOneWidget);
+    expect(find.text('Accept Price Estimate'), findsOneWidget);
+    expect(find.text('Decline Price Estimate'), findsOneWidget);
   });
 
   testWidgets('Reusable badges and AsyncStateView retry work properly', (tester) async {
@@ -400,7 +405,7 @@ void main() {
 
     expect(find.text('AC Servicing & Cleaning'), findsOneWidget);
     expect(find.text('Propose Direct Price Agreement'), findsOneWidget);
-    expect(find.text('Submit Itemized Quotation'), findsOneWidget);
+    expect(find.text('Create Price Estimate'), findsOneWidget);
   });
 
   testWidgets('CustomerHomeScreen Screen 1 renders cleanly on compact 360dp phone with 1.2x text scale', (tester) async {
@@ -497,6 +502,13 @@ void main() {
       ProviderScope(
         overrides: [
           tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          platformConfigProvider.overrideWith(
+            (ref) async => const PlatformConfigModel(
+              activeBusinessModel: 'DIRECT',
+              managedServicesEnabled: false,
+              directMarketplaceEnabled: true,
+            ),
+          ),
           authControllerProvider.overrideWith(
             () => _FakeAuthController(
               const AuthState(status: AuthStatus.authenticated, user: guestOrCustomerUser),
@@ -597,6 +609,19 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(
+              const AuthState(status: AuthStatus.unauthenticated),
+            ),
+          ),
+          platformConfigProvider.overrideWith(
+            (ref) async => const PlatformConfigModel(
+              activeBusinessModel: 'DIRECT',
+              managedServicesEnabled: false,
+              directMarketplaceEnabled: true,
+            ),
+          ),
           searchCategoriesProvider.overrideWith((ref) async => categories),
           verifiedTechniciansProvider(const TechnicianSearchParams()).overrideWith((ref) async => [tech]),
         ],
@@ -781,7 +806,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Booking Type'), findsOneWidget);
-    expect(find.text('Quote Required'), findsOneWidget);
+    expect(find.text('Price Estimate Required'), findsOneWidget);
     expect(find.text('Inspection First'), findsOneWidget);
     expect(find.text('Urgency'), findsOneWidget);
     expect(find.text('Add Photos of the Problem'), findsWidgets);
@@ -927,7 +952,7 @@ void main() {
 
     await tester.pumpAndSettle();
 
-    expect(find.text('QUOTATION READY'), findsOneWidget);
+    expect(find.text('PRICE ESTIMATE READY'), findsOneWidget);
     expect(find.text('BOOKING DETAILS'), findsOneWidget);
 
     await tester.scrollUntilVisible(
@@ -1047,6 +1072,13 @@ void main() {
       ProviderScope(
         overrides: [
           tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          platformConfigProvider.overrideWith(
+            (ref) async => const PlatformConfigModel(
+              activeBusinessModel: 'DIRECT',
+              managedServicesEnabled: false,
+              directMarketplaceEnabled: true,
+            ),
+          ),
           authControllerProvider.overrideWith(
             () => _FakeAuthController(const AuthState(status: AuthStatus.authenticated, user: user)),
           ),
@@ -1163,6 +1195,13 @@ void main() {
       ProviderScope(
         overrides: [
           tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          platformConfigProvider.overrideWith(
+            (ref) async => const PlatformConfigModel(
+              activeBusinessModel: 'DIRECT',
+              managedServicesEnabled: false,
+              directMarketplaceEnabled: true,
+            ),
+          ),
           authControllerProvider.overrideWith(
             () => _FakeAuthController(const AuthState(status: AuthStatus.authenticated, user: techUser)),
           ),
@@ -1217,6 +1256,13 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          platformConfigProvider.overrideWith(
+            (ref) async => const PlatformConfigModel(
+              activeBusinessModel: 'DIRECT',
+              managedServicesEnabled: false,
+              directMarketplaceEnabled: true,
+            ),
+          ),
           technicianEarningsProvider.overrideWith((ref) async => records),
         ],
         child: MaterialApp(
@@ -1610,6 +1656,13 @@ void main() {
       ProviderScope(
         overrides: [
           tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          platformConfigProvider.overrideWith(
+            (ref) async => const PlatformConfigModel(
+              activeBusinessModel: 'DIRECT',
+              managedServicesEnabled: false,
+              directMarketplaceEnabled: true,
+            ),
+          ),
           authControllerProvider.overrideWith(
             () => _FakeAuthController(const AuthState(status: AuthStatus.authenticated, user: custUser)),
           ),
@@ -1797,7 +1850,7 @@ void main() {
     expect(parsedBooking.urgency, 'HIGH');
     expect(parsedBooking.preferredDatetime, isNull);
     expect(parsedBooking.serviceLatitude, 28.045);
-    expect(parsedBooking.bookingTypeLabel, 'Quote Required');
+    expect(parsedBooking.bookingTypeLabel, 'Price Estimate Required');
     expect(formatPreferredSchedule(parsedBooking.preferredDatetime), 'Not specified');
 
     final parsedQuote = QuotationModel.fromJson({
@@ -1911,78 +1964,104 @@ void main() {
     expect(find.text('Call before arriving'), findsOneWidget);
 
     await tester.scrollUntilVisible(
-      find.text('Submit Itemized Quotation'),
+      find.text('Create Price Estimate'),
       150,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(find.text('Submit Itemized Quotation'));
+    await tester.tap(find.text('Create Price Estimate'));
     await tester.pumpAndSettle();
 
-    // Fill Item 1 & Labour, leave Optional Message / Note empty
+    // Dedicated full-screen Create Price Estimate page with multiple items
+    expect(find.text('Itemised Price Breakdown'), findsOneWidget);
     await tester.enterText(
-      find.widgetWithText(TextField, 'Item Name'),
-      'PVC Valve',
+      find.widgetWithText(TextField, 'Item Name').first,
+      'PVC Pipe',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Item Description (optional)'),
-      'Brass 1-inch valve',
+      find.widgetWithText(TextField, 'Item Description (optional)').first,
+      'Heavy duty',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Qty'),
+      find.widgetWithText(TextField, 'Quantity').first,
       '2',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Unit Price (NPR)'),
-      '350',
+      find.widgetWithText(TextField, 'Unit Price (NPR)').first,
+      '150',
+    );
+    await tester.pumpAndSettle();
+
+    // Add second item
+    await tester.tap(find.text('Add Item'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Item Name').last,
+      'Connector',
     );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Labour / Service Charge (NPR, optional)'),
+      find.widgetWithText(TextField, 'Quantity').last,
+      '3',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Unit Price (NPR)').last,
+      '50',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.widgetWithText(TextField, 'Labour / Service Charge (NPR)'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Labour / Service Charge (NPR)'),
       '300',
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Send Quotation'));
+    await tester.tap(find.text('Review Price Estimate'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Are you sure you want to send this quotation?'), findsOneWidget);
+    // Dedicated Review Price Estimate page
     expect(
-      find.descendant(
-        of: find.byType(AlertDialog).last,
-        matching: find.text('PVC Valve'),
-      ),
+      find.text('Are you sure you want to send this price estimate to the customer?'),
       findsOneWidget,
     );
-    expect(
-      find.descendant(
-        of: find.byType(AlertDialog).last,
-        matching: find.text('Brass 1-inch valve'),
-      ),
-      findsOneWidget,
-    );
-    expect(find.text('NPR 700.00'), findsWidgets);
-    expect(find.text('NPR 300.00'), findsOneWidget);
-    expect(find.text('NPR 1000.00'), findsOneWidget);
+    expect(find.text('PVC Pipe'), findsOneWidget);
+    expect(find.text('Connector'), findsOneWidget);
+    expect(find.text('NPR 300.00'), findsWidgets);
+    expect(find.text('NPR 150.00'), findsOneWidget);
+    expect(find.text('NPR 750.00'), findsOneWidget);
     expect(fakeRepo.submitCalls, 0);
 
-    // Cancel confirmation and verify values remain on form
-    await tester.tap(find.text('Cancel').last);
+    // Go Back preserves all entered form data
+    await tester.tap(find.text('Go Back'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Are you sure you want to send this quotation?'), findsNothing);
-    expect(find.text('PVC Valve'), findsWidgets);
-    expect(find.text('350'), findsOneWidget);
+    expect(find.text('Create Price Estimate'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('PVC Pipe'),
+      -150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('PVC Pipe'), findsOneWidget);
     expect(fakeRepo.submitCalls, 0);
 
-    // Edit labour to 500 and confirm submission with empty optional message
+    // Edit labour to 500 -> automatic recalculation -> Confirm & Send with empty message
+    await tester.scrollUntilVisible(
+      find.widgetWithText(TextField, 'Labour / Service Charge (NPR)'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.enterText(
-      find.widgetWithText(TextField, 'Labour / Service Charge (NPR, optional)'),
+      find.widgetWithText(TextField, 'Labour / Service Charge (NPR)'),
       '500',
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Send Quotation'));
+    await tester.tap(find.text('Review Price Estimate'));
     await tester.pumpAndSettle();
-    expect(find.text('NPR 1200.00'), findsOneWidget);
+    expect(find.text('NPR 950.00'), findsOneWidget);
 
     await tester.tap(find.text('Confirm & Send'));
     await tester.pumpAndSettle();
@@ -1990,9 +2069,128 @@ void main() {
     expect(fakeRepo.submitCalls, 1);
     expect(fakeRepo.lastDescription, '');
     expect(fakeRepo.lastLabourCost, '500.00');
-    expect(fakeRepo.lastMaterialCost, '700.00');
-    expect(fakeRepo.lastItems.length, 1);
-    expect(find.text('Quotation sent to customer!'), findsOneWidget);
+    expect(fakeRepo.lastMaterialCost, '450.00');
+    expect(fakeRepo.lastItems.length, 2);
+    expect(find.text('Price estimate sent to customer!'), findsOneWidget);
+  });
+
+  testWidgets('OnlinePaymentScreen handles Demo Mode success, failure, cancel, receipt, and production block', (tester) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final payRepo = _FakePaymentCustomerRepository(ApiClient(_FakeTokenStorage()));
+    const awaitingBooking = BookingModel(
+      id: 'b-pay-1',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'AWAITING_PAYMENT',
+      customerName: 'Sita Pun',
+      technicianId: 'tech-1',
+      technicianName: 'Hari Oli',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      problemName: 'Kitchen Pipe Burst',
+      address: AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      finalPrice: '950.00',
+      customerConfirmedAt: '2026-12-08T10:00:00Z',
+      createdAt: '2026-12-08T08:00:00Z',
+    );
+
+    // 1. Customer BookingDetailScreen shows Pay Now in AWAITING_PAYMENT
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customerRepositoryProvider.overrideWithValue(payRepo),
+          bookingDetailProvider('b-pay-1').overrideWith((ref) async => awaitingBooking),
+          bookingQuotationsProvider('b-pay-1').overrideWith((ref) async => const []),
+          bookingHistoryProvider('b-pay-1').overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const BookingDetailScreen(bookingId: 'b-pay-1'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('AWAITING PAYMENT'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Pay Now'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Pay Now'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pay Now'));
+    await tester.pumpAndSettle();
+
+    // OnlinePaymentScreen in Demo Mode
+    expect(find.text('Demo Mode – No Real Money Will Be Charged.'), findsOneWidget);
+    expect(find.text('Amount to Pay: NPR 950.00'), findsOneWidget);
+
+    // Failed demo payment keeps booking incomplete and allows retry
+    await tester.tap(find.text('Start Demo Checkout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simulate Failed Payment'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Booking remains incomplete'), findsOneWidget);
+    expect(payRepo.verifyCalls, 1);
+    expect(payRepo.lastOutcome, 'FAILED');
+
+    // Cancel demo payment keeps booking incomplete
+    await tester.tap(find.text('Start Demo Checkout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel Payment'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Payment was cancelled'), findsOneWidget);
+    expect(payRepo.verifyCalls, 2);
+    expect(payRepo.lastOutcome, 'CANCELLED');
+
+    // Success demo payment verifies on backend & shows receipt
+    await tester.tap(find.text('Start Demo Checkout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm Demo Payment (Success)'));
+    await tester.pumpAndSettle();
+    expect(payRepo.verifyCalls, 3);
+    expect(payRepo.lastOutcome, 'SUCCESS');
+    expect(find.text('Payment Verified & Completed'), findsOneWidget);
+    expect(find.text('PAYMENT RECEIPT'), findsOneWidget);
+    expect(find.text('Demo Payment'), findsOneWidget);
+    expect(find.text('PAID'), findsOneWidget);
+
+    // Production mode disables Demo payment checkout
+    payRepo.demoEnabled = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('prod-pay-scope'),
+        overrides: [
+          customerRepositoryProvider.overrideWithValue(payRepo),
+          bookingDetailProvider('b-pay-1').overrideWith((ref) async => awaitingBooking),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const OnlinePaymentScreen(
+            bookingId: 'b-pay-1',
+            initialBooking: awaitingBooking,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Start Demo Checkout'), findsNothing);
+    expect(find.textContaining('Demo payments are disabled'), findsOneWidget);
   });
 
   testWidgets('BookingDetailScreen renders Problem Name, Urgency, Important Notes, and Problem Photos', (tester) async {
@@ -2057,6 +2255,274 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(find.text('Customer Problem Photos'), findsOneWidget);
+  });
+
+  testWidgets('Managed mode hides technician identity on Home and shows aggregate Service availability', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const categories = [
+      ServiceCategoryModel(id: 'c1', name: 'Plumbing', slug: 'plumbing', description: 'Pipes'),
+    ];
+    const services = [
+      ServiceItemModel(
+        id: 'svc-1',
+        categoryId: 'c1',
+        categoryName: 'Plumbing',
+        categorySlug: 'plumbing',
+        name: 'Tap & Sink Repair',
+        slug: 'tap-sink-repair',
+        description: 'Fix leaking taps safely',
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          tokenStorageProvider.overrideWithValue(_FakeTokenStorage()),
+          platformConfigProvider.overrideWith(
+            (ref) async => const PlatformConfigModel(
+              activeBusinessModel: 'MANAGED',
+              managedServicesEnabled: true,
+              directMarketplaceEnabled: false,
+              supportPhone: '+977-9800000000',
+              supportWhatsapp: '+977-9800000000',
+            ),
+          ),
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(
+              const AuthState(status: AuthStatus.unauthenticated),
+            ),
+          ),
+          customerCategoriesProvider.overrideWith((ref) async => categories),
+          searchCategoriesProvider.overrideWith((ref) async => categories),
+          searchServicesProvider(const ServiceSearchParams()).overrideWith((ref) async => services),
+          serviceAvailabilityProvider('svc-1').overrideWith(
+            (ref) async => const ServiceAvailabilityModel(
+              serviceId: 'svc-1',
+              serviceName: 'Tap & Sink Repair',
+              availabilityStatus: 'AVAILABLE',
+              availableTechnicianCount: 3,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const Scaffold(body: TechnicianSearchView()),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tap & Sink Repair'), findsOneWidget);
+    expect(find.text('Available'), findsOneWidget);
+    expect(find.text('Request Service →'), findsOneWidget);
+    expect(find.text('Featured technicians'), findsNothing);
+    expect(find.text('Available now'), findsNothing);
+  });
+
+  testWidgets('TechnicianEarningsScreen displays 5% commission and weekly payout batches in Managed mode', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const bundle = TechnicianEarningsBundle(
+      grossTotal: '2000.00',
+      commissionTotal: '100.00',
+      netTotal: '1900.00',
+      availableNetTotal: '0.00',
+      includedInPayoutNetTotal: '0.00',
+      paidNetTotal: '1900.00',
+      results: [
+        TechnicianEarningModel(
+          id: 'e-1',
+          bookingId: 'b-1',
+          bookingServiceName: 'Tap & Sink Repair',
+          grossAmount: '2000.00',
+          commissionRatePercent: '5.00',
+          commissionBasis: 'FULL_AMOUNT',
+          commissionAmount: '100.00',
+          netEarning: '1900.00',
+          status: 'INCLUDED_IN_PAYOUT',
+          earnedDate: '2026-12-10',
+          weekStartDate: '2026-12-07',
+          weekEndDate: '2026-12-13',
+        ),
+      ],
+    );
+    const payouts = [
+      TechnicianPayoutModel(
+        id: 'po-1',
+        periodStart: '2026-12-07',
+        periodEnd: '2026-12-13',
+        methodType: 'BANK_TRANSFER',
+        grossAmount: '2000.00',
+        commissionAmount: '100.00',
+        netAmount: '1900.00',
+        payoutReference: 'NIBL-TXN-7788',
+        status: 'PAID',
+      ),
+    ];
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          platformConfigProvider.overrideWith((ref) async => const PlatformConfigModel()),
+          technicianManagedEarningsProvider.overrideWith((ref) async => bundle),
+          technicianManagedPayoutsProvider.overrideWith((ref) async => payouts),
+          technicianPayoutMethodsProvider.overrideWith(
+            (ref) async => const [
+              TechnicianPayoutMethodModel(
+                id: 'pm-1',
+                methodType: 'ESEWA',
+                accountHolderName: 'Hari Oli',
+                walletNumber: '9841000801',
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const TechnicianEarningsScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('Net Technician Earnings'), findsOneWidget);
+    expect(find.text('NPR 1900.00'), findsOneWidget);
+    expect(find.text('5% Commission: NPR 100.00'), findsOneWidget);
+    expect(find.text('Ref: NIBL-TXN-7788'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Tap & Sink Repair'),
+      150,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Tap & Sink Repair'), findsOneWidget);
+  });
+
+  testWidgets('SupportDashboardScreen renders Managed queue cleanly on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(
+              const AuthState(
+                status: AuthStatus.authenticated,
+                user: UserModel(
+                  id: 'sup-1',
+                  phoneNumber: '9800000001',
+                  firstName: 'Support',
+                  lastName: 'Agent',
+                  fullName: 'Support Agent',
+                  role: 'CUSTOMER_SUPPORT',
+                  phoneVerified: true,
+                ),
+              ),
+            ),
+          ),
+          notificationsListProvider.overrideWith((ref) async => []),
+          supportDashboardProvider.overrideWith(
+            (ref) async => const SupportDashboardCounts(requested: 2, technicianAssigned: 1),
+          ),
+          supportBookingsProvider.overrideWith(
+            (ref) async => [
+              const BookingModel(
+                id: 'b-m1',
+                businessModel: 'MANAGED',
+                sourceChannel: 'WHATSAPP',
+                bookingType: 'QUOTE_REQUIRED',
+                status: 'REQUESTED',
+                customerName: 'Sita Pun',
+                customerPhone: '9841000800',
+                technicianId: '',
+                technicianName: '',
+                technicianVerified: false,
+                serviceName: 'Tap & Sink Repair',
+                problemName: 'Leaking kitchen valve',
+                address: AddressModel(
+                  id: 'a-1',
+                  label: 'Home',
+                  streetAddress: 'Ward 15',
+                  city: 'Ghorahi',
+                  district: 'Dang',
+                  province: 'Lumbini',
+                  isDefault: true,
+                ),
+                createdAt: '2026-12-16T08:00:00Z',
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const SupportDashboardScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('GHARSEWA Support'), findsOneWidget);
+    expect(find.text('New: 2'), findsOneWidget);
+    expect(find.text('Tap & Sink Repair · WHATSAPP'), findsOneWidget);
+  });
+
+  testWidgets('AdminDashboardScreen renders financial summary cleanly on 360dp', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          adminFinancialSummaryProvider.overrideWith(
+            (ref) async => const AdminFinancialSummaryModel(
+              totalCustomerPaymentsNpr: '10000.00',
+              totalRefundsNpr: '0.00',
+              totalEligibleRevenueNpr: '10000.00',
+              totalCommissionNpr: '500.00',
+              technicianNetEarningsNpr: '9500.00',
+              availableBalancesNpr: '4750.00',
+              pendingPayoutCount: 1,
+              pendingPayoutNpr: '4750.00',
+              paidPayoutCount: 1,
+              paidPayoutNpr: '4750.00',
+              failedPayoutCount: 0,
+            ),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const AdminDashboardScreen(),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+
+    expect(find.text('GHARSEWA Admin'), findsOneWidget);
+    expect(find.text('NPR 10000.00'), findsOneWidget);
+    expect(find.text('5% Commission Earned: NPR 500.00'), findsOneWidget);
   });
 }
 
@@ -2223,6 +2689,7 @@ class _FakeQuotationTechnicianRepo extends TechnicianRepository {
     required String labourCost,
     required String materialCost,
     required String additionalCost,
+    String additionalChargeDescription = '',
     List<QuotationItemModel> items = const [],
     String description = '',
     required DateTime validUntil,
@@ -2233,5 +2700,108 @@ class _FakeQuotationTechnicianRepo extends TechnicianRepository {
     lastAdditionalCost = additionalCost;
     lastDescription = description;
     lastItems = items;
+  }
+}
+
+class _FakePaymentCustomerRepository extends CustomerRepository {
+  _FakePaymentCustomerRepository(super.client);
+
+  bool demoEnabled = true;
+  int verifyCalls = 0;
+  String lastOutcome = '';
+
+  @override
+  Future<PaymentConfigModel> fetchPaymentConfig() async {
+    return PaymentConfigModel(
+      demoModeEnabled: demoEnabled,
+      currency: 'NPR',
+      availableMethods: demoEnabled
+          ? const [
+              PaymentMethodOption(
+                code: 'DEMO',
+                label: 'Demo Mode (Online Payment Test)',
+                isDemo: true,
+              ),
+            ]
+          : const [],
+    );
+  }
+
+  @override
+  Future<PaymentSummaryModel> initiateOnlinePayment(
+    String bookingId, {
+    String paymentMethod = 'DEMO',
+    String? idempotencyKey,
+  }) async {
+    return const PaymentSummaryModel(
+      id: 'pay-1',
+      amount: '950.00',
+      currency: 'NPR',
+      paymentMethod: 'DEMO',
+      status: 'PROCESSING',
+      transactionReference: 'DEMO-AABBCCDDEE11',
+      isDemo: true,
+    );
+  }
+
+  @override
+  Future<OnlinePaymentVerificationResult> verifyOnlinePayment(
+    String bookingId, {
+    String paymentMethod = 'DEMO',
+    required String transactionReference,
+    String outcome = 'SUCCESS',
+    String? amount,
+    String currency = 'NPR',
+    String failureReason = '',
+    String? idempotencyKey,
+  }) async {
+    verifyCalls++;
+    lastOutcome = outcome;
+    final status = switch (outcome) {
+      'FAILED' => 'FAILED',
+      'CANCELLED' => 'CANCELLED',
+      _ => 'PAID',
+    };
+    final payment = PaymentSummaryModel(
+      id: 'pay-1',
+      amount: '950.00',
+      currency: 'NPR',
+      paymentMethod: 'DEMO',
+      status: status,
+      transactionReference: transactionReference,
+      isDemo: true,
+      failureReason: status == 'FAILED' ? 'Simulated demo payment failure' : '',
+      paidAt: status == 'PAID' ? '2026-12-08T10:15:00Z' : null,
+    );
+    final booking = BookingModel(
+      id: bookingId,
+      bookingType: 'QUOTE_REQUIRED',
+      status: status == 'PAID' ? 'COMPLETED' : 'AWAITING_PAYMENT',
+      customerName: 'Sita Pun',
+      technicianId: 'tech-1',
+      technicianName: 'Hari Oli',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      problemName: 'Kitchen Pipe Burst',
+      address: const AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      finalPrice: '950.00',
+      customerConfirmedAt: '2026-12-08T10:00:00Z',
+      paymentSummary: payment,
+      createdAt: '2026-12-08T08:00:00Z',
+    );
+    return OnlinePaymentVerificationResult(
+      payment: payment,
+      booking: booking,
+      newlyVerified: status == 'PAID',
+    );
   }
 }

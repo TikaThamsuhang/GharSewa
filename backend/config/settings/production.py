@@ -2,6 +2,7 @@
 from .base import *  # noqa: F401, F403
 
 DEBUG = False
+ENABLE_DEMO_PAYMENTS = False
 
 # HTTPS & Security Hardening
 SECURE_SSL_REDIRECT = True

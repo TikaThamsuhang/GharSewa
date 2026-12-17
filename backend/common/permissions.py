@@ -1,5 +1,7 @@
-"""Backend-enforced role-based permission classes for GHARSEWA."""
+"""Backend-enforced role-based and business-model permission classes for GHARSEWA."""
 from rest_framework.permissions import BasePermission
+
+from common.business_model import is_direct_mode
 
 
 class IsCustomer(BasePermission):
@@ -42,8 +44,36 @@ class IsVerifiedTechnician(IsTechnician):
         return bool(profile and profile.verification_status == "VERIFIED")
 
 
+class IsCustomerSupport(BasePermission):
+    """Allow access only to active authenticated Customer Support staff."""
+
+    message = "Customer Support privileges are required."
+
+    def has_permission(self, request, view):
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and request.user.is_active
+            and request.user.role == "CUSTOMER_SUPPORT"
+        )
+
+
+class IsSupportOrAdmin(BasePermission):
+    """Allow access only to active Customer Support staff or platform Administrators."""
+
+    message = "Support or Administrator privileges are required."
+
+    def has_permission(self, request, view):
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and request.user.is_active
+            and (request.user.is_staff or request.user.role in {"ADMIN", "CUSTOMER_SUPPORT"})
+        )
+
+
 class IsAdminRole(BasePermission):
-    """Allow access only to platform administrators."""
+    """Allow access only to platform administrators (Support cannot bypass this)."""
 
     message = "Administrator privileges are required."
 
@@ -51,5 +81,15 @@ class IsAdminRole(BasePermission):
         return bool(
             request.user
             and request.user.is_authenticated
+            and request.user.is_active
             and (request.user.is_staff or request.user.role == "ADMIN")
         )
+
+
+class IsDirectMarketplaceActive(BasePermission):
+    """Block Direct Marketplace public/customer discovery when Managed mode is active."""
+
+    message = "Direct technician selection is disabled while Managed Services mode is active."
+
+    def has_permission(self, request, view):
+        return is_direct_mode()

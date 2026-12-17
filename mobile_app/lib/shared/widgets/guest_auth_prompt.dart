@@ -68,7 +68,7 @@ Future<void> showGuestAuthSheet(
               const SizedBox(height: AppSpacing.sm),
               Text(
                 subtitle ??
-                    'Sign in with your phone number to request verified technicians, save Ghorahi addresses, and track booking quotes.',
+                    'Sign in with your phone number to request verified technicians, save Ghorahi addresses, and track price estimates.',
                 style: Theme.of(sheetCtx).textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.lg),

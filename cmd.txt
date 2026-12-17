@@ -1,0 +1,12 @@
+cd c:\Work\GharSewa\mobile_app
+>> flutter run
+
+
+cd c:\Work\GharSewa\backend
+>> .\.venv\Scripts\python.exe manage.py runserver 0.0.0.0:8000
+
+cd c:\Work\GharSewa\customer_web
+>> npm run dev
+
+cd c:\Work\GharSewa\admin_portal
+>> npm run dev

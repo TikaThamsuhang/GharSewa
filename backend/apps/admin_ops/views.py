@@ -10,6 +10,7 @@ from apps.quotations.models import Quotation
 from apps.reviews.models import Review
 from apps.services.models import Service, ServiceCategory
 from apps.technicians.models import TechnicianProfile, TechnicianVerificationLog
+from common.business_model import get_platform_configuration
 from common.permissions import IsAdminRole
 from common.responses import success_response
 from . import services
@@ -18,6 +19,9 @@ from .serializers import (
     AdminAuditLogSerializer,
     AdminCategorySerializer,
     AdminCategoryWriteSerializer,
+    AdminCreateSupportUserSerializer,
+    AdminPlatformConfigSerializer,
+    AdminPlatformConfigUpdateSerializer,
     AdminQuotationSerializer,
     AdminReviewSerializer,
     AdminServiceSerializer,
@@ -231,3 +235,43 @@ class AdminVerificationLogListView(generics.ListAPIView):
     permission_classes = [IsAdminRole]
     serializer_class = AdminVerificationLogSerializer
     queryset = TechnicianVerificationLog.objects.select_related("actor", "technician__user").all()
+
+
+class AdminPlatformConfigView(APIView):
+    """Admin-only endpoint to inspect or change the active business model & commission configuration."""
+
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(responses={200: AdminPlatformConfigSerializer}, tags=["Admin Portal"])
+    def get(self, request):
+        cfg = get_platform_configuration()
+        return success_response(data=AdminPlatformConfigSerializer(cfg).data)
+
+    @extend_schema(request=AdminPlatformConfigUpdateSerializer, responses={200: AdminPlatformConfigSerializer}, tags=["Admin Portal"])
+    def patch(self, request):
+        serializer = AdminPlatformConfigUpdateSerializer(data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        updated = services.update_platform_configuration(
+            admin_user=request.user,
+            **serializer.validated_data,
+        )
+        return success_response(data=AdminPlatformConfigSerializer(updated).data)
+
+
+class AdminSupportUserCreateView(APIView):
+    """Admin-only endpoint to provision Customer Support staff accounts."""
+
+    permission_classes = [IsAdminRole]
+
+    @extend_schema(request=AdminCreateSupportUserSerializer, responses={201: AdminUserSerializer}, tags=["Admin Portal"])
+    def post(self, request):
+        serializer = AdminCreateSupportUserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = services.create_support_user(
+            admin_user=request.user,
+            **serializer.validated_data,
+        )
+        return success_response(
+            data=AdminUserSerializer(user).data,
+            status_code=status.HTTP_201_CREATED,
+        )

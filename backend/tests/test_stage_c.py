@@ -117,6 +117,7 @@ class CustomerProfileAndAddressTests(APITestCase):
         self.assertEqual(other_del.status_code, status.HTTP_404_NOT_FOUND)
 
 
+@override_settings(ACTIVE_BUSINESS_MODEL="DIRECT")
 class TechnicianVerificationAndSecurityTests(APITestCase):
     """Verify technician verification workflow, private ID storage, and VERIFIED-only visibility."""
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../features/admin/presentation/admin_dashboard_screen.dart';
 import '../../features/authentication/presentation/auth_controller.dart';
 import '../../features/authentication/presentation/login_screen.dart';
 import '../../features/authentication/presentation/register_screen.dart';
@@ -10,20 +11,31 @@ import '../../features/authentication/presentation/verify_phone_screen.dart';
 import '../../features/customer/addresses/addresses_screen.dart';
 import '../../features/customer/bookings/booking_detail_screen.dart';
 import '../../features/customer/bookings/create_booking_screen.dart';
+import '../../features/customer/bookings/online_payment_screen.dart';
+import '../../features/customer/data/customer_repository.dart';
 import '../../features/customer/home/categories_list_screen.dart';
 import '../../features/customer/home/customer_home_screen.dart';
 import '../../features/customer/models/customer_models.dart';
 import '../../features/customer/notifications/notifications_screen.dart';
 import '../../features/customer/technician_profiles/technician_profile_screen.dart';
+import '../../features/support/presentation/support_booking_detail_screen.dart';
+import '../../features/support/presentation/support_create_booking_screen.dart';
+import '../../features/support/presentation/support_dashboard_screen.dart';
 import '../../features/technician/dashboard/technician_dashboard_screen.dart';
 import '../../features/technician/earnings/technician_earnings_screen.dart';
 import '../../features/technician/profile/technician_verification_screen.dart';
+import '../../features/technician/requests/create_price_estimate_screen.dart';
 import '../../features/technician/requests/technician_booking_detail_screen.dart';
 
 class _RouterRefreshListenable extends ChangeNotifier {
   _RouterRefreshListenable(this._ref) {
     _ref.listen<AuthState>(authControllerProvider, (prev, next) {
       if (prev?.status != next.status || prev?.user?.role != next.user?.role) {
+        notifyListeners();
+      }
+    });
+    _ref.listen<AsyncValue<PlatformConfigModel>>(platformConfigProvider, (prev, next) {
+      if (prev?.value?.activeBusinessModel != next.value?.activeBusinessModel) {
         notifyListeners();
       }
     });
@@ -41,6 +53,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: refreshListenable,
     redirect: (context, state) {
       final authState = ref.read(authControllerProvider);
+      final config = ref.read(platformConfigProvider).value ??
+          const PlatformConfigModel();
+      final isManaged = config.isManaged;
       final loc = state.matchedLocation;
 
       if (authState.status == AuthStatus.initial) {
@@ -50,7 +65,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       const authRoutes = {'/login', '/register', '/verify-phone'};
       final isGuestPublicRoute = loc == '/customer' ||
           loc == '/customer/categories' ||
-          loc.startsWith('/customer/technicians/');
+          (!isManaged && loc.startsWith('/customer/technicians/'));
 
       if (authState.status == AuthStatus.unauthenticated) {
         if (loc == '/splash') {
@@ -59,18 +74,48 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         if (authRoutes.contains(loc) || isGuestPublicRoute) {
           return null;
         }
+        if (loc.startsWith('/customer/technicians/') && isManaged) {
+          return '/customer';
+        }
         return '/login';
       }
 
       final role = authState.user?.role ?? 'CUSTOMER';
-      final targetHome = role == 'TECHNICIAN' ? '/technician' : '/customer';
+      final targetHome = switch (role) {
+        'TECHNICIAN' => '/technician',
+        'CUSTOMER_SUPPORT' => '/support',
+        'ADMIN' => '/admin',
+        _ => '/customer',
+      };
       if (loc == '/splash' || authRoutes.contains(loc)) {
         return targetHome;
       }
-      if (role == 'TECHNICIAN' && loc.startsWith('/customer')) {
+      if (isManaged &&
+          (loc.startsWith('/customer/technicians/') ||
+              loc.startsWith('/customer/book/'))) {
+        return targetHome;
+      }
+      if (role == 'TECHNICIAN' &&
+          (loc.startsWith('/customer') ||
+              loc.startsWith('/support') ||
+              loc.startsWith('/admin'))) {
         return '/technician';
       }
-      if (role != 'TECHNICIAN' && loc.startsWith('/technician')) {
+      if (role == 'CUSTOMER_SUPPORT' &&
+          (loc.startsWith('/technician') ||
+              loc.startsWith('/admin') ||
+              (loc.startsWith('/customer') && loc != '/customer/notifications'))) {
+        return '/support';
+      }
+      if (role == 'ADMIN' &&
+          (loc.startsWith('/technician') ||
+              (loc.startsWith('/customer') && loc != '/customer/notifications'))) {
+        return '/admin';
+      }
+      if (role == 'CUSTOMER' &&
+          (loc.startsWith('/technician') ||
+              loc.startsWith('/support') ||
+              loc.startsWith('/admin'))) {
         return '/customer';
       }
       return null;
@@ -127,9 +172,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/customer/request/:serviceId',
+        builder: (context, state) => CreateBookingScreen(
+          serviceId: state.pathParameters['serviceId']!,
+          initialService: state.extra as ServiceItemModel?,
+        ),
+      ),
+      GoRoute(
         path: '/customer/bookings/:id',
         builder: (context, state) => BookingDetailScreen(
           bookingId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/customer/bookings/:id/pay',
+        builder: (context, state) => OnlinePaymentScreen(
+          bookingId: state.pathParameters['id']!,
+          initialBooking: state.extra as BookingModel?,
         ),
       ),
       GoRoute(
@@ -153,6 +212,31 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => TechnicianBookingDetailScreen(
           bookingId: state.pathParameters['id']!,
         ),
+      ),
+      GoRoute(
+        path: '/technician/bookings/:id/estimate',
+        builder: (context, state) => CreatePriceEstimateScreen(
+          bookingId: state.pathParameters['id']!,
+          initialBooking: state.extra as BookingModel?,
+        ),
+      ),
+      GoRoute(
+        path: '/support',
+        builder: (context, state) => const SupportDashboardScreen(),
+      ),
+      GoRoute(
+        path: '/support/create-booking',
+        builder: (context, state) => const SupportCreateBookingScreen(),
+      ),
+      GoRoute(
+        path: '/support/bookings/:id',
+        builder: (context, state) => SupportBookingDetailScreen(
+          bookingId: state.pathParameters['id']!,
+        ),
+      ),
+      GoRoute(
+        path: '/admin',
+        builder: (context, state) => const AdminDashboardScreen(),
       ),
     ],
   );

@@ -11,8 +11,11 @@ from .views import (
     TechnicianOwnProfileView,
     TechnicianServiceDetailView,
     TechnicianServiceListCreateView,
+    TechnicianUnavailablePeriodDetailView,
+    TechnicianUnavailablePeriodListCreateView,
     TechnicianVerificationLogsView,
     TechnicianVerificationSubmitView,
+    TechnicianWorkingScheduleListUpsertView,
 )
 
 app_name = "technicians"
@@ -26,6 +29,9 @@ urlpatterns = [
     path("services/<uuid:pk>/", TechnicianServiceDetailView.as_view(), name="own-service-detail"),
     path("areas/", TechnicianAreaListCreateView.as_view(), name="own-area-list"),
     path("areas/<uuid:pk>/", TechnicianAreaDetailView.as_view(), name="own-area-detail"),
+    path("schedules/", TechnicianWorkingScheduleListUpsertView.as_view(), name="own-schedule-list"),
+    path("unavailable-periods/", TechnicianUnavailablePeriodListCreateView.as_view(), name="own-unavailable-list"),
+    path("unavailable-periods/<uuid:pk>/", TechnicianUnavailablePeriodDetailView.as_view(), name="own-unavailable-detail"),
     # Public discovery (strictly VERIFIED technicians)
     path("", PublicTechnicianListView.as_view(), name="public-list"),
     path("<uuid:pk>/public/", PublicTechnicianDetailView.as_view(), name="public-detail"),

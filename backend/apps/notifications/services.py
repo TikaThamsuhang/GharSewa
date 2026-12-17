@@ -72,3 +72,37 @@ def mark_all_notifications_read(*, user) -> int:
         is_read=True,
         read_at=timezone.now(),
     )
+
+
+def notify_support_staff(
+    *,
+    title: str,
+    body: str,
+    notification_type: str = NotificationType.SUPPORT_ALERT,
+    reference_id=None,
+    reference_type: str = "BOOKING",
+    assigned_support=None,
+) -> list[Notification]:
+    """Notify the assigned Support officer or all active Customer Support users."""
+    from apps.accounts.models import User, UserRole
+
+    if assigned_support is not None and assigned_support.is_active:
+        recipients = [assigned_support]
+    else:
+        recipients = list(
+            User.objects.filter(role=UserRole.CUSTOMER_SUPPORT, is_active=True)
+        )
+
+    created = []
+    for recipient in recipients:
+        created.append(
+            create_notification(
+                user=recipient,
+                title=title,
+                body=body,
+                notification_type=notification_type,
+                reference_id=reference_id,
+                reference_type=reference_type,
+            )
+        )
+    return created

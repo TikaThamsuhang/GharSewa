@@ -1,7 +1,12 @@
 """Django Admin registration for Bookings, activity logs, and attachments."""
 from django.contrib import admin
 
-from .models import Booking, BookingActivityLog, BookingAttachment
+from .models import (
+    Booking,
+    BookingActivityLog,
+    BookingAttachment,
+    BookingTechnicianAssignment,
+)
 
 
 class BookingActivityLogInline(admin.TabularInline):
@@ -47,6 +52,13 @@ class BookingAdmin(admin.ModelAdmin):
         "customer_confirmed_at",
     )
     inlines = [BookingActivityLogInline, BookingAttachmentInline]
+
+
+@admin.register(BookingTechnicianAssignment)
+class BookingTechnicianAssignmentAdmin(admin.ModelAdmin):
+    list_display = ("booking", "technician", "status", "is_current", "assigned_by", "created_at")
+    list_filter = ("status", "is_current")
+    search_fields = ("booking__id", "technician__user__phone_number")
 
 
 @admin.register(BookingActivityLog)
