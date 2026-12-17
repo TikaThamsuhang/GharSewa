@@ -32,6 +32,8 @@ from .serializers import (
     ResolveDisputeSerializer,
     ScheduleInspectionSerializer,
     SupportAssignTechnicianSerializer,
+    SupportClaimBookingSerializer,
+    SupportCommunicationNoteSerializer,
     SupportConfirmAppointmentSerializer,
     SupportCreateBookingSerializer,
     SupportUpdateBookingSerializer,
@@ -90,6 +92,12 @@ class BookingListCreateView(generics.ListAPIView):
             qs = qs.filter(business_model=business_model)
         if source_channel := self.request.query_params.get("source_channel"):
             qs = qs.filter(source_channel=source_channel)
+        if mine := self.request.query_params.get("assigned_to_me"):
+            if mine.lower() in {"true", "1"}:
+                qs = qs.filter(assigned_support=user)
+        if unassigned := self.request.query_params.get("unassigned_support"):
+            if unassigned.lower() in {"true", "1"}:
+                qs = qs.filter(assigned_support__isnull=True)
         return qs
 
     @extend_schema(request=BookingCreateSerializer, responses={201: BookingSerializer}, tags=["Bookings"])
@@ -546,10 +554,61 @@ class SupportDashboardSummaryView(APIView):
                 "on_hold": Booking.objects.filter(status=BookingStatus.ON_HOLD).count(),
                 "disputed": Booking.objects.filter(status=BookingStatus.DISPUTED).count(),
                 "completed": Booking.objects.filter(status=BookingStatus.COMPLETED).count(),
+                "my_assigned": Booking.objects.filter(assigned_support=request.user).exclude(
+                    status__in={BookingStatus.COMPLETED, BookingStatus.CANCELLED}
+                ).count(),
+                "unassigned_support": Booking.objects.filter(assigned_support__isnull=True).exclude(
+                    status__in={BookingStatus.COMPLETED, BookingStatus.CANCELLED}
+                ).count(),
                 "open_complaints": Complaint.objects.filter(
                     status__in={ComplaintStatus.OPEN, ComplaintStatus.IN_REVIEW}
                 ).count(),
             }
+        )
+
+
+class SupportClaimBookingView(APIView):
+    """Claim, take over, or release Customer Support ownership of a Managed booking."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(request=SupportClaimBookingSerializer, responses={200: BookingSerializer}, tags=["Support Bookings"])
+    def post(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        serializer = SupportClaimBookingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        services.support_claim_booking(
+            booking=booking,
+            support_user=request.user,
+            release=serializer.validated_data.get("release", False),
+            takeover=serializer.validated_data.get("takeover", False),
+            note=serializer.validated_data.get("note", ""),
+        )
+        return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
+
+
+class SupportCommunicationNoteView(APIView):
+    """Record an official WhatsApp / Phone / Internal coordination outcome in booking activity logs."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(
+        request=SupportCommunicationNoteSerializer,
+        responses={201: BookingActivityLogSerializer},
+        tags=["Support Bookings"],
+    )
+    def post(self, request, pk):
+        booking = _get_booking_or_404(pk)
+        serializer = SupportCommunicationNoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        entry = services.record_support_communication(
+            booking=booking,
+            support_user=request.user,
+            **serializer.validated_data,
+        )
+        return success_response(
+            data=BookingActivityLogSerializer(entry).data,
+            status_code=status.HTTP_201_CREATED,
         )
 
 

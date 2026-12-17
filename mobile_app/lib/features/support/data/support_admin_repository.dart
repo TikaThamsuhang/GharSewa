@@ -450,6 +450,48 @@ class SupportAdminRepository {
     }
   }
 
+  Future<void> claimBooking(
+    String bookingId, {
+    bool release = false,
+    bool takeover = false,
+    String note = '',
+  }) async {
+    try {
+      await _client.dio.post(
+        '${ApiConstants.bookings}$bookingId/claim/',
+        data: {
+          'release': release,
+          'takeover': takeover,
+          'note': note,
+        },
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
+  Future<void> logCommunication(
+    String bookingId, {
+    required String channel,
+    required String party,
+    required String summary,
+    String notes = '',
+  }) async {
+    try {
+      await _client.dio.post(
+        '${ApiConstants.bookings}$bookingId/support-note/',
+        data: {
+          'channel': channel,
+          'party': party,
+          'summary': summary,
+          'notes': notes,
+        },
+      );
+    } on DioException catch (e) {
+      throw ApiException.fromDioException(e);
+    }
+  }
+
   Future<void> sendQuotationToCustomer(String bookingId, String quotationId) async {
     try {
       await _client.dio.post(

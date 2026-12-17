@@ -24,6 +24,7 @@ class BookingSourceChannel(models.TextChoices):
     APP = "APP", "Mobile App"
     WHATSAPP = "WHATSAPP", "WhatsApp"
     PHONE = "PHONE", "Phone Call"
+    SUPPORT_CREATED = "SUPPORT_CREATED", "Support Created"
 
 
 class FulfillmentMode(models.TextChoices):

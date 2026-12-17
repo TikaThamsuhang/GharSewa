@@ -208,6 +208,85 @@ class _SupportBookingDetailScreenState
     }
   }
 
+  Future<void> _showLogCommunicationDialog(BookingModel b) async {
+    String channel = 'WHATSAPP';
+    String party = 'CUSTOMER';
+    final summaryCtrl = TextEditingController();
+    final notesCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Log WhatsApp / Phone Update'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: channel,
+                  decoration: const InputDecoration(labelText: 'Channel'),
+                  items: const [
+                    DropdownMenuItem(value: 'WHATSAPP', child: Text('WhatsApp')),
+                    DropdownMenuItem(value: 'PHONE', child: Text('Phone Call')),
+                    DropdownMenuItem(value: 'SUPPORT_INTERNAL', child: Text('Internal Note')),
+                  ],
+                  onChanged: (v) => setDlgState(() => channel = v ?? 'WHATSAPP'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  initialValue: party,
+                  decoration: const InputDecoration(labelText: 'Party Contacted'),
+                  items: const [
+                    DropdownMenuItem(value: 'CUSTOMER', child: Text('Customer')),
+                    DropdownMenuItem(value: 'TECHNICIAN', child: Text('Technician')),
+                    DropdownMenuItem(value: 'BOTH', child: Text('Both')),
+                  ],
+                  onChanged: (v) => setDlgState(() => party = v ?? 'CUSTOMER'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: summaryCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Outcome Summary *',
+                    hintText: 'e.g. Confirmed 2 PM arrival',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'Notes (optional)'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                if (summaryCtrl.text.trim().isEmpty) return;
+                Navigator.pop(ctx, true);
+              },
+              child: const Text('Save Record'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      await _run(
+        () => ref.read(supportAdminRepositoryProvider).logCommunication(
+              b.id,
+              channel: channel,
+              party: party,
+              summary: summaryCtrl.text.trim(),
+              notes: notesCtrl.text.trim(),
+            ),
+        'Communication record saved.',
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final bookingAsync = ref.watch(bookingDetailProvider(widget.bookingId));
@@ -269,6 +348,21 @@ class _SupportBookingDetailScreenState
                 spacing: 8,
                 runSpacing: 8,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: _busy
+                        ? null
+                        : () => _run(
+                              () => ref.read(supportAdminRepositoryProvider).claimBooking(b.id, takeover: true),
+                              'Booking claimed.',
+                            ),
+                    icon: const Icon(Icons.assignment_ind_outlined, size: 16),
+                    label: const Text('Claim / Takeover'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _showLogCommunicationDialog(b),
+                    icon: const Icon(Icons.call_outlined, size: 16),
+                    label: const Text('Log Comms'),
+                  ),
                   ElevatedButton.icon(
                     onPressed: _busy ? null : () => _showEditBookingSheet(b),
                     icon: const Icon(Icons.edit_outlined, size: 16),

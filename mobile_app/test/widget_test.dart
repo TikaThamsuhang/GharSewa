@@ -31,6 +31,7 @@ import 'package:gharsewa_app/features/customer/notifications/notifications_scree
 import 'package:gharsewa_app/features/customer/service_search/technician_search_screen.dart';
 import 'package:gharsewa_app/features/customer/technician_profiles/technician_profile_screen.dart';
 import 'package:gharsewa_app/features/support/data/support_admin_repository.dart';
+import 'package:gharsewa_app/features/support/presentation/support_booking_detail_screen.dart';
 import 'package:gharsewa_app/features/support/presentation/support_dashboard_screen.dart';
 import 'package:gharsewa_app/features/technician/dashboard/technician_dashboard_screen.dart';
 import 'package:gharsewa_app/features/technician/data/technician_repository.dart';
@@ -2524,6 +2525,118 @@ void main() {
     expect(find.text('NPR 10000.00'), findsOneWidget);
     expect(find.text('5% Commission Earned: NPR 500.00'), findsOneWidget);
   });
+
+  testWidgets('OnlinePaymentScreen supports selecting simulated Demo channels (Khalti/eSewa/Bank)', (tester) async {
+    tester.view.physicalSize = const Size(420, 950);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final payRepo = _FakePaymentCustomerRepository(ApiClient(_FakeTokenStorage()))
+      ..multiChannel = true;
+    const booking = BookingModel(
+      id: 'b-pay-multi',
+      businessModel: 'MANAGED',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'AWAITING_PAYMENT',
+      customerName: 'Sita Pun',
+      technicianId: '',
+      technicianName: 'Hari Oli',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      problemName: 'Kitchen Pipe Burst',
+      address: AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      finalPrice: '950.00',
+      createdAt: '2026-12-08T08:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          customerRepositoryProvider.overrideWithValue(payRepo),
+          bookingDetailProvider('b-pay-multi').overrideWith((ref) async => booking),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const OnlinePaymentScreen(
+            bookingId: 'b-pay-multi',
+            initialBooking: booking,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Khalti (Demo Simulation)'), findsOneWidget);
+    expect(find.text('eSewa (Demo Simulation)'), findsOneWidget);
+    expect(find.text('Bank Transfer (Demo Simulation)'), findsOneWidget);
+
+    await tester.tap(find.text('Khalti (Demo Simulation)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start Demo Checkout'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm Demo Payment (Success)'));
+    await tester.pumpAndSettle();
+
+    expect(payRepo.lastInitiatedMethod, 'KHALTI');
+    expect(find.text('Payment Verified & Completed'), findsOneWidget);
+    expect(find.text('Khalti (Demo)'), findsOneWidget);
+  });
+
+  testWidgets('SupportBookingDetailScreen shows Claim/Takeover and Log Comms actions', (tester) async {
+    const managedBooking = BookingModel(
+      id: 'b-sup-coord',
+      businessModel: 'MANAGED',
+      sourceChannel: 'PHONE',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'REQUESTED',
+      customerName: 'Sita Pun',
+      customerPhone: '+9779841000800',
+      technicianId: '',
+      technicianName: '',
+      technicianVerified: false,
+      serviceName: 'Tap & Sink Repair',
+      problemName: 'Leaking valve',
+      address: AddressModel(
+        id: 'a-1',
+        label: 'Home',
+        streetAddress: 'Ward 15',
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      createdAt: '2026-12-16T08:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          bookingDetailProvider('b-sup-coord').overrideWith((ref) async => managedBooking),
+          bookingQuotationsProvider('b-sup-coord').overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const SupportBookingDetailScreen(bookingId: 'b-sup-coord'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Claim / Takeover'), findsOneWidget);
+    expect(find.text('Log Comms'), findsOneWidget);
+  });
 }
 
 class _ScriptedAuthRepository extends AuthRepository {
@@ -2707,8 +2820,10 @@ class _FakePaymentCustomerRepository extends CustomerRepository {
   _FakePaymentCustomerRepository(super.client);
 
   bool demoEnabled = true;
+  bool multiChannel = false;
   int verifyCalls = 0;
   String lastOutcome = '';
+  String lastInitiatedMethod = 'DEMO';
 
   @override
   Future<PaymentConfigModel> fetchPaymentConfig() async {
@@ -2716,13 +2831,36 @@ class _FakePaymentCustomerRepository extends CustomerRepository {
       demoModeEnabled: demoEnabled,
       currency: 'NPR',
       availableMethods: demoEnabled
-          ? const [
-              PaymentMethodOption(
-                code: 'DEMO',
-                label: 'Demo Mode (Online Payment Test)',
-                isDemo: true,
-              ),
-            ]
+          ? (multiChannel
+              ? const [
+                  PaymentMethodOption(
+                    code: 'DEMO',
+                    label: 'Demo Mode (Online Payment Test)',
+                    isDemo: true,
+                  ),
+                  PaymentMethodOption(
+                    code: 'ESEWA',
+                    label: 'eSewa (Demo Simulation)',
+                    isDemo: true,
+                  ),
+                  PaymentMethodOption(
+                    code: 'KHALTI',
+                    label: 'Khalti (Demo Simulation)',
+                    isDemo: true,
+                  ),
+                  PaymentMethodOption(
+                    code: 'BANK_TRANSFER',
+                    label: 'Bank Transfer (Demo Simulation)',
+                    isDemo: true,
+                  ),
+                ]
+              : const [
+                  PaymentMethodOption(
+                    code: 'DEMO',
+                    label: 'Demo Mode (Online Payment Test)',
+                    isDemo: true,
+                  ),
+                ])
           : const [],
     );
   }
@@ -2733,11 +2871,12 @@ class _FakePaymentCustomerRepository extends CustomerRepository {
     String paymentMethod = 'DEMO',
     String? idempotencyKey,
   }) async {
-    return const PaymentSummaryModel(
+    lastInitiatedMethod = paymentMethod;
+    return PaymentSummaryModel(
       id: 'pay-1',
       amount: '950.00',
       currency: 'NPR',
-      paymentMethod: 'DEMO',
+      paymentMethod: paymentMethod,
       status: 'PROCESSING',
       transactionReference: 'DEMO-AABBCCDDEE11',
       isDemo: true,
@@ -2766,7 +2905,7 @@ class _FakePaymentCustomerRepository extends CustomerRepository {
       id: 'pay-1',
       amount: '950.00',
       currency: 'NPR',
-      paymentMethod: 'DEMO',
+      paymentMethod: lastInitiatedMethod,
       status: status,
       transactionReference: transactionReference,
       isDemo: true,

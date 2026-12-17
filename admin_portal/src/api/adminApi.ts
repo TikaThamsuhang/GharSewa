@@ -1,5 +1,6 @@
 import type {
   AdminAuditLog,
+  AdminFinancialSummary,
   AdminQuotation,
   AdminReview,
   AdminTechnician,
@@ -7,10 +8,15 @@ import type {
   Booking,
   BookingActivityLog,
   Complaint,
+  EligibleTechnician,
   OperationalStats,
   PaymentRecord,
+  PlatformConfigAdmin,
   ServiceCategory,
   ServiceItem,
+  SupportDashboardCounts,
+  TechnicianAssignmentHistory,
+  TechnicianPayoutBatch,
   VerificationLog,
 } from '../types/admin';
 import { apiClient } from './client';
@@ -89,13 +95,154 @@ export const adminApi = {
   },
 
   // Bookings & Disputes
-  getBookings: async (params?: { status?: string; booking_type?: string }) => {
+  getBookings: async (params?: {
+    status?: string;
+    booking_type?: string;
+    business_model?: string;
+    source_channel?: string;
+    assigned_to_me?: boolean;
+    unassigned_support?: boolean;
+  }) => {
     const resp = await apiClient.get('/bookings/', { params });
     return resp.data.data as Booking[];
+  },
+  getBookingDetail: async (id: string) => {
+    const resp = await apiClient.get(`/bookings/${id}/`);
+    return resp.data.data as Booking;
   },
   getBookingHistory: async (id: string) => {
     const resp = await apiClient.get(`/bookings/${id}/history/`);
     return resp.data.data as BookingActivityLog[];
+  },
+  getBookingQuotations: async (id: string) => {
+    const resp = await apiClient.get(`/bookings/${id}/quotations/`);
+    return resp.data.data as AdminQuotation[];
+  },
+  getSupportDashboard: async () => {
+    const resp = await apiClient.get('/bookings/support-dashboard/');
+    return resp.data.data as SupportDashboardCounts;
+  },
+  supportCreateBooking: async (payload: Record<string, unknown>) => {
+    const resp = await apiClient.post('/bookings/support-create/', payload);
+    return resp.data.data as Booking;
+  },
+  supportUpdateBooking: async (id: string, payload: Record<string, unknown>) => {
+    const resp = await apiClient.patch(`/bookings/${id}/support-edit/`, payload);
+    return resp.data.data as Booking;
+  },
+  supportClaimBooking: async (id: string, payload: { release?: boolean; takeover?: boolean; note?: string }) => {
+    const resp = await apiClient.post(`/bookings/${id}/claim/`, payload);
+    return resp.data.data as Booking;
+  },
+  supportLogCommunication: async (
+    id: string,
+    payload: { channel: string; party: string; summary: string; notes?: string },
+  ) => {
+    const resp = await apiClient.post(`/bookings/${id}/support-note/`, payload);
+    return resp.data.data as BookingActivityLog;
+  },
+  getEligibleTechnicians: async (id: string) => {
+    const resp = await apiClient.get(`/bookings/${id}/eligible-technicians/`);
+    return resp.data.data as EligibleTechnician[];
+  },
+  assignTechnician: async (
+    id: string,
+    payload: { technician_id: string; note?: string; replacement_reason?: string },
+  ) => {
+    const resp = await apiClient.post(`/bookings/${id}/assign-technician/`, payload);
+    return resp.data.data as Booking;
+  },
+  getAssignmentHistory: async (id: string) => {
+    const resp = await apiClient.get(`/bookings/${id}/assignments/`);
+    return resp.data.data as TechnicianAssignmentHistory[];
+  },
+  recordTechAccept: async (id: string, note = '') => {
+    const resp = await apiClient.post(`/bookings/${id}/accept/`, { note });
+    return resp.data.data as Booking;
+  },
+  recordTechDecline: async (id: string, reason = '') => {
+    const resp = await apiClient.post(`/bookings/${id}/reject/`, { reason });
+    return resp.data.data as Booking;
+  },
+  scheduleInspection: async (id: string, inspection_scheduled_at: string, note = '') => {
+    const resp = await apiClient.post(`/bookings/${id}/schedule-inspection/`, {
+      inspection_scheduled_at,
+      note,
+    });
+    return resp.data.data as Booking;
+  },
+  completeInspection: async (id: string, inspection_notes = '') => {
+    const resp = await apiClient.post(`/bookings/${id}/complete-inspection/`, {
+      inspection_notes,
+    });
+    return resp.data.data as Booking;
+  },
+  createPriceEstimate: async (id: string, payload: Record<string, unknown>) => {
+    const resp = await apiClient.post(`/bookings/${id}/quotations/`, payload);
+    return resp.data.data as AdminQuotation;
+  },
+  sendPriceEstimate: async (bookingId: string, quotationId: string) => {
+    const resp = await apiClient.post(`/bookings/${bookingId}/quotations/${quotationId}/send/`, {});
+    return resp.data.data as AdminQuotation;
+  },
+  recordQuotationApproval: async (
+    bookingId: string,
+    quotationId: string,
+    approval_channel: 'APP' | 'WHATSAPP' | 'PHONE',
+    approval_note = '',
+  ) => {
+    const resp = await apiClient.post(`/bookings/${bookingId}/quotations/${quotationId}/approve/`, {
+      approval_channel,
+      approval_note,
+    });
+    return resp.data.data as AdminQuotation;
+  },
+  recordQuotationRejection: async (
+    bookingId: string,
+    quotationId: string,
+    reason: string,
+    approval_channel: 'APP' | 'WHATSAPP' | 'PHONE',
+  ) => {
+    const resp = await apiClient.post(`/bookings/${bookingId}/quotations/${quotationId}/reject/`, {
+      reason,
+      approval_channel,
+    });
+    return resp.data.data as AdminQuotation;
+  },
+  confirmAppointment: async (id: string, scheduled_appointment_at: string, note = '') => {
+    const resp = await apiClient.post(`/bookings/${id}/confirm-appointment/`, {
+      scheduled_appointment_at,
+      note,
+    });
+    return resp.data.data as Booking;
+  },
+  confirmWorkCompletion: async (id: string, note = '') => {
+    const resp = await apiClient.post(`/bookings/${id}/confirm-completion/`, { note });
+    return resp.data.data as Booking;
+  },
+  rejectWork: async (id: string, reason: string) => {
+    const resp = await apiClient.post(`/bookings/${id}/reject-work/`, { reason });
+    return resp.data.data as Booking;
+  },
+  holdBooking: async (id: string, reason: string) => {
+    const resp = await apiClient.post(`/bookings/${id}/hold/`, { reason });
+    return resp.data.data as Booking;
+  },
+  resumeBooking: async (id: string, note = '') => {
+    const resp = await apiClient.post(`/bookings/${id}/resume/`, { note });
+    return resp.data.data as Booking;
+  },
+  cancelBooking: async (id: string, reason: string) => {
+    const resp = await apiClient.post(`/bookings/${id}/cancel/`, { reason });
+    return resp.data.data as Booking;
+  },
+  disputeBooking: async (id: string, reason: string) => {
+    const resp = await apiClient.post(`/bookings/${id}/dispute/`, { reason });
+    return resp.data.data as Booking;
+  },
+  submitComplaintForBooking: async (bookingId: string, subject: string, description: string) => {
+    const resp = await apiClient.post(`/bookings/${bookingId}/complaint/`, { subject, description });
+    return resp.data.data as Complaint;
   },
   resolveDispute: async (id: string, status: 'COMPLETED' | 'CANCELLED', reason: string) => {
     const resp = await apiClient.post(`/bookings/${id}/resolve-dispute/`, { status, reason });
@@ -107,6 +254,68 @@ export const adminApi = {
       idempotency_key: idempotencyKey,
     });
     return resp.data.data as PaymentRecord;
+  },
+
+  // Admin Platform Config, Support Staff & Financials/Payouts
+  getPlatformConfig: async () => {
+    const resp = await apiClient.get('/admin/config/');
+    return resp.data.data as PlatformConfigAdmin;
+  },
+  updatePlatformConfig: async (payload: Partial<PlatformConfigAdmin>) => {
+    const resp = await apiClient.patch('/admin/config/', payload);
+    return resp.data.data as PlatformConfigAdmin;
+  },
+  createSupportUser: async (payload: {
+    phone_number: string;
+    password: string;
+    first_name: string;
+    last_name?: string;
+    email?: string;
+  }) => {
+    const resp = await apiClient.post('/admin/support-users/', payload);
+    return resp.data.data as AdminUser;
+  },
+  getFinancialSummary: async () => {
+    const resp = await apiClient.get('/payments/admin/financial-summary/');
+    return resp.data.data as AdminFinancialSummary;
+  },
+  getAdminPayouts: async (status?: string) => {
+    const resp = await apiClient.get('/payments/admin/payouts/', {
+      params: status ? { status } : undefined,
+    });
+    return resp.data.data as TechnicianPayoutBatch[];
+  },
+  generateWeeklyPayouts: async (include_current_week = false) => {
+    const resp = await apiClient.post('/payments/admin/payouts/', { include_current_week });
+    return resp.data.data as TechnicianPayoutBatch[];
+  },
+  processPayout: async (id: string, notes = '') => {
+    const resp = await apiClient.post(`/payments/admin/payouts/${id}/process/`, { notes });
+    return resp.data.data as TechnicianPayoutBatch;
+  },
+  markPayoutPaid: async (id: string, transaction_reference: string, notes = '') => {
+    const resp = await apiClient.post(`/payments/admin/payouts/${id}/mark-paid/`, {
+      transaction_reference,
+      notes,
+    });
+    return resp.data.data as TechnicianPayoutBatch;
+  },
+  markPayoutFailed: async (id: string, failure_reason: string) => {
+    const resp = await apiClient.post(`/payments/admin/payouts/${id}/mark-failed/`, {
+      failure_reason,
+    });
+    return resp.data.data as TechnicianPayoutBatch;
+  },
+  refundPayment: async (bookingId: string, reason: string, refund_reference = '') => {
+    const resp = await apiClient.post(`/bookings/${bookingId}/payment/refund/`, {
+      reason,
+      refund_reference,
+    });
+    return resp.data.data;
+  },
+  getPublicServices: async () => {
+    const resp = await apiClient.get('/services/', { params: { page_size: 100 } });
+    return resp.data.data as ServiceItem[];
   },
 
   // Quotations & Payments

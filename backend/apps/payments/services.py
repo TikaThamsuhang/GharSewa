@@ -45,12 +45,29 @@ def get_payment_config() -> dict:
     demo_enabled = bool(getattr(settings, "ENABLE_DEMO_PAYMENTS", False))
     methods = []
     if demo_enabled:
-        methods.append(
-            {
-                "code": PaymentMethod.DEMO,
-                "label": "Demo Mode (Online Payment Test)",
-                "is_demo": True,
-            }
+        methods.extend(
+            [
+                {
+                    "code": PaymentMethod.ESEWA,
+                    "label": "eSewa (Demo Simulation)",
+                    "is_demo": True,
+                },
+                {
+                    "code": PaymentMethod.KHALTI,
+                    "label": "Khalti (Demo Simulation)",
+                    "is_demo": True,
+                },
+                {
+                    "code": PaymentMethod.BANK_TRANSFER,
+                    "label": "Bank Transfer (Demo Simulation)",
+                    "is_demo": True,
+                },
+                {
+                    "code": PaymentMethod.DEMO,
+                    "label": "Demo Payment (Instant Test)",
+                    "is_demo": True,
+                },
+            ]
         )
     return {
         "demo_mode_enabled": demo_enabled,

@@ -65,7 +65,11 @@ export function DashboardPage() {
                 <StatCard
                   label="Confirmed Revenue (NPR)"
                   value={`NPR ${Number(stats.payments.total_confirmed_npr || 0).toLocaleString()}`}
-                  hint={`${stats.payments.paid_count} paid transactions`}
+                  hint={
+                    stats.financial
+                      ? `5% Commission: NPR ${Number(stats.financial.total_gharsewa_commission_npr || 0).toLocaleString()} • Pending Payouts: ${stats.financial.payouts.pending_count}`
+                      : `${stats.payments.paid_count} paid transactions`
+                  }
                   accent="teal"
                 />
               </div>
@@ -98,6 +102,14 @@ export function DashboardPage() {
                     <div className="flex justify-between">
                       <dt className="text-slate-500">Technicians</dt>
                       <dd className="font-semibold text-slate-900">{stats.users.technicians}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-slate-500">Support Staff</dt>
+                      <dd className="font-semibold text-primary">{stats.users.support_staff ?? 0}</dd>
+                    </div>
+                    <div className="flex justify-between">
+                      <dt className="text-slate-500">Active Business Model</dt>
+                      <dd className="font-semibold text-hearth">{stats.business_model ?? 'MANAGED'}</dd>
                     </div>
                     <div className="flex justify-between">
                       <dt className="text-slate-500">Suspended Accounts</dt>

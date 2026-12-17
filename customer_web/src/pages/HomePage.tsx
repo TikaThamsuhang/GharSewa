@@ -1,4 +1,4 @@
-import { useMemo, useState, type ComponentType, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ComponentType, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   AirVent,
@@ -8,9 +8,11 @@ import {
   Gauge,
   Hammer,
   Home,
+  LogOut,
   MapPin,
   Menu,
   Paintbrush,
+  Phone,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -22,13 +24,20 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  customerTokenStorage,
   discoveryApi,
   extractApiError,
+  type CustomerUser,
   type PublicTechnician,
   type ServiceCategory,
   type ServiceItem,
 } from '../api/discoveryApi';
 import { BrandLogo } from '../components/BrandLogo';
+import {
+  CustomerAuthModal,
+  MyBookingsDrawer,
+  ServiceRequestModal,
+} from '../components/CustomerManagedModals';
 
 const GHORAHI_WARDS = Array.from({ length: 19 }, (_, idx) => idx + 1);
 
@@ -102,6 +111,27 @@ export function HomePage() {
   const [availableOnly, setAvailableOnly] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [inspectedTech, setInspectedTech] = useState<PublicTechnician | null>(null);
+  const [currentUser, setCurrentUser] = useState<CustomerUser | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [requestService, setRequestService] = useState<ServiceItem | null>(null);
+  const [bookingsOpen, setBookingsOpen] = useState(false);
+
+  useEffect(() => {
+    if (customerTokenStorage.getAccess()) {
+      void discoveryApi
+        .getMe()
+        .then((u) => setCurrentUser(u))
+        .catch(() => customerTokenStorage.clear());
+    }
+  }, []);
+
+  const configQuery = useQuery({
+    queryKey: ['public-platform-config'],
+    queryFn: discoveryApi.getConfig,
+  });
+
+  const config = configQuery.data;
+  const isManaged = config ? config.managed_services_enabled : true;
 
   const categoriesQuery = useQuery({
     queryKey: ['public-categories'],
@@ -125,6 +155,7 @@ export function HomePage() {
       submittedSearch,
       availableOnly,
     ],
+    enabled: Boolean(config && !isManaged),
     queryFn: () =>
       discoveryApi.getTechnicians({
         category: selectedCategorySlug || undefined,
@@ -236,26 +267,52 @@ export function HomePage() {
             <a href="#services" className="hover:text-teal transition-colors">
               Services
             </a>
-            <a href="#technicians" className="hover:text-teal transition-colors">
-              Verified Pros
-            </a>
+            {!isManaged && (
+              <a href="#technicians" className="hover:text-teal transition-colors">
+                Verified Pros
+              </a>
+            )}
             <a href="#pricing-model" className="hover:text-teal transition-colors">
-              How Pricing Works
+              How It Works
             </a>
           </nav>
 
           <div className="hidden md:flex items-center gap-3">
-            <a
-              href="#pricing-model"
-              className="text-xs font-semibold text-hearth hover:text-teal px-2.5 py-1.5 transition-colors"
-            >
-              Pricing Guarantee
-            </a>
+            {currentUser ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setBookingsOpen(true)}
+                  className="rounded-sm bg-teal hover:bg-teal-dark px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                >
+                  My Bookings ({currentUser.first_name})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    customerTokenStorage.clear();
+                    setCurrentUser(null);
+                  }}
+                  title="Sign Out"
+                  className="rounded-sm border border-hairline px-2.5 py-2 text-xs font-semibold text-hearth hover:bg-paper cursor-pointer"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setAuthModalOpen(true)}
+                className="rounded-sm border border-hairline bg-paper px-3.5 py-2 text-xs font-semibold text-hearth hover:border-teal cursor-pointer"
+              >
+                Sign In
+              </button>
+            )}
             <a
               href="#services"
               className="rounded-sm bg-hearth hover:bg-teal-dark px-4 py-2 text-xs font-semibold text-white transition-colors"
             >
-              Browse Trades
+              Request Service
             </a>
           </div>
 
@@ -590,7 +647,55 @@ export function HomePage() {
           )}
         </section>
 
-        {/* Integrated Sub-Service Filter + Verified Technicians Discovery */}
+        {/* Integrated Service / Verified Technicians Discovery */}
+        {isManaged ? (
+          <section id="technicians" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9">
+            <div className="border-b border-hairline pb-4 mb-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-teal">
+                  GHARSEWA Managed Services
+                </p>
+                <h2 className="mt-1 font-display text-2xl sm:text-3xl font-bold tracking-tight text-hearth">
+                  {activeCategory ? `${activeCategory.name} Services` : 'Available Home Services'}
+                </h2>
+              </div>
+              {config && (
+                <div className="inline-flex items-center gap-2 rounded-sm border border-hairline bg-paper px-3.5 py-2 text-xs font-semibold text-hearth">
+                  <Phone className="h-3.5 w-3.5 text-teal" />
+                  Support: {config.support_phone} &bull; WhatsApp: {config.support_whatsapp}
+                </div>
+              )}
+            </div>
+
+            {servicesQuery.isLoading ? (
+              <p className="text-sm text-muted">Loading available services...</p>
+            ) : services.length === 0 ? (
+              <div className="border border-hairline bg-paper p-6 rounded-sm text-center">
+                <p className="text-sm font-semibold text-hearth">No services match your filter.</p>
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="mt-3 rounded-sm border border-hairline px-3.5 py-1.5 text-xs font-semibold text-hearth cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {services.map((svc) => (
+                  <ManagedServiceCard
+                    key={svc.id}
+                    service={svc}
+                    ward={selectedWard}
+                    onRequest={() => setRequestService(svc)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+        ) : (
         <section id="technicians" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9">
           <div className="border-b border-hairline pb-4 mb-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
@@ -884,6 +989,7 @@ export function HomePage() {
             </div>
           )}
         </section>
+        )}
 
         {/* How Pricing Clarity Works */}
         <section
@@ -1073,6 +1179,94 @@ export function HomePage() {
           </div>
         </div>
       )}
+
+      <CustomerAuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={(u) => setCurrentUser(u)}
+      />
+
+      <ServiceRequestModal
+        service={requestService}
+        user={currentUser}
+        config={config}
+        onClose={() => setRequestService(null)}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onSuccess={() => setBookingsOpen(true)}
+      />
+
+      <MyBookingsDrawer
+        open={bookingsOpen}
+        user={currentUser}
+        config={config}
+        onClose={() => setBookingsOpen(false)}
+      />
     </div>
+  );
+}
+
+function ManagedServiceCard({
+  service,
+  ward,
+  onRequest,
+}: {
+  service: ServiceItem;
+  ward: number | null;
+  onRequest: () => void;
+}) {
+  const availQuery = useQuery({
+    queryKey: ['public-service-availability', service.id, ward],
+    queryFn: () =>
+      discoveryApi.getServiceAvailability(
+        service.id,
+        ward ? { ward_number: ward } : undefined,
+      ),
+  });
+  const availStatus = availQuery.data?.availability_status;
+  const badgeStyle =
+    availStatus === 'AVAILABLE'
+      ? 'bg-emerald-50 text-emerald-700'
+      : availStatus === 'LIMITED'
+        ? 'bg-amber-50 text-amber-800'
+        : 'bg-slate-100 text-slate-600';
+  const badgeLabel =
+    availStatus === 'AVAILABLE'
+      ? 'Available'
+      : availStatus === 'LIMITED'
+        ? 'Limited Availability'
+        : availQuery.isLoading
+          ? 'Checking...'
+          : 'Unavailable';
+
+  return (
+    <article className="border border-hairline bg-paper rounded-sm p-5 flex flex-col justify-between gap-4 hover:border-hearth/45 transition-colors">
+      <div className="space-y-2">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-subtle">
+              {service.category_name}
+            </p>
+            <h3 className="font-display text-base font-bold text-hearth">{service.name}</h3>
+          </div>
+          <span className={`rounded-xs px-2 py-0.5 text-[11px] font-semibold shrink-0 ${badgeStyle}`}>
+            {badgeLabel}
+          </span>
+        </div>
+        <p className="text-xs text-muted leading-relaxed">
+          {service.description ||
+            'Verified GHARSEWA home service with Support coordination and upfront Price Estimate.'}
+        </p>
+      </div>
+      <div className="pt-2 border-t border-hairline flex items-center justify-between text-xs">
+        <span className="text-muted">Assigned by GHARSEWA Support</span>
+        <button
+          type="button"
+          onClick={onRequest}
+          className="inline-flex items-center gap-1 font-semibold text-teal hover:text-teal-dark cursor-pointer"
+        >
+          Request Service <ArrowRight className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </article>
   );
 }

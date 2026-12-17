@@ -207,7 +207,12 @@ class MarkPayoutFailedSerializer(serializers.Serializer):
 
 class InitiateOnlinePaymentSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(
-        choices=[PaymentMethod.DEMO, PaymentMethod.ESEWA, PaymentMethod.KHALTI],
+        choices=[
+            PaymentMethod.DEMO,
+            PaymentMethod.ESEWA,
+            PaymentMethod.KHALTI,
+            PaymentMethod.BANK_TRANSFER,
+        ],
         default=PaymentMethod.DEMO,
     )
     idempotency_key = serializers.CharField(
@@ -221,7 +226,12 @@ class InitiateOnlinePaymentSerializer(serializers.Serializer):
 
 class VerifyOnlinePaymentSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(
-        choices=[PaymentMethod.DEMO, PaymentMethod.ESEWA, PaymentMethod.KHALTI],
+        choices=[
+            PaymentMethod.DEMO,
+            PaymentMethod.ESEWA,
+            PaymentMethod.KHALTI,
+            PaymentMethod.BANK_TRANSFER,
+        ],
         default=PaymentMethod.DEMO,
     )
     transaction_reference = serializers.CharField(max_length=120)

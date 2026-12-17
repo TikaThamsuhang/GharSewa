@@ -1,199 +1,92 @@
 # GHARSEWA — Setup Guide
-*Document version: 1.0 | 2026-11-27*
+*Document version: 2.0 | 2026-12-17*
 
 ---
 
 ## Prerequisites
 
-| Tool | Required Version | Status |
-|------|----------------|--------|
-| Python | 3.11+ | ✅ 3.11.5 (Anaconda) |
-| PostgreSQL | 16+ | ✅ 17.4 |
-| Git | Any | ✅ 2.40.1 |
-| Flutter | 3.19+ | ❌ Install required |
-| Dart | Bundled with Flutter | ❌ Install with Flutter |
+| Tool | Required Version | Purpose |
+|------|------------------|---------|
+| Python | 3.11+ | Backend Django REST API (`backend/.venv`) |
+| PostgreSQL | 16+ (17.4 tested) | Primary relational database |
+| Node.js | 20+ | React portals (`admin_portal/` and `customer_web/`) |
+| Flutter SDK | 3.19+ | Cross-platform mobile app (`mobile_app/`) |
+| Git | Any | Version control |
 
 ---
 
-## 1. Backend Setup
+## 1. Backend Setup (`backend/`)
 
-### 1.1 Clone the repository
+### 1.1 Create & activate virtual environment
 
-```bash
-git clone <repo-url> GharSewa
-cd GharSewa
-```
-
-### 1.2 Create a Python virtual environment
-
-```bash
+```powershell
 cd backend
 python -m venv .venv
-
-# Windows
-.venv\Scripts\activate
-
-# macOS/Linux
-source .venv/bin/activate
-```
-
-### 1.3 Install dependencies
-
-```bash
+.\.venv\Scripts\activate
 pip install -r requirements/development.txt
 ```
 
-### 1.4 Configure environment variables
+### 1.2 Environment configuration (`.env`)
 
-```bash
-# Copy the example env file
-copy .env.example .env  # Windows
-cp .env.example .env    # macOS/Linux
+Copy `.env.example` to `.env`:
+
+```powershell
+copy .env.example .env
 ```
 
-Edit `.env` with your local values (see section 1.5).
+Key environment variables:
+- `SECRET_KEY`, `DEBUG=True`, `ALLOWED_HOSTS=localhost,127.0.0.1,10.0.2.2`
+- `DB_NAME=gharsewa`, `DB_USER=gharsewa_user`, `DB_PASSWORD=...`, `DB_HOST=localhost`, `DB_PORT=5432`
+- `JWT_ACCESS_TOKEN_LIFETIME_MINUTES=60`, `JWT_REFRESH_TOKEN_LIFETIME_DAYS=14`
+- `ENABLE_DEMO_PAYMENTS=True` (development only — enables `DemoPaymentProvider` simulation channels; must be `False` in production)
+- `FIREBASE_CREDENTIALS_PATH=` (leave empty unless testing live Firebase push notifications)
 
-### 1.5 Environment variables reference
+### 1.3 Initialize database, seed data & test accounts
 
-```env
-# Django
-SECRET_KEY=your-secret-key-here
-DEBUG=True
-ALLOWED_HOSTS=localhost,127.0.0.1
-
-# Database
-DB_NAME=gharsewa
-DB_USER=gharsewa_user
-DB_PASSWORD=your-password
-DB_HOST=localhost
-DB_PORT=5432
-
-# JWT
-JWT_ACCESS_TOKEN_LIFETIME_MINUTES=60
-JWT_REFRESH_TOKEN_LIFETIME_DAYS=14
-
-# Media storage (local for development)
-MEDIA_URL=/media/
-MEDIA_ROOT=media/
-
-# Firebase (Phase 1: optional for testing)
-FIREBASE_CREDENTIALS_PATH=
+```powershell
+cd backend
+.\.venv\Scripts\python.exe manage.py migrate
+.\.venv\Scripts\python.exe manage.py seed_categories
+.\.venv\Scripts\python.exe manage.py createsuperuser
 ```
 
-### 1.6 Create the PostgreSQL database
+Ensure `PlatformConfiguration` exists with `active_business_model = "MANAGED"` (automatically provisioned with defaults on first `/api/v1/config/` call or editable in `Admin Portal → Settings` or Django Admin `/admin/`).
 
-```bash
-# Open psql (PostgreSQL must be in PATH)
-psql -U postgres
+### 1.4 Run backend server & automated tests
 
-# Inside psql:
-CREATE USER gharsewa_user WITH PASSWORD 'your-password';
-CREATE DATABASE gharsewa OWNER gharsewa_user;
-GRANT ALL PRIVILEGES ON DATABASE gharsewa TO gharsewa_user;
-\q
+```powershell
+# Development server (http://127.0.0.1:8000)
+.\.venv\Scripts\python.exe manage.py runserver
+
+# Full Django test suite
+.\.venv\Scripts\python.exe manage.py test
+
+# Weekly Monday Payout batch command (cron / manual)
+.\.venv\Scripts\python.exe manage.py generate_weekly_payouts
 ```
 
-### 1.7 Run migrations
-
-```bash
-python manage.py migrate
-```
-
-### 1.8 Create a superuser (admin)
-
-```bash
-python manage.py createsuperuser
-```
-
-### 1.9 Run the development server
-
-```bash
-python manage.py runserver
-```
-
-Backend available at: http://localhost:8000  
-Admin dashboard: http://localhost:8000/admin/  
-API root: http://localhost:8000/api/v1/
+API root: `http://127.0.0.1:8000/api/v1/`
+Swagger Docs: `http://127.0.0.1:8000/api/v1/docs/`
+Django Admin: `http://127.0.0.1:8000/admin/`
 
 ---
 
-## 2. Flutter Setup
+## 2. Admin & Customer Support Portal (`admin_portal/`)
 
-### 2.1 Install Flutter SDK
+Both `ADMIN` and `CUSTOMER_SUPPORT` users sign into the same portal and are routed strictly to their role-permitted screens (`/support` for Customer Support; `/` Executive Overview + all oversight modules for Admin).
 
-1. Download from https://docs.flutter.dev/get-started/install/windows
-2. Extract to `C:\flutter` (recommended)
-3. Add `C:\flutter\bin` to your Windows user PATH
-4. Restart your terminal
-
-### 2.2 Verify Flutter installation
-
-```bash
-flutter doctor
-```
-
-Resolve any issues reported by `flutter doctor` before proceeding.
-
-### 2.3 Install dependencies
-
-```bash
-cd mobile_app
-flutter pub get
-```
-
-### 2.4 Configure API base URL
-
-Edit `mobile_app/lib/core/constants/api_constants.dart`:
-
-```dart
-// Development (local backend)
-static const String baseUrl = 'http://10.0.2.2:8000/api/v1';  // Android emulator
-// static const String baseUrl = 'http://localhost:8000/api/v1';  // iOS simulator
-```
-
-### 2.5 Run the Flutter app
-
-```bash
-cd mobile_app
-flutter run
-```
-
----
-
-## 3. Admin Operations Portal Setup (`admin_portal/`)
-
-### 3.1 Install Node dependencies
-
-Requires Node.js 20+.
-
-```bash
+```powershell
 cd admin_portal
 npm install
+# Optional: set VITE_API_BASE_URL in .env (defaults to http://127.0.0.1:8000/api/v1)
+npm run dev -- --port 5173
 ```
 
-### 3.2 Configure environment variables
+Open `http://localhost:5173` and sign in with an `ADMIN` or `CUSTOMER_SUPPORT` phone number & password.
 
-Copy `.env.example` to `.env` if you need a custom backend API URL (defaults to `http://127.0.0.1:8000/api/v1`):
+Build & lint verification:
 
-```bash
-copy .env.example .env  # Windows
-cp .env.example .env    # macOS/Linux
-```
-
-### 3.3 Run the Admin Portal dev server
-
-Ensure the Django backend (`python manage.py runserver`) is running, then:
-
-```bash
-cd admin_portal
-npm run dev
-```
-
-Open `http://localhost:5173` and sign in with an `ADMIN`-role account (`ADMIN` phone number + password).
-
-### 3.4 Lint and production build
-
-```bash
+```powershell
 cd admin_portal
 npm run lint
 npm run build
@@ -201,21 +94,46 @@ npm run build
 
 ---
 
-## 4. Running Tests
+## 3. Customer Web App (`customer_web/`)
 
-### Backend tests
+Provides the browser storefront for Customers. Respects `/api/v1/config/` (`MANAGED` mode renders services + aggregate availability + simple request & Demo Checkout drawer; `DIRECT` mode preserves verified technician discovery).
 
-```bash
-cd backend
-python manage.py test
+```powershell
+cd customer_web
+npm install
+# Optional: set VITE_API_BASE_URL in .env (defaults to http://127.0.0.1:8000/api/v1)
+npm run dev -- --port 5174
 ```
 
-### With coverage
+Open `http://localhost:5174`.
 
-```bash
-pip install coverage
-coverage run manage.py test
-coverage report
+Build verification:
+
+```powershell
+cd customer_web
+npm run build
+```
+
+---
+
+## 4. Flutter Mobile App (`mobile_app/`)
+
+### 4.1 Install packages & run
+
+```powershell
+cd mobile_app
+flutter pub get
+flutter run
+```
+
+API base URL in `mobile_app/lib/core/constants/api_constants.dart` automatically targets `http://10.0.2.2:8000/api/v1` on Android emulators and `http://127.0.0.1:8000/api/v1` on Web/Windows/iOS, or can be overridden via `--dart-define=API_BASE_URL=http://<LAN_IP>:8000/api/v1`.
+
+### 4.2 Analyze & run widget tests
+
+```powershell
+cd mobile_app
+flutter analyze
+flutter test
 ```
 
 ---
@@ -223,9 +141,8 @@ coverage report
 ## 5. Common Issues
 
 | Issue | Solution |
-|-------|----------|
-| `psql` not found | Add `C:\Program Files\PostgreSQL\17\bin` to PATH |
-| `ModuleNotFoundError` for Django | Activate the venv: `.venv\Scripts\activate` |
-| Database connection refused | Check PostgreSQL service is running |
-| Flutter not found | Add `C:\flutter\bin` to PATH and restart terminal |
-| `flutter doctor` shows Android SDK missing | Install Android Studio and Android SDK |
+|---|---|
+| `409 Conflict` when updating a booking as Support | Another Support officer currently owns the booking. Click **Claim / Takeover** first (`POST /api/v1/bookings/{id}/claim/` with `takeover=true`). |
+| Demo Checkout disabled (`503`) | Set `ENABLE_DEMO_PAYMENTS=True` in `backend/.env` for local development. |
+| Technician does not appear in Support assignment list | Verify technician `verification_status == VERIFIED`, `is_active == True`, service offering & Ghorahi area added, and Mon–Sun working schedule matches. |
+| CORS error from `admin_portal` or `customer_web` | Ensure Vite runs on default ports (`5173` / `5174`) allowed in `config/settings/development.py` `CORS_ALLOWED_ORIGINS`. |

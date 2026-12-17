@@ -7,14 +7,15 @@ from apps.accounts.models import UserRole
 from apps.bookings.models import Booking
 from apps.bookings.services import record_booking_activity
 from apps.notifications.models import NotificationType
-from apps.notifications.services import create_notification
+from apps.notifications.services import create_notification, notify_support_staff
 from common.exceptions import ServiceError
 from .models import Complaint, ComplaintStatus
 
 
 @transaction.atomic
 def submit_complaint(*, booking: Booking, customer_user, subject: str, description: str) -> Complaint:
-    if booking.customer_id != customer_user.id:
+    is_support = customer_user.is_staff or customer_user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}
+    if not is_support and booking.customer_id != customer_user.id:
         raise ServiceError(
             code="PERMISSION_DENIED",
             message="You can only submit complaints for your own bookings.",
@@ -36,6 +37,15 @@ def submit_complaint(*, booking: Booking, customer_user, subject: str, descripti
         to_status=booking.status,
         note=complaint.subject,
     )
+    if not is_support:
+        notify_support_staff(
+            title="New Customer Complaint",
+            body=f"Complaint logged for {booking.service.name}: {complaint.subject}",
+            notification_type=NotificationType.SUPPORT_ALERT,
+            reference_id=booking.id,
+            reference_type="BOOKING",
+            assigned_support=booking.assigned_support,
+        )
     return complaint
 
 

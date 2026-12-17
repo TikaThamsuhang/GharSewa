@@ -32,7 +32,7 @@ export function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-hearth p-4">
       <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-hairline overflow-hidden">
         <div className="bg-primary px-6 py-6 text-white">
-          <BrandLogo variant="inverted" subtitle="Operations, Verification & Disputes" />
+          <BrandLogo variant="inverted" subtitle="Support & Admin Operations" />
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
@@ -48,7 +48,7 @@ export function LoginPage() {
               htmlFor="admin-phone"
               className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5"
             >
-              Admin Phone Number
+              Phone Number
             </label>
             <div className="relative">
               <Phone className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -90,11 +90,12 @@ export function LoginPage() {
             disabled={submitting}
             className="w-full rounded-xl bg-primary hover:bg-primary-dark disabled:opacity-60 text-white font-semibold py-2.5 text-sm transition-colors cursor-pointer"
           >
-            {submitting ? 'Signing in...' : 'Sign In as Admin'}
+            {submitting ? 'Signing in...' : 'Sign In'}
           </button>
 
           <p className="text-[11px] text-center text-slate-500 pt-1">
-            Restricted to accounts with <code className="font-mono">ADMIN</code> role.
+            Restricted to authorized <code className="font-mono">CUSTOMER_SUPPORT</code> and{' '}
+            <code className="font-mono">ADMIN</code> accounts.
           </p>
         </form>
       </div>

@@ -1511,7 +1511,7 @@ class _BookingConfirmationView extends StatelessWidget {
                     const SizedBox(height: AppSpacing.sm),
                     Text(
                       booking.isManaged
-                          ? 'Your request for ${booking.serviceName} has been received by GHARSEWA Support. Our team will assign a verified technician and contact you with updates.'
+                          ? 'Your service request has been received. GHARSEWA Support will contact you shortly.'
                           : 'Your request has been sent to ${booking.technicianName}. You will receive a notification once they accept and send a price estimate or schedule inspection.',
                       style: Theme.of(context).textTheme.bodyMedium,
                       textAlign: TextAlign.center,

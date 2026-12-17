@@ -63,15 +63,23 @@ class DemoPaymentProvider:
     """
     Simulated online payment provider strictly restricted to development/demo environments.
 
-    Produces server-issued references and HMAC verification signatures so no client
+    Supports simulated customer selections (DEMO, ESEWA, KHALTI, BANK_TRANSFER)
+    with server-issued references and HMAC verification signatures so no client
     payload alone can forge or confirm a paid booking.
     """
 
-    method = "DEMO"
-    is_demo = True
+    def __init__(self, method: str = "DEMO") -> None:
+        self.method = (method or "DEMO").strip().upper()
+        self.is_demo = True
 
     def _ensure_demo_enabled(self) -> None:
         if not getattr(settings, "ENABLE_DEMO_PAYMENTS", False):
+            if self.method in {"ESEWA", "KHALTI", "BANK_TRANSFER"}:
+                raise ServiceError(
+                    code="GATEWAY_NOT_CONFIGURED",
+                    message=f"{self.method.replace('_', ' ').title()} live merchant credentials are not configured.",
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
             raise ServiceError(
                 code="DEMO_PAYMENT_DISABLED",
                 message="Demo payments are disabled in production environments.",
@@ -80,7 +88,8 @@ class DemoPaymentProvider:
 
     def initiate(self, *, booking_id: str, customer_id: str, amount: Decimal, currency: str) -> InitiationResult:
         self._ensure_demo_enabled()
-        reference = f"DEMO-{uuid.uuid4().hex[:12].upper()}"
+        prefix = "DEMO" if self.method == "DEMO" else f"DEMO-{self.method}"
+        reference = f"{prefix}-{uuid.uuid4().hex[:10].upper()}"
         digest = _sign_challenge(
             booking_id=str(booking_id),
             customer_id=str(customer_id),
@@ -94,6 +103,7 @@ class DemoPaymentProvider:
             is_demo=True,
             provider_payload={
                 "provider": "DEMO",
+                "selected_channel": self.method,
                 "challenge_hmac": digest,
             },
         )
@@ -163,14 +173,8 @@ class DemoPaymentProvider:
 def get_payment_provider(payment_method: str) -> PaymentProvider:
     """Resolve an active payment provider by method code."""
     method = (payment_method or "").strip().upper()
-    if method == "DEMO":
-        return DemoPaymentProvider()
-    if method in {"ESEWA", "KHALTI"}:
-        raise ServiceError(
-            code="GATEWAY_NOT_CONFIGURED",
-            message=f"{method.title()} merchant credentials are not configured yet.",
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-        )
+    if method in {"DEMO", "ESEWA", "KHALTI", "BANK_TRANSFER"}:
+        return DemoPaymentProvider(method=method)
     raise ServiceError(
         code="UNSUPPORTED_PAYMENT_METHOD",
         message=f"Unsupported payment method '{payment_method}'.",

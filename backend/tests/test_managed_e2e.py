@@ -561,3 +561,138 @@ class ManagedServicesEndToEndTests(APITestCase):
         self.assertEqual(refund_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(Booking.objects.get(pk=b_id).status, BookingStatus.REFUND_REQUIRED)
         self.assertEqual(TechnicianEarning.objects.get(booking_id=b_id).status, EarningStatus.REVERSED)
+
+    def test_support_ownership_communication_log_and_simulated_demo_methods(self):
+        support_two = User.objects.create_user(
+            phone_number="9841000812",
+            password="StrongPassword123!",
+            first_name="Nita",
+            last_name="Support",
+            role=UserRole.CUSTOMER_SUPPORT,
+            phone_verified=True,
+        )
+
+        # Support 1 creates a SUPPORT_CREATED booking & owns it
+        self.client.force_authenticate(user=self.support)
+        created = self.client.post(
+            reverse("bookings:booking-support-create"),
+            {
+                "customer_phone": "9841000866",
+                "customer_first_name": "Bimal",
+                "service_id": str(self.service.id),
+                "street_address": "Nayabazar 14",
+                "source_channel": "SUPPORT_CREATED",
+                "problem_name": "MCB keeps tripping",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        b_id = created.json()["data"]["id"]
+
+        # Log official WhatsApp communication outcome
+        note_resp = self.client.post(
+            reverse("bookings:booking-support-note", args=[b_id]),
+            {
+                "channel": "WHATSAPP",
+                "party": "CUSTOMER",
+                "summary": "Clarified issue photo & landmark",
+                "notes": "Yellow gate near Chowk",
+            },
+            format="json",
+        )
+        self.assertEqual(note_resp.status_code, status.HTTP_201_CREATED)
+        self.assertIn("[WHATSAPP -> CUSTOMER]", note_resp.json()["data"]["note"])
+
+        # Support 2 cannot silently edit while Support 1 owns it (409), must claim with takeover=True
+        self.client.force_authenticate(user=support_two)
+        conflict_edit = self.client.patch(
+            reverse("bookings:booking-support-edit", args=[b_id]),
+            {"problem_name": "Changed by someone else"},
+            format="json",
+        )
+        self.assertEqual(conflict_edit.status_code, status.HTTP_409_CONFLICT)
+
+        claim_takeover = self.client.post(
+            reverse("bookings:booking-support-claim", args=[b_id]),
+            {"takeover": True, "note": "Shift handover"},
+            format="json",
+        )
+        self.assertEqual(claim_takeover.status_code, status.HTTP_200_OK)
+
+        # Support can record customer complaint on phone, while Admin resolves it
+        comp = self.client.post(
+            reverse("booking-complaint", args=[b_id]),
+            {"subject": "Delayed callback", "description": "Customer called back"},
+            format="json",
+        )
+        self.assertEqual(comp.status_code, status.HTTP_201_CREATED)
+
+        # Payment config lists simulated eSewa / Khalti / Bank Transfer / Demo in dev mode
+        cust_user = User.objects.get(phone_number="+9779841000866")
+        self.client.force_authenticate(user=cust_user)
+        cfg = self.client.get(reverse("payments:payment-config")).json()["data"]
+        codes = {m["code"] for m in cfg["available_methods"]}
+        self.assertTrue({"ESEWA", "KHALTI", "BANK_TRANSFER", "DEMO"}.issubset(codes))
+
+        # Assign, accept, quote, send, approve, start, after_photo, complete, confirm -> simulate ESEWA demo
+        self.client.force_authenticate(user=support_two)
+        self.client.post(
+            reverse("bookings:booking-assign-technician", args=[b_id]),
+            {"technician_id": str(self.tech_a.id)},
+            format="json",
+        )
+        self.client.force_authenticate(user=self.tech_a_user)
+        self.client.post(reverse("bookings:booking-accept", args=[b_id]), {}, format="json")
+        q = self.client.post(
+            reverse("quotations:quotation-list-create", args=[b_id]),
+            {
+                "labour_cost": "1000.00",
+                "material_cost": "0.00",
+                "additional_cost": "0.00",
+                "valid_until": (timezone.now() + timedelta(days=2)).isoformat(),
+            },
+            format="json",
+        ).json()["data"]["id"]
+        self.client.force_authenticate(user=support_two)
+        self.client.post(reverse("quotations:quotation-send", args=[b_id, q]), {}, format="json")
+        self.client.force_authenticate(user=cust_user)
+        self.client.post(reverse("quotations:quotation-approve", args=[b_id, q]), {}, format="json")
+        self.client.force_authenticate(user=self.tech_a_user)
+        self.client.post(reverse("bookings:booking-start", args=[b_id]), {}, format="json")
+        self.client.post(
+            reverse("bookings:booking-attachments", args=[b_id]),
+            {"file": self._dummy_photo(), "attachment_type": AttachmentType.AFTER_PHOTO},
+            format="multipart",
+        )
+        self.client.post(reverse("bookings:booking-complete", args=[b_id]), {}, format="json")
+        self.client.force_authenticate(user=cust_user)
+        self.client.post(reverse("bookings:booking-confirm-completion", args=[b_id]), {}, format="json")
+
+        init_esewa = self.client.post(
+            reverse("booking-payment-initiate", args=[b_id]),
+            {"payment_method": "ESEWA"},
+            format="json",
+        )
+        self.assertEqual(init_esewa.status_code, status.HTTP_200_OK)
+        self.assertTrue(init_esewa.json()["data"]["is_demo"])
+        tx = init_esewa.json()["data"]["transaction_reference"]
+        self.assertTrue(tx.startswith("DEMO-ESEWA-"))
+
+        # Blocked in production (ENABLE_DEMO_PAYMENTS=False)
+        with override_settings(ENABLE_DEMO_PAYMENTS=False):
+            prod_block = self.client.post(
+                reverse("booking-payment-verify", args=[b_id]),
+                {"payment_method": "ESEWA", "transaction_reference": tx, "outcome": "SUCCESS"},
+                format="json",
+            )
+            self.assertEqual(prod_block.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        ok_esewa = self.client.post(
+            reverse("booking-payment-verify", args=[b_id]),
+            {"payment_method": "ESEWA", "transaction_reference": tx, "outcome": "SUCCESS"},
+            format="json",
+        )
+        self.assertEqual(ok_esewa.status_code, status.HTTP_200_OK)
+        self.assertEqual(ok_esewa.json()["data"]["payment"]["status"], PaymentStatus.PAID)
+        self.assertTrue(ok_esewa.json()["data"]["payment"]["is_demo"])
+        self.assertEqual(Booking.objects.get(pk=b_id).status, BookingStatus.COMPLETED)

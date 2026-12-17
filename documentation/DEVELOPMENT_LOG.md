@@ -310,3 +310,30 @@ Each entry records:
 ### Verified
 - `admin_portal`: `npm run lint` passed (0 errors, 1 Fast-Refresh warning on `AuthContext.tsx`).
 - `admin_portal`: `npm run build` (`tsc -b && vite build`) exited 0 and generated `dist/`.
+
+---
+
+## Session 012 — 2026-12-17 | Managed Services Model, Support Operations, Demo Online Payments & Weekly Payouts
+
+### Business Model & Architecture Completed
+
+- **Backend Business Model Control (`ACTIVE_BUSINESS_MODEL = MANAGED`):**
+  - Added `PlatformConfiguration` (`apps/admin_ops/models.py`, `/api/v1/config/`, `/api/v1/admin/config/`) managing `active_business_model` (`MANAGED`, `DIRECT`, `HYBRID` reserved), `commission_rate_percent` (default `5.00%`), configurable `commission_basis` (`FULL_AMOUNT` vs `LABOUR_ONLY`), `payout_day_of_week` (`MONDAY`), and Support Phone/WhatsApp lines.
+  - Preserved all `DIRECT` marketplace routes and flows cleanly for future activation (`DIRECT` gated in `MANAGED` mode).
+- **Dedicated `CUSTOMER_SUPPORT` Role & Concurrency Ownership:**
+  - Restricted operational Support endpoints under `/api/v1/bookings/` (`support-dashboard`, `support-create`, `claim`, `support-note`, `support-edit`, `eligible-technicians`, `assign-technician`, `confirm-appointment`, `hold`, `resume`, `quotations/{id}/send`, offline approval/rejection) plus Support complaint logging (`POST /bookings/{id}/complaint/`).
+  - Enforced `409 Conflict` (`SUPPORT_OWNERSHIP_CONFLICT`) when a booking claimed by another Support officer is modified without `claim` takeover (`ADMIN` bypasses ownership locks).
+  - Enforced technician privacy in `MANAGED` mode (anonymized technician identity in customer responses) and post-acceptance address/coordinate gating for technicians.
+- **Technician Schedules, Earnings (5% Commission) & Monday Weekly Payouts:**
+  - Added `TechnicianWorkingSchedule` (Mon–Sun) and `TechnicianUnavailablePeriod` models + `/technicians/schedules/` & `/technicians/unavailable-periods/` endpoints driving `GET /services/{id}/availability/` (`AVAILABLE` / `LIMITED` / `UNAVAILABLE`).
+  - Added `TechnicianPayoutMethod` (`BANK`/`ESEWA`/`KHALTI`), `TechnicianEarning` (`5%` platform commission deduction -> `95%` net earning), `WeeklyPayout` Mon–Sun Monday batches, Admin batch controls (`generate`, `process`, `mark-paid`, `mark-failed`), and `python manage.py generate_weekly_payouts`.
+- **Dedicated Price Estimates, Before/After Photo Persistence & Demo Payment Flow:**
+  - Standardized user-facing copy on **Price Estimate** and **Booking Type**.
+  - Added `DemoPaymentProvider` (`apps/payments/providers.py`) supporting selectable simulated development methods (`DEMO`, `ESEWA`, `KHALTI`, `BANK_TRANSFER`) with HMAC-verified `DEMO-...` references when `ENABLE_DEMO_PAYMENTS=True`, keeping `Payment` and `Booking` status separate until backend verification advances `AWAITING_PAYMENT -> COMPLETED`.
+  - Preserved `CUSTOMER_PHOTO`, `BEFORE_PHOTO`, and `AFTER_PHOTO` evidence visibly across `WORK_SUBMITTED`, `AWAITING_PAYMENT`, and `COMPLETED`.
+- **Multi-Client Implementation Completed:**
+  - **React Operations Portal (`admin_portal/`):** Role-separated `CUSTOMER_SUPPORT` (`/support`, `/support/bookings/:id`) and `ADMIN` (`/`, `/technicians`, `/bookings`, `/catalog`, `/users`, `/finance`, `/moderation`, `/settings`) workspaces with Support account provisioning, booking claim/takeover, clickable `tel:` / `wa.me/` links, WhatsApp/Phone communication log, eligible technician assignment, Price Estimate builder, and Weekly Monday Payout authorization.
+  - **React Customer Web (`customer_web/`):** Reads `/config/` to display Managed service catalog + aggregate availability, service request modal, and My Bookings drawer with Price Estimate approval & Demo Checkout (`eSewa`/`Khalti`/`Bank Transfer`), while preserving Direct technician discovery for `DIRECT` mode.
+  - **Flutter App (`mobile_app/`):** Customer, Technician, Support, and Admin interfaces with circular profile photo cropping, wrapped 8-chip search suggestions, notification bell unread badge + 4.5s toast tag, pull-to-refresh & nav-tap refresh, full-page `CreatePriceEstimateScreen` + `ReviewPriceEstimateScreen`, `OnlinePaymentScreen` with selectable demo channels, `TechnicianSchedulesScreen`, `TechnicianEarningsScreen`, `SupportDashboardScreen`, `SupportBookingDetailScreen`, and `AdminDashboardScreen`.
+- **Documentation Sync:** Updated `README.md`, `PROJECT_OVERVIEW.md`, `REQUIREMENTS.md`, `ARCHITECTURE.md`, `DATABASE_DESIGN.md`, `API_DOCUMENTATION.md`, `SETUP_GUIDE.md`, `UI_UX_DESIGN_SYSTEM.md`, and `DEVELOPMENT_LOG.md`.
+

@@ -542,8 +542,9 @@ class PaymentSummaryModel {
 
   String get methodLabel => switch (paymentMethod.toUpperCase()) {
         'DEMO' => 'Demo Payment',
-        'ESEWA' => 'eSewa',
-        'KHALTI' => 'Khalti',
+        'ESEWA' => 'eSewa (Demo)',
+        'KHALTI' => 'Khalti (Demo)',
+        'BANK_TRANSFER' => 'Bank Transfer (Demo)',
         'CASH' => 'Cash',
         _ => paymentMethod,
       };

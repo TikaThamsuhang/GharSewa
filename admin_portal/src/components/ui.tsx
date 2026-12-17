@@ -19,8 +19,25 @@ const STATUS_STYLES: Record<string, string> = {
   CANCELLED: 'bg-rose-50 text-rose-700 ring-rose-200',
   DISPUTED: 'bg-rose-50 text-rose-700 ring-rose-200',
   QUOTATION_REJECTED: 'bg-rose-50 text-rose-700 ring-rose-200',
+  ESTIMATE_REJECTED: 'bg-rose-50 text-rose-700 ring-rose-200',
+  WORK_REJECTED: 'bg-rose-50 text-rose-700 ring-rose-200',
+  TECHNICIAN_DECLINED: 'bg-rose-50 text-rose-700 ring-rose-200',
+  REFUND_REQUIRED: 'bg-rose-50 text-rose-700 ring-rose-200',
+  REFUNDED: 'bg-rose-50 text-rose-700 ring-rose-200',
+  FAILED: 'bg-rose-50 text-rose-700 ring-rose-200',
   EXPIRED: 'bg-rose-50 text-rose-700 ring-rose-200',
   HIDDEN: 'bg-rose-50 text-rose-700 ring-rose-200',
+
+  TECHNICIAN_ASSIGNED: 'bg-blue-50 text-blue-700 ring-blue-200',
+  TECHNICIAN_ACCEPTED: 'bg-blue-50 text-blue-700 ring-blue-200',
+  ESTIMATE_RECEIVED: 'bg-blue-50 text-blue-700 ring-blue-200',
+  WORK_SUBMITTED: 'bg-blue-50 text-blue-700 ring-blue-200',
+  PROCESSING: 'bg-blue-50 text-blue-700 ring-blue-200',
+  INCLUDED_IN_PAYOUT: 'bg-blue-50 text-blue-700 ring-blue-200',
+  AVAILABLE: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  DRAFT: 'bg-slate-100 text-slate-700 ring-slate-200',
+  ON_HOLD: 'bg-slate-100 text-slate-700 ring-slate-200',
+  DEMO: 'bg-amber-50 text-amber-800 ring-amber-200',
 };
 
 export function StatusBadge({ status }: { status: string }) {

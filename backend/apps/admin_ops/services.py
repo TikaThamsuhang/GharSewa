@@ -48,6 +48,10 @@ def get_operational_stats() -> dict:
     )
     active_booking_statuses = {
         BookingStatus.ACCEPTED,
+        BookingStatus.TECHNICIAN_ASSIGNED,
+        BookingStatus.TECHNICIAN_ACCEPTED,
+        BookingStatus.ESTIMATE_RECEIVED,
+        BookingStatus.AWAITING_CUSTOMER_APPROVAL,
         BookingStatus.INSPECTION_SCHEDULED,
         BookingStatus.INSPECTION_COMPLETED,
         BookingStatus.QUOTATION_SENT,
@@ -55,14 +59,21 @@ def get_operational_stats() -> dict:
         BookingStatus.CONFIRMED,
         BookingStatus.IN_PROGRESS,
         BookingStatus.WORK_SUBMITTED,
+        BookingStatus.WORK_REJECTED,
         BookingStatus.AWAITING_PAYMENT,
+        BookingStatus.ON_HOLD,
     }
+    config = get_platform_configuration()
 
     return {
+        "business_model": config.active_business_model,
+        "commission_rate_percent": str(config.commission_rate_percent),
+        "commission_basis": config.commission_basis,
         "users": {
             "total": User.objects.count(),
             "customers": User.objects.filter(role=UserRole.CUSTOMER).count(),
             "technicians": User.objects.filter(role=UserRole.TECHNICIAN).count(),
+            "support_staff": User.objects.filter(role=UserRole.CUSTOMER_SUPPORT).count(),
             "suspended": User.objects.filter(is_active=False).count(),
         },
         "technicians": {

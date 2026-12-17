@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Search, UserCheck, UserX } from 'lucide-react';
+import { Plus, Search, UserCheck, UserX } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { extractErrorMessage } from '../api/client';
 import { DataState, Modal, PageHeader, StatusBadge } from '../components/ui';
@@ -15,6 +15,14 @@ export function UsersPage() {
   const [targetUser, setTargetUser] = useState<AdminUser | null>(null);
   const [reason, setReason] = useState('');
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [createSupportOpen, setCreateSupportOpen] = useState(false);
+  const [supPhone, setSupPhone] = useState('');
+  const [supPassword, setSupPassword] = useState('');
+  const [supFirstName, setSupFirstName] = useState('');
+  const [supLastName, setSupLastName] = useState('');
+  const [supEmail, setSupEmail] = useState('');
+  const [supError, setSupError] = useState<string | null>(null);
 
   const usersQuery = useQuery({
     queryKey: ['admin-users', roleFilter, activeFilter, search],
@@ -49,13 +57,61 @@ export function UsersPage() {
     onError: (err) => setActionError(extractErrorMessage(err)),
   });
 
+  const createSupportMutation = useMutation({
+    mutationFn: () =>
+      adminApi.createSupportUser({
+        phone_number: supPhone.trim(),
+        password: supPassword,
+        first_name: supFirstName.trim(),
+        last_name: supLastName.trim(),
+        email: supEmail.trim() || undefined,
+      }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['admin-users'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-stats'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-audit-logs'] }),
+      ]);
+      setCreateSupportOpen(false);
+      setSupPhone('');
+      setSupPassword('');
+      setSupFirstName('');
+      setSupLastName('');
+      setSupEmail('');
+      setSupError(null);
+    },
+    onError: (err) => setSupError(extractErrorMessage(err)),
+  });
+
+  const handleCreateSupport = (e: FormEvent) => {
+    e.preventDefault();
+    setSupError(null);
+    if (!supPhone.trim() || supPassword.length < 8 || !supFirstName.trim()) {
+      setSupError('Phone number, first name, and password (min 8 chars) are required.');
+      return;
+    }
+    createSupportMutation.mutate();
+  };
+
   const users = usersQuery.data ?? [];
 
   return (
     <div>
       <PageHeader
-        title="Users Directory"
-        subtitle="Search customers, technicians, and admin accounts, and suspend or reactivate platform access."
+        title="Users & Support Accounts"
+        subtitle="Manage customers, technicians, and Customer Support staff, and suspend or reactivate access."
+        action={
+          <button
+            type="button"
+            onClick={() => {
+              setSupError(null);
+              setCreateSupportOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-dark px-4 py-2 text-sm font-semibold text-white cursor-pointer"
+          >
+            <Plus className="h-4 w-4" /> Provision Support Account
+          </button>
+        }
       />
 
       <div className="flex flex-wrap items-center gap-3 mb-5">
@@ -67,6 +123,7 @@ export function UsersPage() {
           <option value="">All Roles</option>
           <option value="CUSTOMER">CUSTOMER</option>
           <option value="TECHNICIAN">TECHNICIAN</option>
+          <option value="CUSTOMER_SUPPORT">CUSTOMER SUPPORT</option>
           <option value="ADMIN">ADMIN</option>
         </select>
 
@@ -221,6 +278,86 @@ export function UsersPage() {
             </button>
           </div>
         </div>
+      </Modal>
+
+      <Modal
+        open={createSupportOpen}
+        title="Provision Customer Support Staff"
+        onClose={() => setCreateSupportOpen(false)}
+      >
+        <form onSubmit={handleCreateSupport} className="space-y-3">
+          {supError && (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+              {supError}
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">First Name *</label>
+              <input
+                type="text"
+                value={supFirstName}
+                onChange={(e) => setSupFirstName(e.target.value)}
+                className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-600 mb-1">Last Name</label>
+              <input
+                type="text"
+                value={supLastName}
+                onChange={(e) => setSupLastName(e.target.value)}
+                className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Phone Number *</label>
+            <input
+              type="text"
+              placeholder="98XXXXXXXX"
+              value={supPhone}
+              onChange={(e) => setSupPhone(e.target.value)}
+              className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">Email (Optional)</label>
+            <input
+              type="email"
+              value={supEmail}
+              onChange={(e) => setSupEmail(e.target.value)}
+              className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-600 mb-1">
+              Initial Password (min 8 chars) *
+            </label>
+            <input
+              type="password"
+              value={supPassword}
+              onChange={(e) => setSupPassword(e.target.value)}
+              className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setCreateSupportOpen(false)}
+              className="rounded-xl border border-hairline px-4 py-2 text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={createSupportMutation.isPending}
+              className="rounded-xl bg-primary hover:bg-primary-dark px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+            >
+              {createSupportMutation.isPending ? 'Creating...' : 'Create Support User'}
+            </button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

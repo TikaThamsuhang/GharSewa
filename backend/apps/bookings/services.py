@@ -96,6 +96,126 @@ def _require_support_or_admin(user) -> None:
         )
 
 
+def _ensure_support_ownership(booking: Booking, actor) -> None:
+    """Prevent conflicting simultaneous edits when another Support officer owns a booking."""
+    if actor.is_staff or actor.role == UserRole.ADMIN:
+        return
+    if booking.assigned_support_id is None:
+        booking.assigned_support = actor
+        booking.save(update_fields=["assigned_support", "updated_at"])
+        return
+    if booking.assigned_support_id != actor.id:
+        owner_name = booking.assigned_support.full_name if booking.assigned_support else "another officer"
+        raise ServiceError(
+            code="SUPPORT_OWNERSHIP_CONFLICT",
+            message=(
+                f"This booking is currently claimed by {owner_name}. "
+                "Use Take Over / Claim before modifying to avoid conflicting updates."
+            ),
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+@transaction.atomic
+def support_claim_booking(
+    *,
+    booking: Booking,
+    support_user,
+    release: bool = False,
+    takeover: bool = False,
+    note: str = "",
+) -> Booking:
+    """Assign, take over, or release Customer Support ownership of a Managed booking."""
+    _require_support_or_admin(support_user)
+    locked = Booking.objects.select_for_update().get(pk=booking.pk)
+    previous = locked.assigned_support
+
+    if release:
+        if (
+            previous is not None
+            and previous.id != support_user.id
+            and not (support_user.is_staff or support_user.role == UserRole.ADMIN)
+        ):
+            raise ServiceError(
+                code="SUPPORT_OWNERSHIP_CONFLICT",
+                message="Only the assigned Support officer or Admin can release ownership.",
+                status_code=status.HTTP_409_CONFLICT,
+            )
+        locked.assigned_support = None
+        locked.save(update_fields=["assigned_support", "updated_at"])
+        record_booking_activity(
+            booking=locked,
+            actor=support_user,
+            action="SUPPORT_OWNERSHIP_RELEASED",
+            from_status=locked.status,
+            to_status=locked.status,
+            note=note.strip() or f"Support ownership released by {support_user.full_name}.",
+        )
+        return locked
+
+    if (
+        previous is not None
+        and previous.id != support_user.id
+        and not takeover
+        and not (support_user.is_staff or support_user.role == UserRole.ADMIN)
+    ):
+        raise ServiceError(
+            code="SUPPORT_OWNERSHIP_CONFLICT",
+            message=f"Already claimed by {previous.full_name}. Confirm takeover to reassign ownership.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+    locked.assigned_support = support_user
+    locked.save(update_fields=["assigned_support", "updated_at"])
+    action = (
+        "SUPPORT_OWNERSHIP_TRANSFERRED"
+        if previous and previous.id != support_user.id
+        else "SUPPORT_CLAIMED"
+    )
+    record_booking_activity(
+        booking=locked,
+        actor=support_user,
+        action=action,
+        from_status=locked.status,
+        to_status=locked.status,
+        note=note.strip() or f"Booking claimed by {support_user.full_name}.",
+    )
+    return locked
+
+
+@transaction.atomic
+def record_support_communication(
+    *,
+    booking: Booking,
+    support_user,
+    channel: str,
+    party: str,
+    summary: str,
+    notes: str = "",
+) -> BookingActivityLog:
+    """Record an official GHARSEWA Support WhatsApp/Phone/Internal coordination log entry."""
+    _require_support_or_admin(support_user)
+    _ensure_support_ownership(booking, support_user)
+    cleaned_summary = summary.strip()
+    if not cleaned_summary:
+        raise ServiceError(
+            code="SUMMARY_REQUIRED",
+            message="Provide a short summary of the communication outcome.",
+            field="summary",
+        )
+    full_note = f"[{channel} -> {party}] {cleaned_summary}"
+    if notes.strip():
+        full_note = f"{full_note} — {notes.strip()}"
+    return record_booking_activity(
+        booking=booking,
+        actor=support_user,
+        action="SUPPORT_COMMUNICATION_LOGGED",
+        from_status=booking.status,
+        to_status=booking.status,
+        note=full_note,
+    )
+
+
 def _require_participant(booking: Booking, user) -> None:
     if user.is_staff or user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}:
         return
@@ -422,6 +542,7 @@ def support_create_booking(*, support_user, data: dict) -> Booking:
 @transaction.atomic
 def support_update_booking(*, booking: Booking, support_user, **updates) -> Booking:
     _require_support_or_admin(support_user)
+    _ensure_support_ownership(booking, support_user)
     editable_fields = {
         "booking_type",
         "problem_name",
@@ -473,6 +594,7 @@ def support_assign_technician(
 ) -> Booking:
     """Assign or replace a verified eligible technician on a Managed booking."""
     _require_support_or_admin(support_user)
+    _ensure_support_ownership(booking, support_user)
     if booking.business_model != BookingBusinessModel.MANAGED:
         raise ServiceError(
             code="INVALID_BUSINESS_MODEL",
@@ -832,6 +954,7 @@ def support_confirm_appointment(
 ) -> Booking:
     """Confirm coordinated appointment timestamp after Price Estimate / agreement approval."""
     _require_support_or_admin(support_user)
+    _ensure_support_ownership(booking, support_user)
     if booking.status not in {BookingStatus.CONFIRMED, BookingStatus.IN_PROGRESS}:
         raise ServiceError(
             code="BOOKING_NOT_CONFIRMED",
@@ -864,6 +987,7 @@ def support_confirm_appointment(
 @transaction.atomic
 def place_booking_on_hold(*, booking: Booking, support_user, reason: str) -> Booking:
     _require_support_or_admin(support_user)
+    _ensure_support_ownership(booking, support_user)
     cleaned_reason = reason.strip()
     if not cleaned_reason:
         raise ServiceError(
@@ -892,6 +1016,7 @@ def place_booking_on_hold(*, booking: Booking, support_user, reason: str) -> Boo
 @transaction.atomic
 def resume_booking_from_hold(*, booking: Booking, support_user, note: str = "") -> Booking:
     _require_support_or_admin(support_user)
+    _ensure_support_ownership(booking, support_user)
     if booking.status != BookingStatus.ON_HOLD:
         raise ServiceError(
             code="BOOKING_INVALID_TRANSITION",

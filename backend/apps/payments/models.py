@@ -14,6 +14,7 @@ class PaymentMethod(models.TextChoices):
     CASH = "CASH", "Cash"
     ESEWA = "ESEWA", "eSewa"
     KHALTI = "KHALTI", "Khalti"
+    BANK_TRANSFER = "BANK_TRANSFER", "Bank Transfer"
 
 
 class PaymentStatus(models.TextChoices):

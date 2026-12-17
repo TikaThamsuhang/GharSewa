@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import UserRole
 from apps.bookings.models import Booking
 from common.exceptions import ServiceError
-from common.permissions import IsAdminRole, IsCustomer
+from common.permissions import IsAdminRole, IsCustomer, IsSupportOrAdmin
 from common.responses import success_response
 from . import services
 from .models import Complaint
@@ -20,9 +20,9 @@ from .serializers import (
 
 
 class SubmitBookingComplaintView(APIView):
-    """Customer submits a complaint about one of their bookings."""
+    """Customer (or Support recording phone/WhatsApp feedback) submits a complaint on a booking."""
 
-    permission_classes = [IsCustomer]
+    permission_classes = [IsCustomer | IsSupportOrAdmin]
 
     @extend_schema(request=ComplaintCreateSerializer, responses={201: ComplaintSerializer}, tags=["Complaints"])
     def post(self, request, booking_id):

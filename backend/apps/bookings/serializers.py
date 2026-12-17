@@ -296,7 +296,12 @@ class SupportCreateBookingSerializer(serializers.Serializer):
     city = serializers.CharField(max_length=100, required=False, default="Ghorahi")
     district = serializers.CharField(max_length=100, required=False, default="Dang")
     source_channel = serializers.ChoiceField(
-        choices=[BookingSourceChannel.WHATSAPP, BookingSourceChannel.PHONE, BookingSourceChannel.APP],
+        choices=[
+            BookingSourceChannel.WHATSAPP,
+            BookingSourceChannel.PHONE,
+            BookingSourceChannel.SUPPORT_CREATED,
+            BookingSourceChannel.APP,
+        ],
         default=BookingSourceChannel.PHONE,
     )
     booking_type = serializers.ChoiceField(
@@ -397,6 +402,25 @@ class ResolveDisputeSerializer(serializers.Serializer):
         ]
     )
     reason = serializers.CharField()
+
+
+class SupportClaimBookingSerializer(serializers.Serializer):
+    release = serializers.BooleanField(required=False, default=False)
+    takeover = serializers.BooleanField(required=False, default=False)
+    note = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class SupportCommunicationNoteSerializer(serializers.Serializer):
+    channel = serializers.ChoiceField(
+        choices=["WHATSAPP", "PHONE", "IN_PERSON", "APP", "INTERNAL"],
+        default="WHATSAPP",
+    )
+    party = serializers.ChoiceField(
+        choices=["CUSTOMER", "TECHNICIAN", "INTERNAL"],
+        default="CUSTOMER",
+    )
+    summary = serializers.CharField(max_length=160)
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class BookingAttachmentUploadSerializer(serializers.Serializer):

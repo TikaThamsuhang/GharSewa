@@ -39,6 +39,7 @@ class OnlinePaymentScreen extends ConsumerStatefulWidget {
 class _OnlinePaymentScreenState extends ConsumerState<OnlinePaymentScreen> {
   PaymentSummaryModel? _activeSession;
   OnlinePaymentVerificationResult? _verifiedResult;
+  String? _selectedMethod;
   bool _busy = false;
   String? _error;
 
@@ -62,7 +63,7 @@ class _OnlinePaymentScreenState extends ConsumerState<OnlinePaymentScreen> {
     return '${dt.day} ${months[dt.month - 1]} ${dt.year} • $h:$m $period';
   }
 
-  Future<void> _initiateSession(BookingModel booking) async {
+  Future<void> _initiateSession(BookingModel booking, String methodCode) async {
     if (_busy) return;
     setState(() {
       _busy = true;
@@ -73,7 +74,7 @@ class _OnlinePaymentScreenState extends ConsumerState<OnlinePaymentScreen> {
           .read(customerRepositoryProvider)
           .initiateOnlinePayment(
             booking.id,
-            paymentMethod: 'DEMO',
+            paymentMethod: methodCode,
             idempotencyKey: 'init-${booking.id}-${DateTime.now().microsecondsSinceEpoch}',
           );
       if (!mounted) return;
@@ -188,6 +189,9 @@ class _OnlinePaymentScreenState extends ConsumerState<OnlinePaymentScreen> {
             ),
             data: (config) {
               final payableAmount = booking.finalPrice ?? '0.00';
+              final methods = config.availableMethods;
+              final activeMethodCode = _selectedMethod ??
+                  (methods.isNotEmpty ? methods.first.code : 'DEMO');
 
               return ListView(
                 padding: const EdgeInsets.fromLTRB(
@@ -261,7 +265,9 @@ class _OnlinePaymentScreenState extends ConsumerState<OnlinePaymentScreen> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Technician: ${booking.technicianName}',
+                          booking.isManaged
+                              ? 'GHARSEWA Managed Coordination'
+                              : 'Technician: ${booking.technicianName}',
                           style: const TextStyle(
                             color: Colors.white70,
                             fontSize: 13,
@@ -291,7 +297,7 @@ class _OnlinePaymentScreenState extends ConsumerState<OnlinePaymentScreen> {
                         _row(
                           'Payment Method',
                           config.demoModeEnabled
-                              ? 'Demo Payment (Development Test)'
+                              ? '$activeMethodCode (Demo Simulation)'
                               : 'Not Configured',
                         ),
                         _row(
@@ -356,11 +362,36 @@ class _OnlinePaymentScreenState extends ConsumerState<OnlinePaymentScreen> {
                       ),
                     ),
                   ] else if (_activeSession == null) ...[
+                    if (methods.length > 1) ...[
+                      Text(
+                        'Select Payment Method (Demo Simulation)',
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.hearth,
+                            ),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: methods.map((m) {
+                          final selected = activeMethodCode == m.code;
+                          return ChoiceChip(
+                            label: Text(m.label),
+                            selected: selected,
+                            onSelected: _busy
+                                ? null
+                                : (_) => setState(() => _selectedMethod = m.code),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
                     GharSewaButton(
                       label: 'Start Demo Checkout',
                       icon: Icons.lock_outline_rounded,
                       isLoading: _busy,
-                      onPressed: () => _initiateSession(booking),
+                      onPressed: () => _initiateSession(booking, activeMethodCode),
                     ),
                   ] else ...[
                     Container(

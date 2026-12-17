@@ -1,286 +1,130 @@
 # GHARSEWA — System Architecture
-*Document version: 1.0 | 2026-11-27 | Phase 1*
+*Document version: 2.0 | 2026-12-17 | Managed Services Release*
 
 ---
 
 ## Overview
 
-GHARSEWA is a **modular monolithic backend** serving a **Flutter mobile application** via a versioned REST API.
+GHARSEWA uses a **modular monolithic Django REST backend** serving three client applications over a versioned `/api/v1/` REST API backed by PostgreSQL:
 
 ```mermaid
 flowchart TD
-    subgraph Client["Mobile Clients"]
-        A["Flutter App (Android)"]
-        B["Flutter App (iOS)"]
+    subgraph Clients["Frontend Clients"]
+        M["Flutter Mobile App\n(Customer / Tech / Support / Admin)"]
+        AP["React Operations Portal\n(admin_portal/: Admin & Support)"]
+        CW["React Customer Web\n(customer_web/: Managed / Direct)"]
     end
 
     subgraph API["Backend — Django REST Framework"]
-        C["REST API v1\n/api/v1/"]
+        V1["REST API v1\n/api/v1/"]
         D["Django Admin\n/admin/"]
     end
 
-    subgraph Services["Supporting Services"]
-        E["PostgreSQL 17\nPrimary Database"]
-        F["Cloudflare R2 / S3\nFile & Image Storage"]
-        G["Firebase FCM\nPush Notifications"]
-        H["Celery + Redis\nBackground Tasks (Phase 2)"]
+    subgraph Services["Data & Infrastructure"]
+        PG["PostgreSQL 17\nPrimary Database"]
+        ST["Local / Private Storage\nPublic Media & Private ID Docs"]
+        PAY["Payment Providers\nDemoPaymentProvider (Dev Only)"]
+        FCM["Firebase FCM\n(Planned for Live Push)"]
     end
 
-    A -- HTTPS + JWT --> C
-    B -- HTTPS + JWT --> C
-    C --> E
-    C --> F
-    C --> G
-    C -.-> H
-    D --> E
+    M -- HTTPS + JWT --> V1
+    AP -- HTTPS + JWT --> V1
+    CW -- HTTPS + JWT --> V1
+    V1 --> PG
+    V1 --> ST
+    V1 --> PAY
+    V1 -.-> FCM
+    D --> PG
 ```
 
 ---
 
-## Backend Architecture
+## Core Operational Principle: Support Coordination + GHARSEWA Official Record
 
-### Design Pattern: Modular Monolith
-
-A single Django project with clearly separated Django applications. Each application owns its models, serializers, views, permissions, and service functions.
-
-**Why not microservices?**  
-This is a solo-developer MVP. Microservices add significant operational overhead (service discovery, inter-service communication, distributed tracing, multiple deployments). We achieve the same code separation benefits through Django's application structure without the complexity.
-
-**Why modular?**  
-Each Django app has a single responsibility. If Phase 3 requires splitting some concerns into separate services, each app boundary maps cleanly to a potential service.
+In `ACTIVE_BUSINESS_MODEL = MANAGED`:
+1. **Communication channel:** Customers and technicians communicate directly with GHARSEWA Customer Support via ordinary **WhatsApp** or **Phone calls** (no automated WhatsApp Business API or peer-to-peer chat).
+2. **Official system of record:** Support records every operational outcome (request edits, technician matching & assignment, technician acceptance/decline, inspection/appointment schedules, itemized Price Estimates, offline approvals, holds, complaints, and WhatsApp/Phone communication notes) inside GHARSEWA (`BookingActivityLog` + immutable models).
+3. **Concurrent ownership protection:** Support officers claim bookings (`POST /api/v1/bookings/{id}/claim/`). If another Support user attempts a mutation without taking over, the backend returns HTTP `409 Conflict` (`SUPPORT_OWNERSHIP_CONFLICT`). `ADMIN` bypasses ownership locks.
 
 ---
 
 ## Django Application Responsibilities
 
-```mermaid
-flowchart LR
-    accounts["accounts\nUser model, JWT auth,\nregistration, roles"]
-    customers["customers\nCustomer profile,\naddresses"]
-    technicians["technicians\nTechnician profile,\nverification, skills,\nservice areas"]
-    services["services\nService categories,\nservice listings,\ntechnician_services"]
-    bookings["bookings\nBooking requests,\nstatus machine,\nstatus history,\nattachments"]
-    quotations["quotations\nQuotation submission,\nrevisions, approval"]
-    reviews["reviews\nRatings and reviews\nfor technicians"]
-    complaints["complaints\nCustomer complaints,\nresolution workflow"]
-    payments["payments\nPayment records,\nmanual confirmation"]
-    notifications["notifications\nFCM push, in-app\nnotification centre"]
-    common["common\nBase models, permissions,\nutils, validators,\npagination"]
-```
+| App | Responsibility |
+|---|---|
+| `common` | `TimeStampedModel`, Nepalese `+977` phone validation, `/api/v1/health/`, `/api/v1/config/`, DRF permission classes (`IsCustomerRole`, `IsTechnicianRole`, `IsSupportRole`, `IsSupportOrAdminRole`, `IsAdminRole`), standardized JSON error envelope |
+| `accounts` | Custom `User` model (`CUSTOMER`, `TECHNICIAN`, `CUSTOMER_SUPPORT`, `ADMIN`), phone OTP verification, JWT auth & refresh blacklisting, profile picture management |
+| `customers` | `CustomerProfile` & soft-deletable `Address` book with lat/lng coordinates |
+| `technicians` | `TechnicianProfile`, private citizenship/NID storage & `TechnicianVerificationLog`, `TechnicianService`, `TechnicianServiceArea`, `TechnicianWorkingSchedule` (Mon–Sun), `TechnicianUnavailablePeriod` |
+| `services` | Admin-managed `ServiceCategory`, `Service`, and real-time `ServiceAggregateAvailabilityView` (`AVAILABLE`, `LIMITED`, `UNAVAILABLE`) |
+| `bookings` | `Booking` (`MANAGED` & `DIRECT`, `APP`/`PHONE`/`WHATSAPP`/`SUPPORT_CREATED`), `BookingActivityLog` (including WhatsApp/Phone comms logs), `BookingAttachment` (problem/before/after photos), eligible technician matching & privacy-masked serializers |
+| `quotations` | Versioned itemized `Quotation` ("Price Estimate") with `DRAFT`, `PENDING`, `APPROVED`, `REJECTED`, `EXPIRED`, `approval_channel` (`APP`/`WHATSAPP`/`PHONE`), `is_change_order`, and offline support recording |
+| `payments` | Provider-independent `Payment` initiation/verification (`DemoPaymentProvider` for dev `DEMO`/`ESEWA`/`KHALTI`/`BANK_TRANSFER`), idempotency keys, HMAC-verified demo references, refunds, `TechnicianPayoutMethod`, `TechnicianEarning` (`5%` configurable commission), `WeeklyPayout` batches + `generate_weekly_payouts` command |
+| `reviews` | Customer 1–5 star reviews on completed jobs + Admin visibility moderation + rating recalculation |
+| `complaints` | Customer & Support-logged complaints (`OPEN`, `IN_REVIEW`, `RESOLVED`, `CLOSED`) + Admin-only resolution |
+| `notifications` | In-app notifications, unread counters & `DeviceToken` registration (`FCM` push delivery hook ready for credentials) |
+| `admin_ops` | `PlatformConfiguration` (`MANAGED`/`DIRECT`/`HYBRID`, commission % & basis, support contacts), `AdminAuditLog`, Support user provisioning, operational stats, catalog/user/review/moderation APIs |
 
 ---
 
-## Authentication & Authorisation Flow
+## Booking Lifecycle State Machine
 
-```mermaid
-sequenceDiagram
-    participant App as Flutter App
-    participant API as Django API
-    participant DB as PostgreSQL
-
-    App->>API: POST /api/v1/auth/register/
-    API->>DB: Create User + Profile
-    API-->>App: 201 Created
-
-    App->>API: POST /api/v1/auth/login/
-    API->>DB: Verify credentials
-    API-->>App: {access_token, refresh_token}
-
-    App->>API: GET /api/v1/bookings/ (Bearer access_token)
-    API->>API: Validate JWT, extract user_id + role
-    API->>API: Check object-level permissions
-    API->>DB: Filtered query (own records only)
-    API-->>App: 200 {data}
-
-    App->>API: POST /api/v1/auth/token/refresh/
-    API-->>App: {new access_token}
-```
-
-**Token strategy:**
-- Access token: short-lived (15–60 minutes)
-- Refresh token: longer-lived (7–30 days), stored in Flutter Secure Storage
-- On 401, Flutter automatically requests a new access token using the refresh token
-
----
-
-## Role-Based Access Control
-
-Roles are stored on the `User` model and enforced by **custom DRF permission classes** in the backend.
-
-Flutter only *shows* role-appropriate screens for usability. It never *enforces* security.
-
-| Role | Identifier | Description |
-|------|-----------|-------------|
-| Customer | `CUSTOMER` | Registered customer |
-| Technician | `TECHNICIAN` | Registered service provider |
-| Administrator | `ADMIN` | Django staff / superuser |
-
----
-
-## API Design
-
-- Base URL: `/api/v1/`
-- Format: JSON
-- Authentication: Bearer JWT token
-- Versioning: URL-based (`/api/v1/`, `/api/v2/`)
-- Pagination: Cursor or page-based, configurable per endpoint
-- Error format: Consistent structured error responses
-
-```json
-{
-  "success": false,
-  "error": {
-    "code": "BOOKING_INVALID_TRANSITION",
-    "message": "Cannot mark a pending booking as completed.",
-    "field": null
-  }
-}
-```
-
----
-
-## Booking State Machine
-
-Supports `QUOTE_REQUIRED` and `INSPECTION_FIRST` booking types:
+`Booking` enforces server-side state transitions for both `MANAGED` and preserved `DIRECT` modes:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> REQUESTED : Customer submits request
-    REQUESTED --> ACCEPTED : Technician accepts
-    REQUESTED --> REJECTED : Technician rejects
-    REQUESTED --> CANCELLED : Customer cancels
+    [*] --> REQUESTED : Request created (App / Phone / WhatsApp)
 
-    ACCEPTED --> INSPECTION_SCHEDULED : Technician schedules inspection (INSPECTION_FIRST)
-    ACCEPTED --> QUOTATION_SENT : Technician sends quote
-    ACCEPTED --> CANCELLED : Either party cancels
+    %% Managed Assignment Path
+    REQUESTED --> TECHNICIAN_ASSIGNED : Support assigns verified technician
+    TECHNICIAN_ASSIGNED --> TECHNICIAN_ACCEPTED : Tech accepts / Support records
+    TECHNICIAN_ASSIGNED --> TECHNICIAN_DECLINED : Tech declines -> Support reassigns
+    TECHNICIAN_DECLINED --> TECHNICIAN_ASSIGNED : Support assigns replacement
 
-    INSPECTION_SCHEDULED --> INSPECTION_COMPLETED : Technician finishes inspection
-    INSPECTION_SCHEDULED --> CANCELLED : Either party cancels
+    %% Preserved Direct Path
+    REQUESTED --> ACCEPTED : Technician accepts (DIRECT mode)
+    REQUESTED --> REJECTED : Technician rejects (DIRECT mode)
 
-    INSPECTION_COMPLETED --> QUOTATION_SENT : Technician sends formal quote
-    INSPECTION_COMPLETED --> CONFIRMED : Customer approves direct price agreement
-    INSPECTION_COMPLETED --> CANCELLED : Either party cancels
+    %% Inspection & Price Estimate Flow
+    TECHNICIAN_ACCEPTED --> INSPECTION_SCHEDULED : INSPECTION_FIRST scheduled
+    ACCEPTED --> INSPECTION_SCHEDULED : INSPECTION_FIRST scheduled
+    INSPECTION_SCHEDULED --> INSPECTION_COMPLETED : Inspection finished
 
-    QUOTATION_SENT --> CONFIRMED : Customer approves quote
-    QUOTATION_SENT --> QUOTATION_REJECTED : Customer rejects quote
-    QUOTATION_SENT --> CANCELLED : Either party cancels
-    QUOTATION_REJECTED --> QUOTATION_SENT : Technician revises quote
-    QUOTATION_REJECTED --> CANCELLED : Either party cancels
+    TECHNICIAN_ACCEPTED --> ESTIMATE_RECEIVED : Tech submits Draft Estimate (MANAGED)
+    INSPECTION_COMPLETED --> ESTIMATE_RECEIVED : Tech submits Draft Estimate (MANAGED)
+    ESTIMATE_RECEIVED --> AWAITING_CUSTOMER_APPROVAL : Support sends Estimate to Customer
+    TECHNICIAN_ACCEPTED --> AWAITING_CUSTOMER_APPROVAL : Support creates & sends Estimate
+    ACCEPTED --> QUOTATION_SENT : Tech sends Estimate (DIRECT)
+    QUOTATION_SENT --> AWAITING_CUSTOMER_APPROVAL : Equivalent customer review
 
+    AWAITING_CUSTOMER_APPROVAL --> CONFIRMED : Approved (App / WhatsApp / Phone)
+    QUOTATION_SENT --> CONFIRMED : Customer approves
+    INSPECTION_COMPLETED --> CONFIRMED : Direct agreement approved
+    AWAITING_CUSTOMER_APPROVAL --> QUOTATION_REJECTED : Customer declines
+    QUOTATION_REJECTED --> AWAITING_CUSTOMER_APPROVAL : Revised Estimate sent
+    QUOTATION_REJECTED --> QUOTATION_SENT : Revised Estimate (DIRECT)
+
+    %% Execution, Review, Payment & Completion
     CONFIRMED --> IN_PROGRESS : Technician starts work
-    CONFIRMED --> CANCELLED : Either party cancels
+    IN_PROGRESS --> WORK_SUBMITTED : Before/After photos + work submitted
+    WORK_SUBMITTED --> AWAITING_PAYMENT : Customer reviews work -> Payment required
+    AWAITING_PAYMENT --> COMPLETED : Backend verifies online payment PAID
 
-    IN_PROGRESS --> COMPLETED : Technician marks done
-    IN_PROGRESS --> DISPUTED : Either party raises dispute
-
+    %% Holds, Cancellation & Disputes
+    REQUESTED --> ON_HOLD : Support places on hold
+    IN_PROGRESS --> ON_HOLD : Support places on hold
+    ON_HOLD --> REQUESTED : Support resumes prior status
+    IN_PROGRESS --> DISPUTED : Issue raised
+    WORK_SUBMITTED --> DISPUTED : Issue raised
     DISPUTED --> COMPLETED : Admin resolves
-    DISPUTED --> CANCELLED : Admin cancels
-
-    COMPLETED --> [*]
-    REJECTED --> [*]
-    CANCELLED --> [*]
+    DISPUTED --> CANCELLED : Admin resolves
 ```
 
 ---
 
-## Image & File Storage
+## Security & Privacy Rules
 
-- **Technician verification documents:** Stored in **private storage** (`PRIVATE_STORAGE_ROOT` outside `/media/` in local dev; private Cloudflare R2 / S3 bucket in production). Never publicly served — accessible **only** via admin-authenticated endpoint (`IsAdminRole`).
-- **Profile photos:** Stored in public media/bucket.
-- **Job photos (before/after):** Stored in public media/bucket. Accessible to both parties of that booking.
-
-Phase 1: Local file storage (`MEDIA_ROOT`) is acceptable for development and early staging.  
-Production: Cloudflare R2 (or Amazon S3) using `django-storages`.
-
----
-
-## Push Notification Architecture
-
-```mermaid
-sequenceDiagram
-    participant App as Flutter App
-    participant FCM as Firebase FCM
-    participant API as Django API
-
-    App->>API: POST /api/v1/notifications/device-token/
-    Note over App,API: Register FCM token on login
-
-    API->>FCM: Send push notification
-    FCM->>App: Deliver notification
-```
-
-- Device tokens stored in `device_tokens` table (one per user per device)
-- Celery (Phase 2) handles async notification sending; for Phase 1, synchronous sending is acceptable
-
----
-
-## Flutter Application Architecture
-
-```mermaid
-flowchart TD
-    subgraph Features
-        auth["authentication/"]
-        cust["customer/\n(home, search, bookings, reviews)"]
-        tech["technician/\n(dashboard, profile, requests, earnings)"]
-    end
-
-    subgraph Core
-        network["networking/\n(Dio + interceptors)"]
-        routing["routing/\n(GoRouter)"]
-        theme["theme/\n(colours, typography)"]
-        storage["storage/\n(Flutter Secure Storage)"]
-        constants["constants/"]
-    end
-
-    subgraph Shared
-        widgets["widgets/\n(common UI components)"]
-        models["models/\n(shared data models)"]
-        services["services/\n(shared business logic)"]
-    end
-
-    Features --> Core
-    Features --> Shared
-    Core --> network
-    Core --> routing
-    Core --> theme
-    Core --> storage
-```
-
-**State management:** Riverpod providers own API state. UI reads from providers.  
-**Navigation:** GoRouter with redirect guards for auth and role.
-
----
-
-## Deployment (Production Target)
-
-| Component | Recommended |
-|-----------|-------------|
-| Server | Ubuntu VPS (DigitalOcean / Hetzner) |
-| Web server | Nginx |
-| App server | Gunicorn |
-| Database | PostgreSQL 17 |
-| File storage | Cloudflare R2 |
-| SSL | Let's Encrypt |
-| Process manager | systemd or Supervisor |
-| Background tasks | Celery + Redis (Phase 2) |
-
-> [!NOTE]
-> Production deployment configuration is not in scope for Phase 1 development. All setup instructions in `SETUP_GUIDE.md` cover the local development environment.
-
----
-
-## Security Architecture
-
-| Concern | Implementation |
-|---------|---------------|
-| Authentication | JWT (SimpleJWT) |
-| Password hashing | Django's PBKDF2 (default) |
-| Input validation | DRF serializer validation |
-| Role enforcement | Custom DRF permission classes (backend) |
-| Object ownership | Custom queryset filtering per user |
-| Secret management | python-environ + `.env` file |
-| File upload safety | Extension whitelist + size limits |
-| CORS | django-cors-headers (mobile-only origins) |
-| Rate limiting | django-ratelimit (Phase 2) |
-| HTTPS | Required in production (Nginx + Let's Encrypt) |
-| Sensitive file access | Private bucket, pre-signed URLs |
+1. **Managed Mode Anonymity:** Before `WORK_SUBMITTED`/`COMPLETED` or as configured per stage, `BookingCustomerSerializer` strips individual technician personal info (`technician_id`, phone, private profile) in `MANAGED` mode.
+2. **Technician Address Protection:** Unassigned technicians cannot read any bookings; assigned technicians only receive exact street coordinates and customer phone once assignment is accepted.
+3. **Private Verification Docs:** Technician NID/citizenship files live under `PRIVATE_STORAGE_ROOT` and require `IsAdminRole` via `/api/v1/technicians/{id}/id-document/`.
+4. **Demo Payment Safeguard:** `ENABLE_DEMO_PAYMENTS=False` blocks simulated `DEMO`/`ESEWA`/`KHALTI`/`BANK_TRANSFER` checkout endpoints (`503`/`403`) in production, ensuring demo payments can never complete real production bookings.

@@ -9,32 +9,44 @@ import {
   MessageSquareWarning,
   Receipt,
   FileSearch,
+  Headphones,
   LogOut,
   Menu,
+  Settings,
   X,
 } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 import { BrandLogo } from './BrandLogo';
 
-const navItems = [
+const adminNavItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/technicians', label: 'Technicians', icon: ShieldCheck },
+  { to: '/support', label: 'Support Queue', icon: Headphones },
   { to: '/bookings', label: 'Bookings & Disputes', icon: CalendarCheck },
+  { to: '/technicians', label: 'Technicians', icon: ShieldCheck },
   { to: '/catalog', label: 'Service Catalog', icon: Wrench },
-  { to: '/users', label: 'Users', icon: Users },
+  { to: '/users', label: 'Users & Support', icon: Users },
   { to: '/complaints', label: 'Complaints', icon: MessageSquareWarning },
-  { to: '/financials', label: 'Quotes & Payments', icon: Receipt },
+  { to: '/financials', label: 'Financials & Payouts', icon: Receipt },
+  { to: '/settings', label: 'Platform Settings', icon: Settings },
   { to: '/audit', label: 'Reviews & Audit Logs', icon: FileSearch },
+];
+
+const supportNavItems = [
+  { to: '/support', label: 'Support Queue', icon: Headphones, end: true },
+  { to: '/complaints', label: 'Complaints', icon: MessageSquareWarning },
 ];
 
 export function Layout() {
   const { user, logout } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const isAdmin = user?.role === 'ADMIN';
+  const navItems = isAdmin ? adminNavItems : supportNavItems;
+  const portalSubtitle = isAdmin ? 'Admin Operations' : 'Customer Support Desk';
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-hearth text-white">
       <div className="flex items-center justify-between px-5 py-5 border-b border-white/10">
-        <BrandLogo variant="inverted" subtitle="Admin Operations" />
+        <BrandLogo variant="inverted" subtitle={portalSubtitle} />
         <button
           type="button"
           onClick={() => setMobileNavOpen(false)}
@@ -72,9 +84,11 @@ export function Layout() {
       <div className="p-4 border-t border-white/10 bg-black/15">
         <div className="mb-3">
           <p className="text-xs font-semibold text-white truncate">
-            {user?.full_name || 'Administrator'}
+            {user?.full_name || 'Staff Member'}
           </p>
-          <p className="text-xs text-white/65 truncate">{user?.phone_number}</p>
+          <p className="text-[11px] text-white/65 truncate">
+            {user?.phone_number} &bull; {user?.role}
+          </p>
         </div>
         <button
           type="button"
@@ -91,7 +105,7 @@ export function Layout() {
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-canvas text-slate-900">
       <header className="lg:hidden flex items-center justify-between bg-hearth text-white px-4 py-3 border-b border-white/10">
-        <BrandLogo variant="inverted" subtitle="Admin Operations" />
+        <BrandLogo variant="inverted" subtitle={portalSubtitle} />
         <button
           type="button"
           onClick={() => setMobileNavOpen(true)}

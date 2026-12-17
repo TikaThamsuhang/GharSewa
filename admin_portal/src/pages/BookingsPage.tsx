@@ -9,12 +9,23 @@ import type { Booking } from '../types/admin';
 const BOOKING_STATUSES = [
   '',
   'REQUESTED',
-  'ACCEPTED',
+  'TECHNICIAN_ASSIGNED',
+  'TECHNICIAN_ACCEPTED',
+  'TECHNICIAN_DECLINED',
+  'ESTIMATE_RECEIVED',
+  'AWAITING_CUSTOMER_APPROVAL',
+  'QUOTATION_SENT',
+  'QUOTATION_REJECTED',
   'INSPECTION_SCHEDULED',
-  'QUOTED',
+  'INSPECTION_COMPLETED',
   'CONFIRMED',
   'IN_PROGRESS',
+  'WORK_SUBMITTED',
+  'WORK_REJECTED',
+  'AWAITING_PAYMENT',
   'COMPLETED',
+  'ON_HOLD',
+  'REFUND_REQUIRED',
   'DISPUTED',
   'CANCELLED',
 ];
@@ -158,7 +169,10 @@ export function BookingsPage() {
                   <p className="text-xs text-slate-500">
                     Address: {b.address.street_address}, {b.address.city}, {b.address.district}
                     {b.address.ward_number ? ` (Ward ${b.address.ward_number})` : ''} &bull;
-                    Preferred: {new Date(b.preferred_datetime).toLocaleString()}
+                    Preferred:{' '}
+                    {b.preferred_datetime
+                      ? new Date(b.preferred_datetime).toLocaleString()
+                      : 'Not specified'}
                   </p>
 
                   {b.description && <p className="text-sm text-slate-700 pt-1">{b.description}</p>}
