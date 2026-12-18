@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/utils/support_contact_launcher.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/guest_auth_prompt.dart';
 import '../../../shared/widgets/profile_avatar.dart';
@@ -397,33 +398,53 @@ class _TechnicianSearchViewState extends ConsumerState<TechnicianSearchView> {
                           ),
                         ).future,
                       ),
-                      child: ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(
-                          AppSpacing.lg,
-                          AppSpacing.xs,
-                          AppSpacing.lg,
-                          AppSpacing.xl,
-                        ),
-                        itemCount: services.length,
-                        separatorBuilder: (_, _) =>
-                            const SizedBox(height: AppSpacing.md),
-                        itemBuilder: (context, idx) => _ManagedServiceCard(
-                          service: services[idx],
-                          onRequestTap: () {
-                            if (isGuest) {
-                              showGuestAuthSheet(
-                                context,
-                                actionTitle: 'Sign in to request ${services[idx].name}',
-                              );
-                            } else {
-                              context.push(
-                                '/customer/request/${services[idx].id}',
-                                extra: services[idx],
-                              );
-                            }
-                          },
-                        ),
+                      child: Builder(
+                        builder: (context) {
+                          final config = ref
+                                  .watch(platformConfigProvider)
+                                  .asData
+                                  ?.value ??
+                              const PlatformConfigModel();
+                          return ListView.separated(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.lg,
+                              AppSpacing.xs,
+                              AppSpacing.lg,
+                              AppSpacing.xl,
+                            ),
+                            itemCount: services.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: AppSpacing.md),
+                            itemBuilder: (context, idx) => _ManagedServiceCard(
+                              service: services[idx],
+                              supportWhatsapp: config.supportWhatsapp,
+                              onRequestTap: () {
+                                SupportContactLauncher
+                                    .showManagedServiceChoiceSheet(
+                                  context,
+                                  service: services[idx],
+                                  supportPhone: config.supportPhone,
+                                  supportWhatsapp: config.supportWhatsapp,
+                                  onFillBookingForm: () {
+                                    if (isGuest) {
+                                      showGuestAuthSheet(
+                                        context,
+                                        actionTitle:
+                                            'Sign in to request ${services[idx].name}',
+                                      );
+                                    } else {
+                                      context.push(
+                                        '/customer/request/${services[idx].id}',
+                                        extra: services[idx],
+                                      );
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                          );
+                        },
                       ),
                     );
                   },
@@ -806,10 +827,12 @@ class _TechnicianDiscoveryRow extends StatelessWidget {
 class _ManagedServiceCard extends ConsumerWidget {
   const _ManagedServiceCard({
     required this.service,
+    required this.supportWhatsapp,
     required this.onRequestTap,
   });
 
   final ServiceItemModel service;
+  final String supportWhatsapp;
   final VoidCallback onRequestTap;
 
   @override
@@ -918,31 +941,39 @@ class _ManagedServiceCard extends ConsumerWidget {
                 ),
               ],
               const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'Verified GHARSEWA Service',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => SupportContactLauncher.openWhatsApp(
+                        whatsappNumber: supportWhatsapp,
+                        message:
+                            'Namaste GHARSEWA Support, I would like to enquire about ${service.name}.',
+                      ),
+                      icon: const Icon(Icons.chat_outlined, size: 15),
+                      label: const Text('Enquire on WhatsApp'),
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        foregroundColor: AppColors.success,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Request Service →',
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.primary,
+                    const Text(
+                      'Request Service →',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.primary,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ],
           ),

@@ -1,5 +1,7 @@
 """Serializers for Booking lifecycle, direct price agreements, attachments, and activity logs."""
 from decimal import Decimal
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.models import User, UserRole
@@ -86,7 +88,8 @@ class BookingSerializer(serializers.ModelSerializer):
             return False
         return obj.technician.is_verified
 
-    def get_technician_photo(self, obj):
+    @extend_schema_field(OpenApiTypes.URI)
+    def get_technician_photo(self, obj) -> str | None:
         if not obj.technician_id or not obj.technician.user.profile_photo:
             return None
         request = self.context.get("request")
@@ -102,7 +105,8 @@ class BookingSerializer(serializers.ModelSerializer):
         current = obj.technician_assignments.filter(is_current=True).first()
         return current.status if current else ""
 
-    def get_payment_summary(self, obj):
+    @extend_schema_field(OpenApiTypes.OBJECT)
+    def get_payment_summary(self, obj) -> dict | None:
         try:
             payment = obj.payment
         except Exception:
@@ -264,6 +268,11 @@ class BookingCreateSerializer(serializers.Serializer):
     )
     location_landmark = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
     location_accuracy_meters = serializers.FloatField(required=False, allow_null=True, default=None)
+    source_channel = serializers.ChoiceField(
+        choices=[BookingSourceChannel.APP, BookingSourceChannel.WEB],
+        required=False,
+        default=BookingSourceChannel.APP,
+    )
 
 
 class SupportCreateBookingSerializer(serializers.Serializer):

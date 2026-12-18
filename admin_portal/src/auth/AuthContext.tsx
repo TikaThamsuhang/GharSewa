@@ -24,7 +24,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       try {
         const me = await adminApi.me();
-        if (me.role !== 'ADMIN' && me.role !== 'CUSTOMER_SUPPORT') {
+        if (me.role !== 'ADMIN') {
           tokenStorage.clear();
           setUser(null);
         } else {
@@ -43,8 +43,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = async (phone: string, password: string) => {
     try {
       const { user: loggedInUser, tokens } = await adminApi.login(phone, password);
-      if (loggedInUser.role !== 'ADMIN' && loggedInUser.role !== 'CUSTOMER_SUPPORT') {
-        throw new Error('Access denied: Admin or Customer Support privileges are required for this portal.');
+      if (loggedInUser.role !== 'ADMIN') {
+        throw new Error('Access denied: Administrator privileges are required. Customer Support staff should sign in at the Support Portal.');
       }
       tokenStorage.setTokens(tokens.access, tokens.refresh);
       setUser(loggedInUser);

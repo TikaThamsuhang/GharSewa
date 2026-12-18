@@ -882,6 +882,7 @@ void main() {
           authControllerProvider.overrideWith(
             () => _FakeAuthController(const AuthState(status: AuthStatus.authenticated, user: user)),
           ),
+          platformConfigProvider.overrideWith((ref) async => const PlatformConfigModel()),
           customerBookingsProvider.overrideWith((ref) async => [booking]),
         ],
         child: MaterialApp(
@@ -1257,6 +1258,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(
+              const AuthState(status: AuthStatus.unauthenticated),
+            ),
+          ),
           platformConfigProvider.overrideWith(
             (ref) async => const PlatformConfigModel(
               activeBusinessModel: 'DIRECT',
@@ -2376,6 +2382,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(
+              const AuthState(status: AuthStatus.unauthenticated),
+            ),
+          ),
           platformConfigProvider.overrideWith((ref) async => const PlatformConfigModel()),
           technicianManagedEarningsProvider.overrideWith((ref) async => bundle),
           technicianManagedPayoutsProvider.overrideWith((ref) async => payouts),
@@ -2636,6 +2647,72 @@ void main() {
 
     expect(find.text('Claim / Takeover'), findsOneWidget);
     expect(find.text('Log Comms'), findsOneWidget);
+  });
+
+  testWidgets('Managed CustomerHomeScreen shows WhatsApp/Call Support & 2-choice service sheet', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authControllerProvider.overrideWith(
+            () => _FakeAuthController(
+              const AuthState(status: AuthStatus.unauthenticated),
+            ),
+          ),
+          platformConfigProvider.overrideWith(
+            (ref) async => const PlatformConfigModel(
+              activeBusinessModel: 'MANAGED',
+              supportPhone: '+9779800000100',
+              supportWhatsapp: '+9779800000100',
+            ),
+          ),
+          customerCategoriesProvider.overrideWith(
+            (ref) async => [
+              const ServiceCategoryModel(
+                id: 'cat-1',
+                name: 'Plumbing',
+                slug: 'plumbing',
+                description: 'Pipe & tap repair',
+                displayOrder: 1,
+              ),
+            ],
+          ),
+          searchServicesProvider(const ServiceSearchParams()).overrideWith(
+            (ref) async => [
+              const ServiceItemModel(
+                id: 'svc-1',
+                categoryId: 'cat-1',
+                categoryName: 'Plumbing',
+                categorySlug: 'plumbing',
+                name: 'Tap & Sink Repair',
+                slug: 'tap-sink-repair',
+                description: 'Fix leaking taps quickly',
+              ),
+            ],
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const CustomerHomeScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Chat with Support'), findsOneWidget);
+    expect(find.text('Call Support'), findsOneWidget);
+
+    await tester.tap(find.text('Tap & Sink Repair').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Option A: Enquire on WhatsApp'), findsOneWidget);
+    expect(find.text('Option B: Fill Booking Form'), findsOneWidget);
   });
 }
 

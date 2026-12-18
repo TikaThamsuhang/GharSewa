@@ -11,8 +11,6 @@ import { UsersPage } from './pages/UsersPage';
 import { ComplaintsPage } from './pages/ComplaintsPage';
 import { QuotationsPaymentsPage } from './pages/QuotationsPaymentsPage';
 import { ReviewsAuditPage } from './pages/ReviewsAuditPage';
-import { SupportQueuePage } from './pages/SupportQueuePage';
-import { SupportBookingDetailPage } from './pages/SupportBookingDetailPage';
 import { PlatformSettingsPage } from './pages/PlatformSettingsPage';
 
 const queryClient = new QueryClient({
@@ -39,33 +37,19 @@ function AdminRouter() {
     return <LoginPage />;
   }
 
-  const isAdmin = user.role === 'ADMIN';
-
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route
-          path="/"
-          element={isAdmin ? <DashboardPage /> : <Navigate to="/support" replace />}
-        />
-        <Route path="/support" element={<SupportQueuePage />} />
-        <Route path="/support/bookings/:id" element={<SupportBookingDetailPage />} />
+        <Route path="/" element={<DashboardPage />} />
         <Route path="/complaints" element={<ComplaintsPage />} />
-        {isAdmin && (
-          <>
-            <Route path="/technicians" element={<TechniciansPage />} />
-            <Route path="/bookings" element={<BookingsPage />} />
-            <Route path="/catalog" element={<CatalogPage />} />
-            <Route path="/users" element={<UsersPage />} />
-            <Route path="/financials" element={<QuotationsPaymentsPage />} />
-            <Route path="/settings" element={<PlatformSettingsPage />} />
-            <Route path="/audit" element={<ReviewsAuditPage />} />
-          </>
-        )}
-        <Route
-          path="*"
-          element={<Navigate to={isAdmin ? '/' : '/support'} replace />}
-        />
+        <Route path="/technicians" element={<TechniciansPage />} />
+        <Route path="/bookings" element={<BookingsPage />} />
+        <Route path="/catalog" element={<CatalogPage />} />
+        <Route path="/users" element={<UsersPage />} />
+        <Route path="/financials" element={<QuotationsPaymentsPage />} />
+        <Route path="/settings" element={<PlatformSettingsPage />} />
+        <Route path="/audit" element={<ReviewsAuditPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
   );

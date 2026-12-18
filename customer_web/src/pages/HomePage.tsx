@@ -11,6 +11,7 @@ import {
   LogOut,
   MapPin,
   Menu,
+  MessageCircle,
   Paintbrush,
   Phone,
   RotateCcw,
@@ -34,6 +35,8 @@ import {
 } from '../api/discoveryApi';
 import { BrandLogo } from '../components/BrandLogo';
 import {
+  buildTelUrl,
+  buildWhatsAppUrl,
   CustomerAuthModal,
   MyBookingsDrawer,
   ServiceRequestModal,
@@ -114,6 +117,7 @@ export function HomePage() {
   const [currentUser, setCurrentUser] = useState<CustomerUser | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [requestService, setRequestService] = useState<ServiceItem | null>(null);
+  const [choiceService, setChoiceService] = useState<ServiceItem | null>(null);
   const [bookingsOpen, setBookingsOpen] = useState(false);
 
   useEffect(() => {
@@ -660,9 +664,26 @@ export function HomePage() {
                 </h2>
               </div>
               {config && (
-                <div className="inline-flex items-center gap-2 rounded-sm border border-hairline bg-paper px-3.5 py-2 text-xs font-semibold text-hearth">
-                  <Phone className="h-3.5 w-3.5 text-teal" />
-                  Support: {config.support_phone} &bull; WhatsApp: {config.support_whatsapp}
+                <div className="inline-flex flex-wrap items-center gap-2">
+                  <a
+                    href={buildWhatsAppUrl(
+                      config.support_whatsapp,
+                      'Namaste GHARSEWA Support, I would like to enquire about a home service.',
+                    )}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-600 hover:bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white"
+                  >
+                    <MessageCircle className="h-3.5 w-3.5" />
+                    Chat with Support
+                  </a>
+                  <a
+                    href={buildTelUrl(config.support_phone)}
+                    className="inline-flex items-center gap-1.5 rounded-sm border border-hairline bg-paper hover:bg-canvas px-3.5 py-2 text-xs font-semibold text-hearth"
+                  >
+                    <Phone className="h-3.5 w-3.5 text-teal" />
+                    Call Support ({config.support_phone})
+                  </a>
                 </div>
               )}
             </div>
@@ -689,7 +710,8 @@ export function HomePage() {
                     key={svc.id}
                     service={svc}
                     ward={selectedWard}
-                    onRequest={() => setRequestService(svc)}
+                    whatsappNumber={config?.support_whatsapp}
+                    onRequest={() => setChoiceService(svc)}
                   />
                 ))}
               </div>
@@ -1186,6 +1208,69 @@ export function HomePage() {
         onAuthenticated={(u) => setCurrentUser(u)}
       />
 
+      {choiceService && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4">
+          <div className="w-full max-w-md rounded-sm border border-hairline bg-paper shadow-xl p-5 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-teal">
+                  Choose How to Proceed
+                </p>
+                <h3 className="font-display text-lg font-bold text-hearth">{choiceService.name}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setChoiceService(null)}
+                className="text-muted hover:text-hearth cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <p className="text-xs text-muted">
+              You can talk directly with GHARSEWA Support on WhatsApp or Phone, or submit the booking form yourself.
+            </p>
+            <div className="space-y-2.5">
+              <a
+                href={buildWhatsAppUrl(
+                  config?.support_whatsapp || '+9779800000000',
+                  `Namaste GHARSEWA Support, I would like to enquire about ${choiceService.name}.`,
+                )}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => setChoiceService(null)}
+                className="flex w-full items-center justify-center gap-2 rounded-sm bg-emerald-600 hover:bg-emerald-700 py-2.5 text-sm font-semibold text-white"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Option A: Enquire on WhatsApp
+              </a>
+              {config && (
+                <a
+                  href={buildTelUrl(config.support_phone)}
+                  onClick={() => setChoiceService(null)}
+                  className="flex w-full items-center justify-center gap-2 rounded-sm border border-hairline bg-canvas hover:bg-paper py-2.5 text-sm font-semibold text-hearth"
+                >
+                  <Phone className="h-4 w-4 text-teal" />
+                  Call Support ({config.support_phone})
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  const svc = choiceService;
+                  setChoiceService(null);
+                  setRequestService(svc);
+                }}
+                className="flex w-full items-center justify-center gap-2 rounded-sm bg-hearth hover:bg-teal-dark py-2.5 text-sm font-semibold text-white cursor-pointer"
+              >
+                Option B: Fill Booking Form
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <ServiceRequestModal
         service={requestService}
         user={currentUser}
@@ -1208,10 +1293,12 @@ export function HomePage() {
 function ManagedServiceCard({
   service,
   ward,
+  whatsappNumber,
   onRequest,
 }: {
   service: ServiceItem;
   ward: number | null;
+  whatsappNumber?: string;
   onRequest: () => void;
 }) {
   const availQuery = useQuery({
@@ -1257,8 +1344,19 @@ function ManagedServiceCard({
             'Verified GHARSEWA home service with Support coordination and upfront Price Estimate.'}
         </p>
       </div>
-      <div className="pt-2 border-t border-hairline flex items-center justify-between text-xs">
-        <span className="text-muted">Assigned by GHARSEWA Support</span>
+      <div className="pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2 text-xs">
+        <a
+          href={buildWhatsAppUrl(
+            whatsappNumber || '+9779800000000',
+            `Namaste GHARSEWA Support, I would like to enquire about ${service.name}.`,
+          )}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+        >
+          <MessageCircle className="h-3.5 w-3.5" />
+          Enquire on WhatsApp
+        </a>
         <button
           type="button"
           onClick={onRequest}

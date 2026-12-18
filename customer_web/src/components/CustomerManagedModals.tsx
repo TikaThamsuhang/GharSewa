@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, CreditCard, Phone, X } from 'lucide-react';
+import { CheckCircle2, CreditCard, MessageCircle, Phone, X } from 'lucide-react';
 import {
   customerTokenStorage,
   discoveryApi,
@@ -10,6 +10,16 @@ import {
   type PlatformConfig,
   type ServiceItem,
 } from '../api/discoveryApi';
+
+export function buildWhatsAppUrl(phone: string, message: string): string {
+  const digits = phone.replace(/[^\d]/g, '');
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildTelUrl(phone: string): string {
+  const cleaned = phone.replace(/[^\d+]/g, '');
+  return `tel:${cleaned}`;
+}
 
 export function customerFriendlyStatus(status: string): { label: string; tone: string } {
   switch (status.toUpperCase()) {
@@ -303,6 +313,7 @@ export function ServiceRequestModal({
       }
 
       const created = await discoveryApi.createManagedBooking({
+        source_channel: 'WEB',
         service_id: service.id,
         address_id: addrId,
         booking_type: bookingType,
@@ -434,7 +445,11 @@ export function ServiceRequestModal({
               <div className="grid grid-cols-3 gap-2">
                 <input
                   type="text"
-                  placeholder={addressesQuery.data?.[0]?.street_address || 'Street / Tole *'}
+                  placeholder={
+                    addressesQuery.data?.[0]?.street_address
+                      ? `Saved: ${addressesQuery.data[0].street_address}`
+                      : 'Street / Tole *'
+                  }
                   value={streetAddress}
                   onChange={(e) => setStreetAddress(e.target.value)}
                   className="col-span-2 rounded-sm border border-hairline px-3 py-2 text-sm"
@@ -508,6 +523,33 @@ export function ServiceRequestModal({
               >
                 {busy ? 'Submitting Request...' : 'Submit Service Request'}
               </button>
+
+              {config && (
+                <div className="pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                  <span>Need help? Contact Support:</span>
+                  <div className="inline-flex items-center gap-3">
+                    <a
+                      href={buildWhatsAppUrl(
+                        config.support_whatsapp,
+                        `Namaste GHARSEWA Support, I need help booking ${service.name}.`,
+                      )}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-emerald-700 hover:underline"
+                    >
+                      <MessageCircle className="h-3.5 w-3.5" />
+                      WhatsApp
+                    </a>
+                    <a
+                      href={buildTelUrl(config.support_phone)}
+                      className="inline-flex items-center gap-1 font-semibold text-teal hover:underline"
+                    >
+                      <Phone className="h-3.5 w-3.5" />
+                      Call
+                    </a>
+                  </div>
+                </div>
+              )}
             </form>
           )}
         </div>
@@ -599,10 +641,27 @@ export function MyBookingsDrawer({
         {config && (
           <div className="rounded-sm border border-hairline bg-canvas p-3 text-xs flex flex-wrap items-center justify-between gap-2">
             <span>Need help from GHARSEWA Support?</span>
-            <span className="inline-flex items-center gap-2 font-semibold text-hearth">
-              <Phone className="h-3.5 w-3.5 text-teal" />
-              {config.support_phone} &bull; WhatsApp: {config.support_whatsapp}
-            </span>
+            <div className="inline-flex items-center gap-3 font-semibold">
+              <a
+                href={buildWhatsAppUrl(
+                  config.support_whatsapp,
+                  'Namaste GHARSEWA Support, I need assistance with my booking.',
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 text-emerald-700 hover:underline"
+              >
+                <MessageCircle className="h-3.5 w-3.5" />
+                Chat on WhatsApp
+              </a>
+              <a
+                href={buildTelUrl(config.support_phone)}
+                className="inline-flex items-center gap-1 text-teal hover:underline"
+              >
+                <Phone className="h-3.5 w-3.5" />
+                Call Support
+              </a>
+            </div>
           </div>
         )}
 
@@ -706,6 +765,20 @@ export function MyBookingsDrawer({
                       >
                         <CreditCard className="h-3.5 w-3.5" /> Pay Now (Demo)
                       </button>
+                    )}
+
+                    {config && (
+                      <a
+                        href={buildWhatsAppUrl(
+                          config.support_whatsapp,
+                          `Namaste GHARSEWA Support, I need assistance with Booking #${b.id.slice(0, 8).toUpperCase()} (${b.service_name}).`,
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-sm border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" /> Contact Support
+                      </a>
                     )}
                   </div>
 

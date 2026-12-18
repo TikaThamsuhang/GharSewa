@@ -6,6 +6,7 @@ import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/support_contact_launcher.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/guest_auth_prompt.dart';
@@ -970,18 +971,27 @@ class _CustomerHomeTab extends ConsumerWidget {
                                 child: InkWell(
                                   borderRadius: BorderRadius.circular(14),
                                   onTap: () {
-                                    if (isGuest) {
-                                      showGuestAuthSheet(
-                                        context,
-                                        actionTitle:
-                                            'Sign in to request ${svc.name}',
-                                      );
-                                    } else {
-                                      context.push(
-                                        '/customer/request/${svc.id}',
-                                        extra: svc,
-                                      );
-                                    }
+                                    SupportContactLauncher
+                                        .showManagedServiceChoiceSheet(
+                                      context,
+                                      service: svc,
+                                      supportPhone: supportPhone,
+                                      supportWhatsapp: supportWhatsapp,
+                                      onFillBookingForm: () {
+                                        if (isGuest) {
+                                          showGuestAuthSheet(
+                                            context,
+                                            actionTitle:
+                                                'Sign in to request ${svc.name}',
+                                          );
+                                        } else {
+                                          context.push(
+                                            '/customer/request/${svc.id}',
+                                            extra: svc,
+                                          );
+                                        }
+                                      },
+                                    );
                                   },
                                   child: Container(
                                     padding: const EdgeInsets.all(14),
@@ -1116,6 +1126,37 @@ class _CustomerHomeTab extends ConsumerWidget {
                               Text(
                                 'Call: $supportPhone • WhatsApp: $supportWhatsapp',
                                 style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  OutlinedButton.icon(
+                                    onPressed: () => SupportContactLauncher.openWhatsApp(
+                                      whatsappNumber: supportWhatsapp,
+                                      message:
+                                          'Namaste GHARSEWA Support, I would like to enquire about a home service.',
+                                    ),
+                                    icon: const Icon(Icons.chat_outlined, size: 15),
+                                    label: const Text('Chat with Support'),
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      foregroundColor: AppColors.success,
+                                      side: const BorderSide(color: AppColors.success),
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: () => SupportContactLauncher.callPhone(
+                                      phoneNumber: supportPhone,
+                                    ),
+                                    icon: const Icon(Icons.call_outlined, size: 15),
+                                    label: const Text('Call Support'),
+                                    style: OutlinedButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),

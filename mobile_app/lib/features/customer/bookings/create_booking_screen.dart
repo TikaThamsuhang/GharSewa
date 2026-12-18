@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/utils/support_contact_launcher.dart';
 import '../../../shared/widgets/booking_map_widget.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_circle_back_button.dart';
@@ -380,6 +381,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
           managedService: svc,
           managedAvailability: availAsync,
           supportPhone: config.supportPhone,
+          supportWhatsapp: config.supportWhatsapp,
           addressesAsync: addressesAsync,
         ),
       );
@@ -404,6 +406,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
           managedService: null,
           managedAvailability: null,
           supportPhone: '',
+          supportWhatsapp: '',
           addressesAsync: addressesAsync,
         ),
       ),
@@ -416,6 +419,7 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
     required ServiceItemModel? managedService,
     required AsyncValue<ServiceAvailabilityModel>? managedAvailability,
     required String supportPhone,
+    required String supportWhatsapp,
     required AsyncValue<List<AddressModel>> addressesAsync,
   }) {
     if (tech != null) {
@@ -513,6 +517,24 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                                 Text(
                                   'GHARSEWA Support selects a verified specialist, coordinates price estimates, and stays in touch ($supportPhone).',
                                   style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                const SizedBox(height: 8),
+                                TextButton.icon(
+                                  onPressed: () =>
+                                      SupportContactLauncher.openWhatsApp(
+                                    whatsappNumber: supportWhatsapp,
+                                    message:
+                                        'Namaste GHARSEWA Support, I would like to enquire about ${managedService?.name ?? 'this service'}.',
+                                  ),
+                                  icon: const Icon(Icons.chat_outlined, size: 16),
+                                  label: const Text('Enquire on WhatsApp'),
+                                  style: TextButton.styleFrom(
+                                    padding: EdgeInsets.zero,
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    foregroundColor: AppColors.success,
+                                  ),
                                 ),
                               ],
                             ),
@@ -1349,6 +1371,49 @@ class _CreateBookingScreenState extends ConsumerState<CreateBookingScreen> {
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
+                        if (supportPhone.isNotEmpty || supportWhatsapp.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Center(
+                            child: Wrap(
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: 4,
+                              children: [
+                                Text(
+                                  'Need help?',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                TextButton.icon(
+                                  onPressed: () =>
+                                      SupportContactLauncher.openWhatsApp(
+                                    whatsappNumber: supportWhatsapp,
+                                    message:
+                                        'Namaste GHARSEWA Support, I need help filling the booking form for ${managedService?.name ?? 'a service'}.',
+                                  ),
+                                  icon: const Icon(Icons.chat_outlined, size: 14),
+                                  label: const Text('WhatsApp Support'),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                    foregroundColor: AppColors.success,
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  onPressed: () => SupportContactLauncher.callPhone(
+                                    phoneNumber: supportPhone,
+                                  ),
+                                  icon: const Icon(Icons.call_outlined, size: 14),
+                                  label: const Text('Call'),
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

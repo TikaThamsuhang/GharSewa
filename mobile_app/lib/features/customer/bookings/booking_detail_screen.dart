@@ -5,6 +5,7 @@ import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/support_contact_launcher.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/booking_map_widget.dart';
 import '../../../shared/widgets/booking_photos_section.dart';
@@ -238,6 +239,68 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
         'Thank you for your review!',
       );
     }
+  }
+
+  Future<void> _showSupportOptionsSheet(BookingModel b) async {
+    final config =
+        ref.read(platformConfigProvider).asData?.value ?? const PlatformConfigModel();
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Contact GHARSEWA Support',
+                style: Theme.of(ctx).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Booking ${_shortRef(b.id)} • ${b.serviceName}',
+                style: Theme.of(ctx).textTheme.bodySmall,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              ListTile(
+                leading: const Icon(Icons.chat_outlined, color: AppColors.success),
+                title: const Text('Chat on WhatsApp'),
+                subtitle: Text('Pre-fills reference ${_shortRef(b.id)}'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  SupportContactLauncher.openWhatsApp(
+                    whatsappNumber: config.supportWhatsapp,
+                    message:
+                        'Namaste GHARSEWA Support, I need assistance with Booking ${_shortRef(b.id)} (${b.serviceName}).',
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.call_outlined, color: AppColors.primary),
+                title: Text('Call Support (${config.supportPhone})'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  SupportContactLauncher.callPhone(phoneNumber: config.supportPhone);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.report_problem_outlined, color: AppColors.warning),
+                title: const Text('Submit Formal Complaint'),
+                onTap: () {
+                  Navigator.pop(ctx);
+                  _showComplaintDialog();
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _showComplaintDialog() async {
@@ -1316,7 +1379,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                         variant: GharSewaButtonVariant.outlined,
                         icon: Icons.support_agent_outlined,
                         isLoading: _busy,
-                        onPressed: _showComplaintDialog,
+                        onPressed: () => _showSupportOptionsSheet(b),
                       ),
                     ),
                   ],

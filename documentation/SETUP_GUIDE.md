@@ -47,12 +47,21 @@ Key environment variables:
 cd backend
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py seed_categories
+# Optional idempotent demo accounts & sample Managed bookings for UI walkthroughs:
+.\.venv\Scripts\python.exe manage.py seed_demo_data
 .\.venv\Scripts\python.exe manage.py createsuperuser
 ```
 
 Ensure `PlatformConfiguration` exists with `active_business_model = "MANAGED"` (automatically provisioned with defaults on first `/api/v1/config/` call or editable in `Admin Portal → Settings` or Django Admin `/admin/`).
 
-### 1.4 Run backend server & automated tests
+> **Seeded Dev Accounts (`seed_demo_data`, password `DemoPass123!`):**
+> - Admin: `+9779800000001`
+> - Customer Support: `+9779800000002`
+> - Customers: `+9779800000003` (Sita Pun), `+9779800000004` (Nabin KC)
+> - Verified Technicians: `+9779800000005` (Hari Oli), `+9779800000006` (Ramesh Tharu)
+> - Pending Verification Technician: `+9779800000007` (Bikash Magar)
+
+### 1.4 Run backend server, schema validation & automated tests
 
 ```powershell
 # Development server (http://127.0.0.1:8000)
@@ -60,6 +69,9 @@ Ensure `PlatformConfiguration` exists with `active_business_model = "MANAGED"` (
 
 # Full Django test suite
 .\.venv\Scripts\python.exe manage.py test
+
+# Strict OpenAPI / Swagger schema check (0 errors, 0 warnings)
+.\.venv\Scripts\python.exe manage.py spectacular --validate --fail-on-warn --file NUL
 
 # Weekly Monday Payout batch command (cron / manual)
 .\.venv\Scripts\python.exe manage.py generate_weekly_payouts
@@ -71,9 +83,11 @@ Django Admin: `http://127.0.0.1:8000/admin/`
 
 ---
 
-## 2. Admin & Customer Support Portal (`admin_portal/`)
+## 2. Admin & Customer Support Portals (`admin_portal/` & `support_portal/`)
 
-Both `ADMIN` and `CUSTOMER_SUPPORT` users sign into the same portal and are routed strictly to their role-permitted screens (`/support` for Customer Support; `/` Executive Overview + all oversight modules for Admin).
+Customer Support (`support_portal/` on port `5175`) and Administrator (`admin_portal/` on port `5173`) operate as two completely separate web applications connected to the same Django REST backend with strict role isolation.
+
+### 2.1 Admin Portal (`admin_portal/`, `ADMIN` role only)
 
 ```powershell
 cd admin_portal
@@ -82,14 +96,24 @@ npm install
 npm run dev -- --port 5173
 ```
 
-Open `http://localhost:5173` and sign in with an `ADMIN` or `CUSTOMER_SUPPORT` phone number & password.
+Open `http://localhost:5173` and sign in with an `ADMIN` phone number & password.
+
+### 2.2 Customer Support Portal (`support_portal/`, `CUSTOMER_SUPPORT` role only)
+
+```powershell
+cd support_portal
+npm install
+# Optional: set VITE_API_BASE_URL in .env (defaults to http://127.0.0.1:8000/api/v1)
+npm run dev -- --port 5175
+```
+
+Open `http://localhost:5175` and sign in with a `CUSTOMER_SUPPORT` phone number & password.
 
 Build & lint verification:
 
 ```powershell
-cd admin_portal
-npm run lint
-npm run build
+cd admin_portal; npm run lint; npm run build
+cd ..\support_portal; npm run lint; npm run build
 ```
 
 ---

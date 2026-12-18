@@ -696,3 +696,37 @@ class ManagedServicesEndToEndTests(APITestCase):
         self.assertEqual(ok_esewa.json()["data"]["payment"]["status"], PaymentStatus.PAID)
         self.assertTrue(ok_esewa.json()["data"]["payment"]["is_demo"])
         self.assertEqual(Booking.objects.get(pk=b_id).status, BookingStatus.COMPLETED)
+
+    def test_seed_demo_data_command_is_idempotent(self):
+        call_command("seed_demo_data")
+        first_booking_count = Booking.objects.count()
+        first_earning_count = TechnicianEarning.objects.count()
+        first_payout_count = TechnicianPayout.objects.count()
+        self.assertGreaterEqual(first_booking_count, 4)
+        self.assertGreaterEqual(first_earning_count, 1)
+        self.assertGreaterEqual(first_payout_count, 1)
+
+        # Running a second time creates zero duplicates
+        call_command("seed_demo_data")
+        self.assertEqual(Booking.objects.count(), first_booking_count)
+        self.assertEqual(TechnicianEarning.objects.count(), first_earning_count)
+        self.assertEqual(TechnicianPayout.objects.count(), first_payout_count)
+
+    def test_customer_web_booking_records_web_source_channel(self):
+        self.client.force_authenticate(user=self.customer)
+        resp = self.client.post(
+            reverse("bookings:booking-list-create"),
+            {
+                "service_id": str(self.service.id),
+                "address_id": str(self.address.id),
+                "booking_type": BookingType.QUOTE_REQUIRED,
+                "source_channel": "WEB",
+                "problem_name": "Web booking request test",
+            },
+            format="json",
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED)
+        data = resp.json()["data"]
+        self.assertEqual(data["source_channel"], "WEB")
+        self.assertEqual(data["business_model"], BookingBusinessModel.MANAGED)
+        self.assertEqual(data["status"], BookingStatus.REQUESTED)

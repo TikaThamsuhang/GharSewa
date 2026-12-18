@@ -17,7 +17,8 @@ The platform operates under a **backend-controlled Managed Services model** (`AC
 |---|---|---|
 | Backend API | Django 5 + Django REST Framework + SimpleJWT + PostgreSQL 17 | `backend/` |
 | Mobile App | Flutter 3 + Riverpod + GoRouter + Dio (Customer, Technician, Support, Admin) | `mobile_app/` |
-| Operations Portal | React 19 + TypeScript + Vite + Tailwind CSS + TanStack Query (`ADMIN` & `CUSTOMER_SUPPORT`) | `admin_portal/` |
+| Operations Portal | React 19 + TypeScript + Vite + Tailwind CSS + TanStack Query (`ADMIN` only) | `admin_portal/` |
+| Support Portal | React 19 + TypeScript + Vite + Tailwind CSS + TanStack Query (`CUSTOMER_SUPPORT` & `ADMIN`) | `support_portal/` |
 | Customer Web | React 19 + TypeScript + Vite + Tailwind CSS + TanStack Query | `customer_web/` |
 | Documentation | Architecture, Schema, API, Requirements, Setup, UI/UX, Dev Log | `documentation/` |
 
@@ -53,15 +54,19 @@ cd backend
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py runserver
 
-# 2. Admin & Customer Support Portal (http://127.0.0.1:5173)
+# 2. Admin Portal (http://127.0.0.1:5173 — ADMIN only)
 cd admin_portal
 npm run dev -- --port 5173
 
-# 3. Customer Web App (http://127.0.0.1:5174)
+# 3. Customer Support Portal (http://127.0.0.1:5175 — CUSTOMER_SUPPORT)
+cd support_portal
+npm run dev -- --port 5175
+
+# 4. Customer Web App (http://127.0.0.1:5174)
 cd customer_web
 npm run dev -- --port 5174
 
-# 4. Flutter Mobile App
+# 5. Flutter Mobile App
 cd mobile_app
 flutter run
 ```

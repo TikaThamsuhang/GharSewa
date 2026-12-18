@@ -278,6 +278,7 @@ def create_booking(
     service_longitude=None,
     location_landmark: str = "",
     location_accuracy_meters: float | None = None,
+    source_channel: str = BookingSourceChannel.APP,
 ) -> Booking:
     """
     Create a booking request under the active backend business model.
@@ -325,7 +326,7 @@ def create_booking(
             booking_type=booking_type,
             business_model=BookingBusinessModel.MANAGED,
             fulfillment_mode=FulfillmentMode.MANAGED,
-            source_channel=BookingSourceChannel.APP,
+            source_channel=source_channel or BookingSourceChannel.APP,
             problem_name=(problem_name or "").strip(),
             description=(description or "").strip(),
             customer_notes=(customer_notes or "").strip(),
@@ -403,7 +404,7 @@ def create_booking(
         booking_type=booking_type,
         business_model=BookingBusinessModel.DIRECT,
         fulfillment_mode=FulfillmentMode.MARKETPLACE,
-        source_channel=BookingSourceChannel.APP,
+        source_channel=source_channel or BookingSourceChannel.APP,
         problem_name=(problem_name or "").strip(),
         description=(description or "").strip(),
         customer_notes=(customer_notes or "").strip(),

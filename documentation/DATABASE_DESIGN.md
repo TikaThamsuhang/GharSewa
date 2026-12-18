@@ -94,7 +94,7 @@ Key Managed & Direct columns:
 
 ### `payments`, `payout_methods`, `weekly_payouts` & `technician_earnings` (`payments`)
 - `payments`: `booking_id` (unique FK), `amount`, `currency` (`NPR`), `payment_method` (`DEMO`, `CASH`, `ESEWA`, `KHALTI`, `BANK_TRANSFER`), `status` (`PENDING`, `PROCESSING`, `PAID`, `FAILED`, `CANCELLED`, `REFUNDED`, `PARTIALLY_REFUNDED`), `is_demo` boolean, `transaction_reference` (HMAC-signed `DEMO-...` in dev demo mode), `idempotency_key`, `provider_payload`, `refunded_amount`, `paid_at`
-- `payout_methods`: `technician_id`, `method_type` (`BANK`, `ESEWA`, `KHALTI`), `account_name`, `account_number`, `bank_name`, `branch_name`, `is_default`, `is_active`
+- `payout_methods`: `technician_id`, `method_type` (`BANK_TRANSFER`, `ESEWA`, `KHALTI`), `account_holder_name`, `account_number`, `wallet_number`, `bank_name`, `branch_name`, `is_default`, `is_active`
 - `weekly_payouts`: `payout_reference` (unique), `technician_id`, `period_start`, `period_end` (Mon–Sun), `gross_amount`, `commission_amount`, `net_payout_amount`, `status` (`PENDING`, `PROCESSING`, `PAID`, `FAILED`), `authorized_by_id`, `payout_method_snapshot`, `transaction_reference`, `paid_at`, `failure_reason`
 - `technician_earnings`: per-booking ledger (`booking_id` unique, `payment_id`, `technician_id`, `payout_id`, `gross_amount`, `commission_eligible_amount`, `commission_rate_percent`, `commission_basis`, `commission_amount`, `net_earning_amount`, `status` `PENDING`/`PAYOUT_PROCESSING`/`PAID_OUT`/`REVERSED`)
 

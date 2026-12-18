@@ -167,9 +167,23 @@ SIMPLE_JWT = {
 # OpenAPI / Swagger Docs
 SPECTACULAR_SETTINGS = {
     "TITLE": "GHARSEWA API",
-    "DESCRIPTION": "Home Services Marketplace API for Ghorahi, Dang, Nepal.",
-    "VERSION": "1.0.0",
+    "DESCRIPTION": "Home Services Managed & Marketplace API for Ghorahi, Dang, Nepal.",
+    "VERSION": "2.0.0",
     "SERVE_INCLUDE_SCHEMA": False,
+    "ENUM_NAME_OVERRIDES": {
+        "BookingStatusEnum": "apps.bookings.models.BookingStatus",
+        "QuotationStatusEnum": "apps.quotations.models.QuotationStatus",
+        "PaymentStatusEnum": "apps.payments.models.PaymentStatus",
+        "ComplaintStatusEnum": "apps.complaints.models.ComplaintStatus",
+        "PayoutStatusEnum": "apps.payments.models.PayoutStatus",
+        "EarningStatusEnum": "apps.payments.models.EarningStatus",
+        "AssignmentStatusEnum": "apps.bookings.models.AssignmentStatus",
+        "VerificationStatusEnum": "apps.technicians.models.TechnicianVerificationStatus",
+        "PaymentMethodEnum": "apps.payments.models.PaymentMethod",
+        "OnlinePaymentMethodEnum": "apps.payments.serializers.ONLINE_PAYMENT_METHOD_CHOICES",
+        "PayoutMethodTypeEnum": "apps.payments.models.PayoutMethodType",
+        "UserRoleEnum": "apps.accounts.models.UserRole",
+    },
 }
 
 # GHARSEWA Domain Settings

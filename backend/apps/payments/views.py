@@ -1,5 +1,6 @@
 """API views for viewing payment records, online demo checkout verification, and cash confirmation."""
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
@@ -37,7 +38,7 @@ class PaymentConfigView(APIView):
 
     permission_classes = [IsAuthenticated]
 
-    @extend_schema(tags=["Payments"])
+    @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["Payments"])
     def get(self, request):
         return success_response(data=services.get_payment_config())
 
@@ -111,7 +112,7 @@ class VerifyOnlinePaymentView(APIView):
 
     permission_classes = [IsCustomer]
 
-    @extend_schema(request=VerifyOnlinePaymentSerializer, tags=["Payments"])
+    @extend_schema(request=VerifyOnlinePaymentSerializer, responses={200: OpenApiTypes.OBJECT}, tags=["Payments"])
     def post(self, request, booking_id):
         booking = get_object_or_404(Booking, pk=booking_id)
         serializer = VerifyOnlinePaymentSerializer(data=request.data)
@@ -206,7 +207,7 @@ class TechnicianOwnEarningsView(APIView):
 
     permission_classes = [IsTechnician]
 
-    @extend_schema(tags=["Technician Earnings"])
+    @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["Technician Earnings"])
     def get(self, request):
         profile = get_or_create_technician_profile(request.user)
         earnings = TechnicianEarning.objects.select_related("booking__service", "technician__user").filter(
@@ -240,7 +241,7 @@ class AdminFinancialSummaryView(APIView):
 
     permission_classes = [IsAdminRole]
 
-    @extend_schema(tags=["Payments Admin"])
+    @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["Payments Admin"])
     def get(self, request):
         return success_response(data=services.get_admin_financial_summary())
 
@@ -278,7 +279,7 @@ class AdminPayoutProcessView(APIView):
 
     permission_classes = [IsAdminRole]
 
-    @extend_schema(responses={200: TechnicianPayoutSerializer}, tags=["Payments Admin"])
+    @extend_schema(request=None, responses={200: TechnicianPayoutSerializer}, tags=["Payments Admin"])
     def post(self, request, pk):
         payout = get_object_or_404(TechnicianPayout, pk=pk)
         updated = services.mark_payout_processing(

@@ -9,7 +9,6 @@ import {
   MessageSquareWarning,
   Receipt,
   FileSearch,
-  Headphones,
   LogOut,
   Menu,
   Settings,
@@ -20,7 +19,6 @@ import { BrandLogo } from './BrandLogo';
 
 const adminNavItems = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
-  { to: '/support', label: 'Support Queue', icon: Headphones },
   { to: '/bookings', label: 'Bookings & Disputes', icon: CalendarCheck },
   { to: '/technicians', label: 'Technicians', icon: ShieldCheck },
   { to: '/catalog', label: 'Service Catalog', icon: Wrench },
@@ -31,16 +29,11 @@ const adminNavItems = [
   { to: '/audit', label: 'Reviews & Audit Logs', icon: FileSearch },
 ];
 
-const supportNavItems = [
-  { to: '/support', label: 'Support Queue', icon: Headphones, end: true },
-  { to: '/complaints', label: 'Complaints', icon: MessageSquareWarning },
-];
-
 export function Layout() {
   const { user, logout } = useAuth();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const isAdmin = user?.role === 'ADMIN';
-  const navItems = isAdmin ? adminNavItems : supportNavItems;
+  const navItems = adminNavItems;
   const portalSubtitle = isAdmin ? 'Admin Operations' : 'Customer Support Desk';
 
   const sidebarContent = (

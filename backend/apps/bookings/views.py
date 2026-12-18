@@ -1,5 +1,6 @@
 """API views for GHARSEWA bookings, state transitions, direct agreements, disputes, and attachments."""
 from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.parsers import FormParser, MultiPartParser
@@ -395,7 +396,7 @@ class SupportEligibleTechniciansView(APIView):
 
     permission_classes = [IsSupportOrAdmin]
 
-    @extend_schema(tags=["Support Bookings"])
+    @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["Support Bookings"])
     def get(self, request, pk):
         booking = _get_booking_or_404(pk)
         results = find_eligible_technicians_for_service(
@@ -535,7 +536,7 @@ class SupportDashboardSummaryView(APIView):
 
     permission_classes = [IsSupportOrAdmin]
 
-    @extend_schema(tags=["Support Bookings"])
+    @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["Support Bookings"])
     def get(self, request):
         from apps.complaints.models import Complaint, ComplaintStatus
 

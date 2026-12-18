@@ -32,7 +32,7 @@ export function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-hearth p-4">
       <div className="w-full max-w-md rounded-2xl bg-white shadow-2xl border border-hairline overflow-hidden">
         <div className="bg-primary px-6 py-6 text-white">
-          <BrandLogo variant="inverted" subtitle="Support & Admin Operations" />
+          <BrandLogo variant="inverted" subtitle="Administrator Operations Portal" />
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">

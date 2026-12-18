@@ -22,6 +22,7 @@ class BookingBusinessModel(models.TextChoices):
 
 class BookingSourceChannel(models.TextChoices):
     APP = "APP", "Mobile App"
+    WEB = "WEB", "Customer Web"
     WHATSAPP = "WHATSAPP", "WhatsApp"
     PHONE = "PHONE", "Phone Call"
     SUPPORT_CREATED = "SUPPORT_CREATED", "Support Created"

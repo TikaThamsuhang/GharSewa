@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
+import '../../../core/utils/support_contact_launcher.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_loading_view.dart';
@@ -88,6 +89,8 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
     }
 
     final bookingsAsync = ref.watch(customerBookingsProvider);
+    final config = ref.watch(platformConfigProvider).asData?.value ??
+        const PlatformConfigModel();
 
     return Column(
       children: [
@@ -396,47 +399,76 @@ class _CustomerBookingsTabState extends ConsumerState<CustomerBookingsTab> {
                                     top: BorderSide(color: AppColors.borderSoft),
                                   ),
                                 ),
-                                child: Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Expanded(
-                                      child: Text(
-                                        b.finalPrice != null
-                                            ? 'NPR ${b.finalPrice}'
-                                            : (b.bookingType ==
-                                                    'QUOTE_REQUIRED'
-                                                ? 'Awaiting price estimate'
-                                                : 'Inspection flow'),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w700,
-                                          color: b.finalPrice != null
-                                              ? AppColors.accent
-                                              : AppColors.textSecondary,
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            b.finalPrice != null
+                                                ? 'NPR ${b.finalPrice}'
+                                                : (b.bookingType ==
+                                                        'QUOTE_REQUIRED'
+                                                    ? 'Awaiting price estimate'
+                                                    : 'Inspection flow'),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: b.finalPrice != null
+                                                  ? AppColors.accent
+                                                  : AppColors.textSecondary,
+                                            ),
+                                          ),
                                         ),
-                                      ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surface,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            border: Border.all(
+                                                color: AppColors.border),
+                                          ),
+                                          child: const Text(
+                                            'Details',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.hearth,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.surface,
-                                        borderRadius: BorderRadius.circular(8),
-                                        border:
-                                            Border.all(color: AppColors.border),
-                                      ),
-                                      child: const Text(
-                                        'Details',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w600,
-                                          color: AppColors.hearth,
+                                    const SizedBox(height: 6),
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: TextButton.icon(
+                                        onPressed: () =>
+                                            SupportContactLauncher.openWhatsApp(
+                                          whatsappNumber: config.supportWhatsapp,
+                                          message:
+                                              'Namaste GHARSEWA Support, I need assistance with Booking ${_shortRef(b.id)} (${b.serviceName}).',
+                                        ),
+                                        icon: const Icon(Icons.chat_outlined,
+                                            size: 14),
+                                        label: const Text(
+                                            'Contact Support on WhatsApp'),
+                                        style: TextButton.styleFrom(
+                                          padding: EdgeInsets.zero,
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          foregroundColor: AppColors.success,
                                         ),
                                       ),
                                     ),
