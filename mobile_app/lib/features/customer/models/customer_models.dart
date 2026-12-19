@@ -7,6 +7,8 @@ class PlatformConfigModel {
     this.demoModeEnabled = true,
     this.supportPhone = '+9779810742182',
     this.supportWhatsapp = '+9779810742182',
+    this.paymentInstructions = '',
+    this.paymentQrUrl,
     this.currency = 'NPR',
   });
 
@@ -16,6 +18,8 @@ class PlatformConfigModel {
   final bool demoModeEnabled;
   final String supportPhone;
   final String supportWhatsapp;
+  final String paymentInstructions;
+  final String? paymentQrUrl;
   final String currency;
 
   bool get isManaged => managedServicesEnabled || activeBusinessModel == 'MANAGED';
@@ -29,6 +33,8 @@ class PlatformConfigModel {
       demoModeEnabled: json['demo_mode_enabled'] != false,
       supportPhone: (json['support_phone'] ?? '+9779810742182').toString(),
       supportWhatsapp: (json['support_whatsapp'] ?? '+9779810742182').toString(),
+      paymentInstructions: (json['payment_instructions'] ?? '').toString(),
+      paymentQrUrl: json['payment_qr_url']?.toString(),
       currency: (json['currency'] ?? 'NPR').toString(),
     );
   }
@@ -327,6 +333,9 @@ class BookingAttachmentModel {
   const BookingAttachmentModel({
     required this.id,
     this.uploadedByName,
+    this.providedByName,
+    this.providedByRole,
+    this.sourceChannel = '',
     required this.fileUrl,
     required this.attachmentType,
     this.description = '',
@@ -335,6 +344,9 @@ class BookingAttachmentModel {
 
   final String id;
   final String? uploadedByName;
+  final String? providedByName;
+  final String? providedByRole;
+  final String sourceChannel;
   final String fileUrl;
   final String attachmentType;
   final String description;
@@ -344,6 +356,9 @@ class BookingAttachmentModel {
     return BookingAttachmentModel(
       id: json['id'].toString(),
       uploadedByName: json['uploaded_by_name']?.toString(),
+      providedByName: json['provided_by_name']?.toString(),
+      providedByRole: json['provided_by_role']?.toString(),
+      sourceChannel: (json['source_channel'] ?? '').toString(),
       fileUrl: (json['file'] ?? '').toString(),
       attachmentType: (json['attachment_type'] ?? '').toString(),
       description: (json['description'] ?? '').toString(),
@@ -630,6 +645,11 @@ class BookingActivityLogModel {
   const BookingActivityLogModel({
     required this.id,
     this.actorName,
+    this.decisionMakerName,
+    this.decisionMakerRole,
+    this.recordedByName,
+    this.communicationChannel = '',
+    this.decisionTimestamp,
     required this.action,
     required this.fromStatus,
     required this.toStatus,
@@ -639,6 +659,11 @@ class BookingActivityLogModel {
 
   final String id;
   final String? actorName;
+  final String? decisionMakerName;
+  final String? decisionMakerRole;
+  final String? recordedByName;
+  final String communicationChannel;
+  final String? decisionTimestamp;
   final String action;
   final String fromStatus;
   final String toStatus;
@@ -649,6 +674,11 @@ class BookingActivityLogModel {
     return BookingActivityLogModel(
       id: json['id'].toString(),
       actorName: json['actor_name']?.toString(),
+      decisionMakerName: json['decision_maker_name']?.toString(),
+      decisionMakerRole: json['decision_maker_role']?.toString(),
+      recordedByName: json['recorded_by_name']?.toString(),
+      communicationChannel: (json['communication_channel'] ?? '').toString(),
+      decisionTimestamp: json['decision_timestamp']?.toString(),
       action: (json['action'] ?? '').toString(),
       fromStatus: (json['from_status'] ?? '').toString(),
       toStatus: (json['to_status'] ?? '').toString(),

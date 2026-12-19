@@ -265,7 +265,38 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
     return '#${cleaned.substring(0, 6).toUpperCase()}';
   }
 
-  String _statusHeadline(String status) {
+  String _statusHeadline(String status, {bool isManaged = false}) {
+    if (isManaged) {
+      return switch (status) {
+        'REQUESTED' || 'TECHNICIAN_ASSIGNED' =>
+          'New job assignment. Reply to GHARSEWA Support on WhatsApp or Phone to confirm availability.',
+        'ACCEPTED' || 'TECHNICIAN_ACCEPTED' =>
+          'Assignment confirmed. Review requirements and share your Price Estimate with Support.',
+        'ESTIMATE_RECEIVED' =>
+          'Price Estimate recorded by Support and under review.',
+        'INSPECTION_SCHEDULED' => 'On-site inspection scheduled by GHARSEWA Support.',
+        'INSPECTION_COMPLETED' =>
+          'Inspection recorded. Share your Price Estimate with GHARSEWA Support.',
+        'QUOTATION_SENT' || 'AWAITING_CUSTOMER_APPROVAL' =>
+          'Price Estimate sent to customer. Support will notify you once approved.',
+        'QUOTATION_REJECTED' =>
+          'Estimate declined. Share revised pricing with GHARSEWA Support.',
+        'CONFIRMED' => 'Approved! Coordinate arrival with GHARSEWA Support before starting.',
+        'IN_PROGRESS' =>
+          'Work in progress. Share Before & After photos with GHARSEWA Support on WhatsApp.',
+        'WORK_SUBMITTED' => 'Completion reported & photos uploaded. Waiting for review.',
+        'WORK_REJECTED' =>
+          'Rework requested. Contact GHARSEWA Support for updated instructions.',
+        'AWAITING_PAYMENT' =>
+          'Work approved! Customer payment is pending with GHARSEWA.',
+        'ON_HOLD' => 'This booking is currently placed on hold by GHARSEWA Support.',
+        'COMPLETED' => 'Completed & verified. Earnings recorded in your Earnings tab.',
+        'CANCELLED' => 'This booking was cancelled.',
+        'REJECTED' || 'TECHNICIAN_DECLINED' => 'Assignment declined.',
+        'DISPUTED' => 'Dispute under admin review.',
+        _ => 'View assigned job details and coordinate via GHARSEWA Support.',
+      };
+    }
     return switch (status) {
       'REQUESTED' || 'TECHNICIAN_ASSIGNED' =>
         'New service assignment waiting for your response.',
@@ -309,7 +340,7 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
         backgroundColor: AppColors.background,
         leadingWidth: 56,
         leading: const Center(child: GharSewaCircleBackButton()),
-        title: const Text('Manage Job'),
+        title: const Text('Job Details'),
       ),
       body: bookingAsync.when(
         loading: () => const GharSewaLoadingView(),
@@ -388,7 +419,7 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              _statusHeadline(b.status),
+                              _statusHeadline(b.status, isManaged: b.isManaged),
                               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                     color: AppColors.textSecondary,
                                   ),
@@ -710,8 +741,88 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                 ],
 
                 const SizedBox(height: AppSpacing.lg),
-                // Context-aware Technician Actions
-                if (b.status == 'REQUESTED' || b.status == 'TECHNICIAN_ASSIGNED') ...[
+                // Context-aware Technician Actions (Direct mode only; Managed mode is Support-operated)
+                if (b.isManaged) ...[
+                  Builder(
+                    builder: (context) {
+                      final cfg = ref
+                              .watch(platformConfigProvider)
+                              .asData
+                              ?.value ??
+                          const PlatformConfigModel();
+                      return Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft.withValues(alpha: 0.65),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: AppColors.primary.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Row(
+                              children: [
+                                Icon(Icons.support_agent_rounded, color: AppColors.primary, size: 18),
+                                SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Coordinated by GHARSEWA Support',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.hearth,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            const Text(
+                              'This job is view-only in Managed mode. Share your availability, inspection findings, Price Estimates, Before/After photos, and completion updates directly with GHARSEWA Support.',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                color: AppColors.textSecondary,
+                                height: 1.35,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: GharSewaButton(
+                                    label: 'WhatsApp Support',
+                                    icon: Icons.chat_outlined,
+                                    onPressed: () => SupportContactLauncher.openWhatsApp(
+                                      whatsappNumber: cfg.supportWhatsapp,
+                                      message:
+                                          'Namaste GHARSEWA Support, update on assigned Job ${_shortRef(b.id)} (${b.serviceName}).',
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: GharSewaButton(
+                                    label: 'Call Support',
+                                    variant: GharSewaButtonVariant.outlined,
+                                    icon: Icons.call_outlined,
+                                    onPressed: () => SupportContactLauncher.callPhone(
+                                      phoneNumber: cfg.supportPhone,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (!b.isManaged &&
+                    (b.status == 'REQUESTED' || b.status == 'TECHNICIAN_ASSIGNED')) ...[
                   if (b.isManaged)
                     Container(
                       margin: const EdgeInsets.only(bottom: 12),
@@ -769,7 +880,8 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                     ],
                   ),
                 ],
-                if ((b.status == 'ACCEPTED' || b.status == 'TECHNICIAN_ACCEPTED') &&
+                if (!b.isManaged &&
+                    (b.status == 'ACCEPTED' || b.status == 'TECHNICIAN_ACCEPTED') &&
                     b.bookingType == 'INSPECTION_FIRST') ...[
                   GharSewaButton(
                     label: 'Schedule Site Inspection',
@@ -778,7 +890,7 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
-                if (b.status == 'INSPECTION_SCHEDULED') ...[
+                if (!b.isManaged && b.status == 'INSPECTION_SCHEDULED') ...[
                   GharSewaButton(
                     label: 'Mark Inspection Completed',
                     isLoading: _busy,
@@ -803,7 +915,7 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
-                if (canSendQuote) ...[
+                if (!b.isManaged && canSendQuote) ...[
                   GharSewaButton(
                     label: b.status == 'QUOTATION_REJECTED'
                         ? 'Update Price Estimate'
@@ -814,7 +926,7 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
-                if (b.status == 'CONFIRMED') ...[
+                if (!b.isManaged && b.status == 'CONFIRMED') ...[
                   GharSewaButton(
                     label: 'Start Work',
                     isLoading: _busy,
@@ -836,14 +948,16 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                   BookingPhotosSection(
                     beforePhotos: b.beforePhotos,
                     afterPhotos: b.afterPhotos,
-                    canUpload: b.status == 'IN_PROGRESS' || b.status == 'WORK_REJECTED',
+                    canUpload: !b.isManaged &&
+                        (b.status == 'IN_PROGRESS' || b.status == 'WORK_REJECTED'),
                     busy: _busy,
                     onUploadBefore: () => _uploadPhoto('BEFORE_PHOTO'),
                     onUploadAfter: () => _uploadPhoto('AFTER_PHOTO'),
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
-                if (b.status == 'IN_PROGRESS' || b.status == 'WORK_REJECTED') ...[
+                if (!b.isManaged &&
+                    (b.status == 'IN_PROGRESS' || b.status == 'WORK_REJECTED')) ...[
                   if (b.isManaged && b.afterPhotos.isEmpty)
                     Container(
                       margin: const EdgeInsets.only(bottom: 10),
@@ -888,7 +1002,7 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
-                if (canCancel) ...[
+                if (!b.isManaged && canCancel) ...[
                   GharSewaButton(
                     label: 'Cancel Booking',
                     variant: GharSewaButtonVariant.danger,
@@ -1111,9 +1225,51 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                                 fontSize: 14,
                               ),
                             ),
-                            subtitle: Text(
-                              logs[i].note.isNotEmpty ? logs[i].note : logs[i].toStatus,
-                              style: const TextStyle(fontSize: 13),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  logs[i].note.isNotEmpty ? logs[i].note : logs[i].toStatus,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                                if ((logs[i].decisionMakerName ?? '').isNotEmpty ||
+                                    (logs[i].recordedByName ?? '').isNotEmpty ||
+                                    logs[i].communicationChannel.isNotEmpty) ...[
+                                  const SizedBox(height: 3),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 2,
+                                    children: [
+                                      if ((logs[i].decisionMakerName ?? '').isNotEmpty)
+                                        Text(
+                                          'Decision: ${logs[i].decisionMakerName}',
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.primary,
+                                          ),
+                                        ),
+                                      if ((logs[i].recordedByName ?? '').isNotEmpty)
+                                        Text(
+                                          'Recorded by: ${logs[i].recordedByName}',
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            color: AppColors.textSubtle,
+                                          ),
+                                        ),
+                                      if (logs[i].communicationChannel.isNotEmpty)
+                                        Text(
+                                          'via ${logs[i].communicationChannel}',
+                                          style: const TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppColors.accent,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                           if (i < logs.length - 1)

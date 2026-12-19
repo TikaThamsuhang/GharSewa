@@ -369,6 +369,148 @@ def verify_online_payment(
 
 
 @transaction.atomic
+def support_record_demo_payment(
+    *,
+    booking: Booking,
+    support_user,
+    payment_method: str = PaymentMethod.DEMO,
+    channel: str = "WHATSAPP",
+    notes: str = "",
+) -> tuple[Payment, Booking]:
+    """
+    Dev-only helper allowing Customer Support to simulate customer payment completion
+    end-to-end when `ENABLE_DEMO_PAYMENTS=True`. Always marks `is_demo=True`.
+    """
+    if not bool(getattr(settings, "ENABLE_DEMO_PAYMENTS", False)):
+        raise ServiceError(
+            code="DEMO_PAYMENTS_DISABLED",
+            message="Demo payment recording is disabled in this environment.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+    if not (support_user.is_staff or support_user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}):
+        raise ServiceError(
+            code="PERMISSION_DENIED",
+            message="Only Customer Support or Administrators can record demo payments.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    locked_booking = Booking.objects.select_for_update().get(pk=booking.pk)
+    if locked_booking.status != BookingStatus.AWAITING_PAYMENT or locked_booking.customer_confirmed_at is None:
+        raise ServiceError(
+            code="BOOKING_NOT_READY_FOR_PAYMENT",
+            message="Demo payment can only be recorded after work completion has been confirmed (AWAITING_PAYMENT).",
+        )
+    if locked_booking.final_price is None or locked_booking.final_price <= Decimal("0.00"):
+        raise ServiceError(
+            code="INVALID_PAYABLE_AMOUNT",
+            message="Booking final amount is missing or invalid.",
+        )
+
+    provider = get_payment_provider(payment_method)
+    init_res = provider.initiate(
+        booking_id=str(locked_booking.id),
+        customer_id=str(locked_booking.customer_id),
+        amount=locked_booking.final_price,
+        currency="NPR",
+    )
+    existing_payment = Payment.objects.select_for_update().filter(booking=locked_booking).first()
+    if existing_payment and existing_payment.status == PaymentStatus.PAID:
+        raise ServiceError(
+            code="PAYMENT_ALREADY_CONFIRMED",
+            message="Payment for this booking has already been verified.",
+        )
+
+    if existing_payment:
+        existing_payment.amount = locked_booking.final_price
+        existing_payment.currency = "NPR"
+        existing_payment.payment_method = init_res.payment_method
+        existing_payment.status = PaymentStatus.PROCESSING
+        existing_payment.is_demo = True
+        existing_payment.transaction_reference = init_res.transaction_reference
+        existing_payment.failure_reason = ""
+        existing_payment.provider_payload = init_res.provider_payload
+        existing_payment.save()
+        payment = existing_payment
+    else:
+        payment = Payment.objects.create(
+            booking=locked_booking,
+            amount=locked_booking.final_price,
+            currency="NPR",
+            payment_method=init_res.payment_method,
+            status=PaymentStatus.PROCESSING,
+            is_demo=True,
+            transaction_reference=init_res.transaction_reference,
+            provider_payload=init_res.provider_payload,
+        )
+
+    result = provider.verify(
+        booking_id=str(locked_booking.id),
+        customer_id=str(locked_booking.customer_id),
+        expected_amount=locked_booking.final_price,
+        expected_currency="NPR",
+        transaction_reference=payment.transaction_reference,
+        stored_payload=payment.provider_payload,
+        outcome="SUCCESS",
+    )
+    now = timezone.now()
+    payment.status = PaymentStatus.PAID
+    payment.is_demo = True
+    payment.provider_reference = result.provider_reference
+    payment.confirmed_by = support_user
+    payment.notes = (notes or f"Demo payment recorded by Support via {channel} (no real money).").strip()
+    payment.paid_at = now
+    payment.save()
+
+    PaymentAttempt.objects.create(
+        booking=locked_booking,
+        payment=payment,
+        payment_method=payment.payment_method,
+        amount=payment.amount,
+        currency="NPR",
+        status=PaymentStatus.PAID,
+        is_demo=True,
+        transaction_reference=payment.transaction_reference,
+        provider_reference=result.provider_reference,
+        provider_payload={"provider": payment.payment_method, "recorded_by_support": str(support_user.id), "channel": channel},
+    )
+
+    old_status = locked_booking.status
+    locked_booking.status = BookingStatus.COMPLETED
+    locked_booking.save(update_fields=["status", "updated_at"])
+
+    record_booking_activity(
+        booking=locked_booking,
+        actor=support_user,
+        decision_maker=locked_booking.customer,
+        recorded_by=support_user,
+        communication_channel=channel,
+        action="PAYMENT_VERIFIED_COMPLETED",
+        from_status=old_status,
+        to_status=BookingStatus.COMPLETED,
+        note=(
+            f"[DEMO] Recorded {payment.payment_method} payment of NPR {payment.amount} "
+            f"(Ref: {payment.transaction_reference}) via {channel}. Booking marked COMPLETED."
+        ),
+    )
+
+    create_earning_for_paid_booking(
+        booking=locked_booking,
+        payment=payment,
+        actor=support_user,
+    )
+    for recipient in [locked_booking.customer, *([locked_booking.technician.user] if locked_booking.technician_id else [])]:
+        create_notification(
+            user=recipient,
+            title="Payment Confirmed (Demo)",
+            body=f"Demo payment of NPR {payment.amount} verified for {locked_booking.service.name} ({payment.transaction_reference}).",
+            notification_type=NotificationType.PAYMENT_CONFIRMED,
+            reference_id=locked_booking.id,
+            reference_type="BOOKING",
+        )
+    return payment, locked_booking
+
+
+@transaction.atomic
 def confirm_cash_payment(
     *,
     booking: Booking,

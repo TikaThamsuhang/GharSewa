@@ -137,7 +137,7 @@ class BookingHistoryView(APIView):
     def get(self, request, pk):
         booking = _get_booking_or_404(pk)
         services._require_participant(booking, request.user)
-        logs = booking.activity_logs.select_related("actor").all()
+        logs = booking.activity_logs.select_related("actor", "decision_maker", "recorded_by").all()
         return success_response(data=BookingActivityLogSerializer(logs, many=True).data)
 
 
@@ -153,6 +153,8 @@ class AcceptBookingView(APIView):
             booking=booking,
             actor_user=request.user,
             note=serializer.validated_data.get("note", ""),
+            channel=serializer.validated_data.get("channel", ""),
+            decision_timestamp=serializer.validated_data.get("decision_timestamp"),
         )
         return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
 
@@ -169,6 +171,8 @@ class RejectBookingView(APIView):
             booking=booking,
             actor_user=request.user,
             reason=serializer.validated_data.get("reason", ""),
+            channel=serializer.validated_data.get("channel", ""),
+            decision_timestamp=serializer.validated_data.get("decision_timestamp"),
         )
         return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
 
@@ -238,7 +242,7 @@ class ApproveDirectAgreementView(APIView):
 
 
 class StartWorkView(APIView):
-    permission_classes = [IsTechnician]
+    permission_classes = [IsTechnician | IsSupportOrAdmin]
 
     @extend_schema(request=OptionalNoteSerializer, responses={200: BookingSerializer}, tags=["Bookings"])
     def post(self, request, pk):
@@ -249,12 +253,14 @@ class StartWorkView(APIView):
             booking=booking,
             technician_user=request.user,
             note=serializer.validated_data.get("note", ""),
+            channel=serializer.validated_data.get("channel", ""),
+            decision_timestamp=serializer.validated_data.get("decision_timestamp"),
         )
         return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
 
 
 class CompleteWorkView(APIView):
-    permission_classes = [IsTechnician]
+    permission_classes = [IsTechnician | IsSupportOrAdmin]
 
     @extend_schema(request=OptionalNoteSerializer, responses={200: BookingSerializer}, tags=["Bookings"])
     def post(self, request, pk):
@@ -265,6 +271,8 @@ class CompleteWorkView(APIView):
             booking=booking,
             technician_user=request.user,
             note=serializer.validated_data.get("note", ""),
+            channel=serializer.validated_data.get("channel", ""),
+            decision_timestamp=serializer.validated_data.get("decision_timestamp"),
         )
         return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
 
@@ -281,6 +289,8 @@ class ConfirmCompletionView(APIView):
             booking=booking,
             customer_user=request.user,
             note=serializer.validated_data.get("note", ""),
+            channel=serializer.validated_data.get("channel", ""),
+            decision_timestamp=serializer.validated_data.get("decision_timestamp"),
         )
         return success_response(data=BookingSerializer(_get_booking_or_404(pk), context={"request": request}).data)
 

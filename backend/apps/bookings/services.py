@@ -57,11 +57,19 @@ def record_booking_activity(
     from_status: str = "",
     to_status: str = "",
     note: str = "",
+    decision_maker=None,
+    recorded_by=None,
+    communication_channel: str = "",
+    decision_timestamp=None,
 ) -> BookingActivityLog:
-    """Append an immutable entry to BookingActivityLog."""
+    """Append an immutable entry to BookingActivityLog with decision-maker vs recorder attribution."""
     return BookingActivityLog.objects.create(
         booking=booking,
         actor=actor,
+        decision_maker=decision_maker or actor,
+        recorded_by=recorded_by or actor,
+        communication_channel=(communication_channel or "").strip().upper(),
+        decision_timestamp=decision_timestamp or timezone.now(),
         action=action,
         from_status=from_status,
         to_status=to_status,
@@ -209,6 +217,9 @@ def record_support_communication(
     return record_booking_activity(
         booking=booking,
         actor=support_user,
+        decision_maker=booking.customer if party == "CUSTOMER" else (booking.technician.user if party == "TECHNICIAN" and booking.technician_id else support_user),
+        recorded_by=support_user,
+        communication_channel=channel,
         action="SUPPORT_COMMUNICATION_LOGGED",
         from_status=booking.status,
         to_status=booking.status,
@@ -238,6 +249,10 @@ def _transition(
     action: str,
     note: str = "",
     update_fields: list[str] | None = None,
+    decision_maker=None,
+    recorded_by=None,
+    communication_channel: str = "",
+    decision_timestamp=None,
 ) -> Booking:
     if booking.status not in expected_from:
         raise ServiceError(
@@ -253,6 +268,10 @@ def _transition(
     record_booking_activity(
         booking=booking,
         actor=actor,
+        decision_maker=decision_maker,
+        recorded_by=recorded_by,
+        communication_channel=communication_channel,
+        decision_timestamp=decision_timestamp,
         action=action,
         from_status=old_status,
         to_status=to_status,
@@ -713,7 +732,14 @@ def support_assign_technician(
 
 
 @transaction.atomic
-def accept_booking(*, booking: Booking, actor_user, note: str = "") -> Booking:
+def accept_booking(
+    *,
+    booking: Booking,
+    actor_user,
+    note: str = "",
+    channel: str = "",
+    decision_timestamp=None,
+) -> Booking:
     is_support = actor_user.is_staff or actor_user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}
     if booking.business_model == BookingBusinessModel.MANAGED:
         if not is_support:
@@ -723,20 +749,27 @@ def accept_booking(*, booking: Booking, actor_user, note: str = "") -> Booking:
                 code="NO_TECHNICIAN_ASSIGNED",
                 message="Assign a technician before recording acceptance.",
             )
+        else:
+            _ensure_support_ownership(booking, actor_user)
         BookingTechnicianAssignment.objects.filter(
             booking=booking, technician=booking.technician, is_current=True
         ).update(
             status=AssignmentStatus.ACCEPTED,
-            responded_at=timezone.now(),
+            responded_at=decision_timestamp or timezone.now(),
             updated_at=timezone.now(),
         )
+        effective_channel = channel or ("PHONE" if is_support else "APP")
         updated = _transition(
             booking=booking,
             expected_from={BookingStatus.TECHNICIAN_ASSIGNED},
             to_status=BookingStatus.TECHNICIAN_ACCEPTED,
             actor=actor_user,
+            decision_maker=booking.technician.user,
+            recorded_by=actor_user,
+            communication_channel=effective_channel,
+            decision_timestamp=decision_timestamp,
             action="TECHNICIAN_ACCEPTED",
-            note=note.strip() or "Technician accepted assigned job.",
+            note=note.strip() or f"Technician accepted assigned job via {effective_channel}.",
         )
         notify_support_staff(
             title="Technician Accepted Job",
@@ -770,7 +803,14 @@ def accept_booking(*, booking: Booking, actor_user, note: str = "") -> Booking:
 
 
 @transaction.atomic
-def reject_booking(*, booking: Booking, actor_user, reason: str = "") -> Booking:
+def reject_booking(
+    *,
+    booking: Booking,
+    actor_user,
+    reason: str = "",
+    channel: str = "",
+    decision_timestamp=None,
+) -> Booking:
     is_support = actor_user.is_staff or actor_user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}
     if booking.business_model == BookingBusinessModel.MANAGED:
         if not is_support:
@@ -780,6 +820,8 @@ def reject_booking(*, booking: Booking, actor_user, reason: str = "") -> Booking
                 code="NO_TECHNICIAN_ASSIGNED",
                 message="No technician is currently assigned to decline.",
             )
+        else:
+            _ensure_support_ownership(booking, actor_user)
         declined_tech = booking.technician
         BookingTechnicianAssignment.objects.filter(
             booking=booking, technician=declined_tech, is_current=True
@@ -787,18 +829,23 @@ def reject_booking(*, booking: Booking, actor_user, reason: str = "") -> Booking
             status=AssignmentStatus.DECLINED,
             is_current=False,
             decline_reason=reason.strip(),
-            responded_at=timezone.now(),
+            responded_at=decision_timestamp or timezone.now(),
             updated_at=timezone.now(),
         )
         booking.technician = None
         booking.rejection_reason = reason.strip()
+        effective_channel = channel or ("PHONE" if is_support else "APP")
         updated = _transition(
             booking=booking,
             expected_from={BookingStatus.TECHNICIAN_ASSIGNED},
             to_status=BookingStatus.TECHNICIAN_DECLINED,
             actor=actor_user,
+            decision_maker=declined_tech.user,
+            recorded_by=actor_user,
+            communication_channel=effective_channel,
+            decision_timestamp=decision_timestamp,
             action="TECHNICIAN_DECLINED",
-            note=booking.rejection_reason or f"{declined_tech.user.full_name} declined the job.",
+            note=booking.rejection_reason or f"{declined_tech.user.full_name} declined the job via {effective_channel}.",
             update_fields=["technician", "rejection_reason"],
         )
         notify_support_staff(
@@ -1133,15 +1180,44 @@ def approve_direct_agreement(*, booking: Booking, customer_user, note: str = "")
 
 
 @transaction.atomic
-def start_work(*, booking: Booking, technician_user, note: str = "") -> Booking:
-    _require_assigned_technician(booking, technician_user)
+def start_work(
+    *,
+    booking: Booking,
+    technician_user,
+    note: str = "",
+    channel: str = "",
+    decision_timestamp=None,
+) -> Booking:
+    is_support = technician_user.is_staff or technician_user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}
+    if booking.business_model == BookingBusinessModel.MANAGED and is_support:
+        _ensure_support_ownership(booking, technician_user)
+        if not booking.technician_id:
+            raise ServiceError(
+                code="NO_TECHNICIAN_ASSIGNED",
+                message="Assign an eligible technician before recording work started.",
+            )
+        decision_maker = booking.technician.user
+        effective_channel = channel or "PHONE"
+    else:
+        _require_assigned_technician(booking, technician_user)
+        decision_maker = technician_user
+        effective_channel = channel or "APP"
+
     updated = _transition(
         booking=booking,
         expected_from={BookingStatus.CONFIRMED, BookingStatus.WORK_REJECTED},
         to_status=BookingStatus.IN_PROGRESS,
         actor=technician_user,
+        decision_maker=decision_maker,
+        recorded_by=technician_user,
+        communication_channel=effective_channel,
+        decision_timestamp=decision_timestamp,
         action="WORK_STARTED",
-        note=note or "Technician started the job.",
+        note=note.strip() or (
+            f"Support recorded technician started work via {effective_channel}."
+            if is_support
+            else "Technician started the job."
+        ),
     )
     if booking.business_model == BookingBusinessModel.MANAGED:
         create_notification(
@@ -1156,8 +1232,29 @@ def start_work(*, booking: Booking, technician_user, note: str = "") -> Booking:
 
 
 @transaction.atomic
-def complete_work(*, booking: Booking, technician_user, note: str = "") -> Booking:
-    _require_assigned_technician(booking, technician_user)
+def complete_work(
+    *,
+    booking: Booking,
+    technician_user,
+    note: str = "",
+    channel: str = "",
+    decision_timestamp=None,
+) -> Booking:
+    is_support = technician_user.is_staff or technician_user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}
+    if booking.business_model == BookingBusinessModel.MANAGED and is_support:
+        _ensure_support_ownership(booking, technician_user)
+        if not booking.technician_id:
+            raise ServiceError(
+                code="NO_TECHNICIAN_ASSIGNED",
+                message="Assign an eligible technician before recording work completion.",
+            )
+        decision_maker = booking.technician.user
+        effective_channel = channel or "WHATSAPP"
+    else:
+        _require_assigned_technician(booking, technician_user)
+        decision_maker = technician_user
+        effective_channel = channel or "APP"
+
     if booking.business_model == BookingBusinessModel.MANAGED:
         has_after = booking.attachments.filter(attachment_type=AttachmentType.AFTER_PHOTO).exists()
         if not has_after:
@@ -1166,14 +1263,22 @@ def complete_work(*, booking: Booking, technician_user, note: str = "") -> Booki
                 message="Please upload at least one After Work photo before submitting completed work.",
             )
 
-    booking.technician_completed_at = timezone.now()
+    booking.technician_completed_at = decision_timestamp or timezone.now()
     updated = _transition(
         booking=booking,
         expected_from={BookingStatus.IN_PROGRESS, BookingStatus.WORK_REJECTED},
         to_status=BookingStatus.WORK_SUBMITTED,
         actor=technician_user,
+        decision_maker=decision_maker,
+        recorded_by=technician_user,
+        communication_channel=effective_channel,
+        decision_timestamp=decision_timestamp,
         action="WORK_COMPLETED",
-        note=note or "Technician submitted completed work and photos for customer review.",
+        note=note.strip() or (
+            f"Support recorded completed work reported by technician via {effective_channel}."
+            if is_support
+            else "Technician submitted completed work and photos for customer review."
+        ),
         update_fields=["technician_completed_at"],
     )
     create_notification(
@@ -1239,10 +1344,19 @@ def reject_work(*, booking: Booking, actor_user, reason: str) -> Booking:
 
 
 @transaction.atomic
-def confirm_completion(*, booking: Booking, customer_user, note: str = "") -> Booking:
+def confirm_completion(
+    *,
+    booking: Booking,
+    customer_user,
+    note: str = "",
+    channel: str = "",
+    decision_timestamp=None,
+) -> Booking:
     is_support = customer_user.is_staff or customer_user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}
     if not is_support:
         _require_customer(booking, customer_user)
+    else:
+        _ensure_support_ownership(booking, customer_user)
     if booking.status != BookingStatus.WORK_SUBMITTED:
         raise ServiceError(
             code="BOOKING_INVALID_TRANSITION",
@@ -1254,14 +1368,19 @@ def confirm_completion(*, booking: Booking, customer_user, note: str = "") -> Bo
             message="You have already confirmed completion of this booking.",
         )
 
-    booking.customer_confirmed_at = timezone.now()
+    effective_channel = channel or ("WHATSAPP" if is_support else "APP")
+    booking.customer_confirmed_at = decision_timestamp or timezone.now()
     updated = _transition(
         booking=booking,
         expected_from={BookingStatus.WORK_SUBMITTED},
         to_status=BookingStatus.AWAITING_PAYMENT,
         actor=customer_user,
+        decision_maker=booking.customer,
+        recorded_by=customer_user,
+        communication_channel=effective_channel,
+        decision_timestamp=decision_timestamp,
         action="COMPLETION_CONFIRMED",
-        note=note or "Customer reviewed and confirmed the work. Awaiting verified payment.",
+        note=note.strip() or f"Customer confirmed completed work via {effective_channel}. Awaiting verified payment.",
         update_fields=["customer_confirmed_at"],
     )
     if booking.technician_id:
@@ -1405,6 +1524,7 @@ def add_booking_attachment(
     file,
     attachment_type: str,
     description: str = "",
+    source_channel: str = "",
 ) -> BookingAttachment:
     _require_participant(booking, user)
     ext = Path(file.name).suffix.lower()
@@ -1438,10 +1558,20 @@ def add_booking_attachment(
             message="Only the currently assigned technician or Support can upload before/after work photos.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
+    if is_support:
+        _ensure_support_ownership(booking, user)
+
+    if attachment_type == AttachmentType.CUSTOMER_PHOTO:
+        provider_user = booking.customer
+    else:
+        provider_user = booking.technician.user if booking.technician_id else user
+    effective_channel = (source_channel or ("WHATSAPP" if is_support else "APP")).strip().upper()
 
     attachment = BookingAttachment.objects.create(
         booking=booking,
         uploaded_by=user,
+        provided_by=provider_user,
+        source_channel=effective_channel,
         file=file,
         attachment_type=attachment_type,
         description=description.strip(),
@@ -1449,9 +1579,16 @@ def add_booking_attachment(
     record_booking_activity(
         booking=booking,
         actor=user,
+        decision_maker=provider_user,
+        recorded_by=user,
+        communication_channel=effective_channel,
         action="ATTACHMENT_UPLOADED",
         from_status=booking.status,
         to_status=booking.status,
-        note=f"Uploaded {attachment_type}.",
+        note=(
+            f"Uploaded {attachment_type} provided by {provider_user.full_name} via {effective_channel}."
+            if is_support
+            else f"Uploaded {attachment_type}."
+        ),
     )
     return attachment

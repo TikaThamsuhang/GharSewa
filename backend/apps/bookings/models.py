@@ -256,6 +256,33 @@ class BookingActivityLog(TimeStampedModel):
         null=True,
         related_name="booking_actions",
     )
+    decision_maker = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="booking_decisions",
+        help_text="Actual person (Customer, Technician, Support, Admin) who made the decision.",
+    )
+    recorded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="recorded_booking_actions",
+        help_text="User who entered this record into GHARSEWA.",
+    )
+    communication_channel = models.CharField(
+        max_length=24,
+        blank=True,
+        default="",
+        help_text="Channel through which the decision/evidence arrived (APP, WEB, WHATSAPP, PHONE, IN_PERSON, INTERNAL).",
+    )
+    decision_timestamp = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the original decision occurred (distinct from record creation timestamp).",
+    )
     action = models.CharField(max_length=50)
     from_status = models.CharField(max_length=30, blank=True)
     to_status = models.CharField(max_length=30, blank=True)
@@ -285,6 +312,20 @@ class BookingAttachment(TimeStampedModel):
         on_delete=models.SET_NULL,
         null=True,
         related_name="booking_attachments",
+    )
+    provided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="provided_booking_attachments",
+        help_text="Actual Customer or Technician who provided this photo/evidence.",
+    )
+    source_channel = models.CharField(
+        max_length=24,
+        blank=True,
+        default="APP",
+        help_text="Channel used to provide this attachment (APP, WEB, WHATSAPP, PHONE, IN_PERSON).",
     )
     file = models.ImageField(upload_to="bookings/attachments/")
     attachment_type = models.CharField(

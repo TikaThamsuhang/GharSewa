@@ -49,7 +49,7 @@ All REST responses follow a consistent JSON envelope (`common/exceptions.py`, `c
 | Method | Endpoint | Description | Auth Required | Status |
 |---|---|---|---|---|
 | GET | `/health/` | Server & database health check | No | ✅ Implemented |
-| GET | `/config/` | Active business model (`MANAGED`/`DIRECT`/`HYBRID`), demo payment flag, Support contacts & payout day | No | ✅ Implemented |
+| GET | `/config/` | Active business model (`MANAGED`/`DIRECT`/`HYBRID`), demo payment flag, Support contacts (`+9779810742182`), `payment_instructions`, `payment_qr_url` & payout day | No | ✅ Implemented |
 
 ### Authentication (`/api/v1/auth/`)
 
@@ -127,9 +127,9 @@ All REST responses follow a consistent JSON envelope (`common/exceptions.py`, `c
 | POST | `/bookings/{id}/resume/` | Resume booking from `ON_HOLD` | Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/direct-agreement/propose/` | Propose agreed price after inspection | Technician / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/direct-agreement/approve/` | Approve proposed agreed price | Customer | ✅ Implemented |
-| POST | `/bookings/{id}/start/` | Start work (`CONFIRMED -> IN_PROGRESS`) | Technician | ✅ Implemented |
-| POST | `/bookings/{id}/complete/` | Submit completed work & photos (`WORK_SUBMITTED` in online-pay flow / `COMPLETED` in legacy direct) | Technician | ✅ Implemented |
-| POST | `/bookings/{id}/confirm-completion/` | Customer confirms work -> transitions to `AWAITING_PAYMENT` (or `COMPLETED` if already paid) | Customer | ✅ Implemented |
+| POST | `/bookings/{id}/start-work/` | Start work (`CONFIRMED`/`WORK_REJECTED -> IN_PROGRESS`; Support records `decision_maker=technician` in `MANAGED`) | Technician / Support / Admin | ✅ Implemented |
+| POST | `/bookings/{id}/complete-work/` | Submit completed work & photos (`AFTER_PHOTO` required; Support records `decision_maker=technician` in `MANAGED`) | Technician / Support / Admin | ✅ Implemented |
+| POST | `/bookings/{id}/confirm-completion/` | Confirm work -> `AWAITING_PAYMENT` (Customer or Support recording customer decision) | Customer / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/cancel/` | Cancel booking with reason | Participant / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/dispute/` | Escalate booking to `DISPUTED` | Participant / Support | ✅ Implemented |
 | POST | `/bookings/{id}/resolve-dispute/` | Resolve `DISPUTED` booking (`COMPLETED` or `CANCELLED`) | Admin | ✅ Implemented |
@@ -153,6 +153,7 @@ All REST responses follow a consistent JSON envelope (`common/exceptions.py`, `c
 | GET | `/payments/config/` | Check `demo_mode_enabled` & selectable methods (`DEMO`, `ESEWA`, `KHALTI`, `BANK_TRANSFER` in dev) | Authenticated | ✅ Implemented |
 | POST | `/bookings/{booking_id}/payment/initiate/` | Initiate server payment session (returns HMAC demo reference in dev) | Customer | 🧪 Dev Demo Mode |
 | POST | `/bookings/{booking_id}/payment/verify/` | Verify payment server-side (`PAID`/`FAILED`/`CANCELLED`), complete booking & record 95% tech earning | Customer | 🧪 Dev Demo Mode |
+| POST | `/bookings/{booking_id}/payment/record-demo/` | Support/Admin records simulated Demo payment (`is_demo=True`, 503 if `ENABLE_DEMO_PAYMENTS=False`) -> `COMPLETED` + 5% earning | Support / Admin | 🧪 Dev Demo Mode |
 | GET | `/bookings/{booking_id}/payment/` | View booking payment receipt/status | Participant / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{booking_id}/payment/confirm-cash/` | Idempotent cash confirmation (Support/Admin) | Support / Admin | ✅ Implemented |
 | POST | `/bookings/{booking_id}/payment/refund/` | Record full or partial payment refund with Admin audit log | Admin | ✅ Implemented |
@@ -184,7 +185,7 @@ All REST responses follow a consistent JSON envelope (`common/exceptions.py`, `c
 | Method | Endpoint | Description | Auth Required | Status |
 |---|---|---|---|---|
 | GET | `/admin/stats/` | Operational KPIs including `business_model`, commission rules, support count & status counts | Admin | ✅ Implemented |
-| GET / PATCH | `/admin/config/` | View or update `PlatformConfiguration` (`MANAGED`/`DIRECT`/`HYBRID`, commission %, basis, Support phones) | Admin | ✅ Implemented |
+| GET / PATCH | `/admin/config/` | View or update `PlatformConfiguration` (`MANAGED`/`DIRECT`/`HYBRID`, commission %, basis, Support phones, `payment_instructions` & multipart `payment_qr_image`) | Admin | ✅ Implemented |
 | POST | `/admin/support-users/` | Create a `CUSTOMER_SUPPORT` officer account | Admin | ✅ Implemented |
 | GET | `/admin/users/` | List/filter users (`role`, `is_active`, `search`) | Support (read) / Admin | ✅ Implemented |
 | POST | `/admin/users/{id}/toggle-active/` | Suspend or reactivate user account with mandatory audit reason | Admin | ✅ Implemented |

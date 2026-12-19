@@ -46,6 +46,8 @@ export interface PlatformConfig {
   demo_mode_enabled: boolean;
   support_phone: string;
   support_whatsapp: string;
+  payment_instructions?: string;
+  payment_qr_url?: string | null;
   currency: string;
 }
 
@@ -152,6 +154,8 @@ export interface CustomerBooking {
     id: string;
     file: string;
     attachment_type: string;
+    source_channel?: string;
+    provided_by_name?: string | null;
   }>;
   payment_summary: {
     id: string;
@@ -177,6 +181,8 @@ export interface CustomerQuotation {
   total_amount: string;
   description: string;
   status: string;
+  approval_channel?: string;
+  customer_response_at?: string | null;
   valid_until: string;
   items: Array<{
     name: string;

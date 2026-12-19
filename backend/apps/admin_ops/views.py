@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.views import APIView
 
 from apps.accounts.models import User
@@ -241,11 +242,12 @@ class AdminPlatformConfigView(APIView):
     """Admin-only endpoint to inspect or change the active business model & commission configuration."""
 
     permission_classes = [IsAdminRole]
+    parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     @extend_schema(responses={200: AdminPlatformConfigSerializer}, tags=["Admin Portal"])
     def get(self, request):
         cfg = get_platform_configuration()
-        return success_response(data=AdminPlatformConfigSerializer(cfg).data)
+        return success_response(data=AdminPlatformConfigSerializer(cfg, context={"request": request}).data)
 
     @extend_schema(request=AdminPlatformConfigUpdateSerializer, responses={200: AdminPlatformConfigSerializer}, tags=["Admin Portal"])
     def patch(self, request):
@@ -255,7 +257,7 @@ class AdminPlatformConfigView(APIView):
             admin_user=request.user,
             **serializer.validated_data,
         )
-        return success_response(data=AdminPlatformConfigSerializer(updated).data)
+        return success_response(data=AdminPlatformConfigSerializer(updated, context={"request": request}).data)
 
 
 class AdminSupportUserCreateView(APIView):

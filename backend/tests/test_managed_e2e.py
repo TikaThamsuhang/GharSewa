@@ -730,3 +730,185 @@ class ManagedServicesEndToEndTests(APITestCase):
         self.assertEqual(data["source_channel"], "WEB")
         self.assertEqual(data["business_model"], BookingBusinessModel.MANAGED)
         self.assertEqual(data["status"], BookingStatus.REQUESTED)
+
+    def test_support_operated_full_managed_lifecycle_with_audit_attribution(self):
+        """Support completes the entire Managed lifecycle with zero Customer/Tech API calls."""
+        # Admin configures payment instructions & QR image; public config exposes both
+        self.client.force_authenticate(user=self.admin)
+        cfg_patch = self.client.patch(
+            reverse("admin_ops:platform-config"),
+            {
+                "payment_instructions": "Pay via eSewa QR and reply on WhatsApp.",
+                "payment_qr_image": self._dummy_photo("qr.jpg"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(cfg_patch.status_code, status.HTTP_200_OK)
+        self.assertEqual(cfg_patch.json()["data"]["payment_instructions"], "Pay via eSewa QR and reply on WhatsApp.")
+        self.assertTrue(bool(cfg_patch.json()["data"]["payment_qr_url"]))
+
+        self.client.force_authenticate(user=None)
+        pub_cfg = self.client.get(reverse("public-config")).json()["data"]
+        self.assertEqual(pub_cfg["payment_instructions"], "Pay via eSewa QR and reply on WhatsApp.")
+        self.assertTrue(bool(pub_cfg["payment_qr_url"]))
+
+        # Authenticate strictly as CUSTOMER_SUPPORT for the entire booking lifecycle
+        self.client.force_authenticate(user=self.support)
+
+        # 1. Support creates booking on behalf of customer
+        created = self.client.post(
+            reverse("bookings:booking-support-create"),
+            {
+                "customer_id": str(self.customer.id),
+                "service_id": str(self.service.id),
+                "street_address": "Tulsipur Chowk Ward 15",
+                "ward_number": 15,
+                "source_channel": "WHATSAPP",
+                "booking_type": BookingType.QUOTE_REQUIRED,
+                "problem_name": "Kitchen sink blockage",
+            },
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        b_id = created.json()["data"]["id"]
+
+        # 2. Support uploads customer-provided photo with source attribution
+        cust_photo = self.client.post(
+            reverse("bookings:booking-attachments", args=[b_id]),
+            {
+                "file": self._dummy_photo("problem.jpg"),
+                "attachment_type": AttachmentType.CUSTOMER_PHOTO,
+                "source_channel": "WHATSAPP",
+                "description": "Sent by customer on WhatsApp",
+            },
+            format="multipart",
+        )
+        self.assertEqual(cust_photo.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(cust_photo.json()["data"]["source_channel"], "WHATSAPP")
+        self.assertEqual(cust_photo.json()["data"]["provided_by_name"], self.customer.full_name)
+        self.assertEqual(cust_photo.json()["data"]["uploaded_by_name"], self.support.full_name)
+
+        # 3. Assign Tech A & record technician WhatsApp acceptance
+        self.assertEqual(
+            self.client.post(
+                reverse("bookings:booking-assign-technician", args=[b_id]),
+                {"technician_id": str(self.tech_a.id)},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        acc = self.client.post(
+            reverse("bookings:booking-accept", args=[b_id]),
+            {"note": "Confirmed availability via WhatsApp", "channel": "WHATSAPP"},
+            format="json",
+        )
+        self.assertEqual(acc.status_code, status.HTTP_200_OK)
+        self.assertEqual(acc.json()["data"]["status"], BookingStatus.TECHNICIAN_ACCEPTED)
+
+        # 4. Support creates, sends, and records WhatsApp customer approval for Price Estimate
+        est = self.client.post(
+            reverse("quotations:quotation-list-create", args=[b_id]),
+            {
+                "labour_cost": "1000.00",
+                "items": [],
+                "valid_until": (timezone.now() + timedelta(hours=48)).isoformat(),
+            },
+            format="json",
+        )
+        self.assertEqual(est.status_code, status.HTTP_201_CREATED)
+        q_id = est.json()["data"]["id"]
+        self.assertEqual(
+            self.client.post(reverse("quotations:quotation-send", args=[b_id, q_id]), {}, format="json").status_code,
+            status.HTTP_200_OK,
+        )
+        app_q = self.client.post(
+            reverse("quotations:quotation-approve", args=[b_id, q_id]),
+            {"approval_channel": "WHATSAPP", "approval_note": "Customer replied YES on WhatsApp"},
+            format="json",
+        )
+        self.assertEqual(app_q.status_code, status.HTTP_200_OK)
+
+        # 5. Confirm appointment -> Support records Start Work -> Upload After Photo -> Complete Work
+        self.assertEqual(
+            self.client.post(
+                reverse("bookings:booking-confirm-appointment", args=[b_id]),
+                {"scheduled_appointment_at": (timezone.now() + timedelta(hours=2)).isoformat()},
+                format="json",
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        start_r = self.client.post(
+            reverse("bookings:booking-start", args=[b_id]),
+            {"note": "Technician arrived", "channel": "WHATSAPP"},
+            format="json",
+        )
+        self.assertEqual(start_r.status_code, status.HTTP_200_OK)
+        self.assertEqual(start_r.json()["data"]["status"], BookingStatus.IN_PROGRESS)
+
+        # Complete work blocked without AFTER_PHOTO even for Support
+        blocked_comp = self.client.post(reverse("bookings:booking-complete", args=[b_id]), {}, format="json")
+        self.assertEqual(blocked_comp.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(blocked_comp.json()["error"]["code"], "EVIDENCE_REQUIRED")
+
+        after_photo = self.client.post(
+            reverse("bookings:booking-attachments", args=[b_id]),
+            {
+                "file": self._dummy_photo("after_fix.jpg"),
+                "attachment_type": AttachmentType.AFTER_PHOTO,
+                "source_channel": "WHATSAPP",
+            },
+            format="multipart",
+        )
+        self.assertEqual(after_photo.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(after_photo.json()["data"]["provided_by_name"], self.tech_a_user.full_name)
+
+        comp_r = self.client.post(
+            reverse("bookings:booking-complete", args=[b_id]),
+            {"note": "Technician finished job", "channel": "WHATSAPP"},
+            format="json",
+        )
+        self.assertEqual(comp_r.status_code, status.HTTP_200_OK)
+        self.assertEqual(comp_r.json()["data"]["status"], BookingStatus.WORK_SUBMITTED)
+
+        # 6. Support records customer work confirmation -> AWAITING_PAYMENT
+        conf_r = self.client.post(
+            reverse("bookings:booking-confirm-completion", args=[b_id]),
+            {"note": "Customer confirmed via WhatsApp", "channel": "WHATSAPP"},
+            format="json",
+        )
+        self.assertEqual(conf_r.status_code, status.HTTP_200_OK)
+        self.assertEqual(conf_r.json()["data"]["status"], BookingStatus.AWAITING_PAYMENT)
+
+        # 7. Support Demo Payment blocked when ENABLE_DEMO_PAYMENTS=False
+        with override_settings(ENABLE_DEMO_PAYMENTS=False):
+            prod_block = self.client.post(
+                reverse("booking-payment-record-demo", args=[b_id]),
+                {"payment_method": "DEMO", "channel": "WHATSAPP"},
+                format="json",
+            )
+            self.assertEqual(prod_block.status_code, status.HTTP_503_SERVICE_UNAVAILABLE)
+
+        # Support records Demo Payment -> COMPLETED + 5% commission earning
+        demo_pay = self.client.post(
+            reverse("booking-payment-record-demo", args=[b_id]),
+            {"payment_method": "DEMO", "channel": "WHATSAPP", "notes": "Screenshot verified in dev"},
+            format="json",
+        )
+        self.assertEqual(demo_pay.status_code, status.HTTP_200_OK)
+        self.assertTrue(demo_pay.json()["data"]["payment"]["is_demo"])
+        self.assertEqual(demo_pay.json()["data"]["booking"]["status"], BookingStatus.COMPLETED)
+
+        earning = TechnicianEarning.objects.get(booking_id=b_id)
+        self.assertEqual(earning.commission_amount, Decimal("50.00"))
+        self.assertEqual(earning.net_earning, Decimal("950.00"))
+
+        # Verify Decision Maker vs Recorded By audit attribution in activity history
+        history = self.client.get(reverse("bookings:booking-history", args=[b_id])).json()["data"]
+        start_log = next(h for h in history if h["to_status"] == BookingStatus.IN_PROGRESS)
+        self.assertEqual(start_log["decision_maker_name"], self.tech_a_user.full_name)
+        self.assertEqual(start_log["recorded_by_name"], self.support.full_name)
+        self.assertEqual(start_log["communication_channel"], "WHATSAPP")
+
+        paid_log = next(h for h in history if h["to_status"] == BookingStatus.COMPLETED)
+        self.assertEqual(paid_log["decision_maker_name"], self.customer.full_name)
+        self.assertEqual(paid_log["recorded_by_name"], self.support.full_name)

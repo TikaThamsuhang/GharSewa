@@ -289,6 +289,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          platformConfigProvider.overrideWith((ref) async => const PlatformConfigModel()),
           bookingDetailProvider('b-1').overrideWith((ref) async => booking),
           bookingQuotationsProvider('b-1').overrideWith((ref) async => [quote]),
           bookingHistoryProvider('b-1').overrideWith((ref) async => []),
@@ -937,6 +938,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          platformConfigProvider.overrideWith((ref) async => const PlatformConfigModel()),
           bookingDetailProvider('abcdef12-3456-7890').overrideWith((ref) async => booking),
           bookingQuotationsProvider('abcdef12-3456-7890').overrideWith((ref) async => []),
           bookingHistoryProvider('abcdef12-3456-7890').overrideWith((ref) async => []),
@@ -1766,6 +1768,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          platformConfigProvider.overrideWith((ref) async => const PlatformConfigModel()),
           bookingDetailProvider('b-comp-photos').overrideWith((ref) async => completedBooking),
           bookingQuotationsProvider('b-comp-photos').overrideWith((ref) async => const []),
           bookingHistoryProvider('b-comp-photos').overrideWith((ref) async => const []),
@@ -1791,6 +1794,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          platformConfigProvider.overrideWith((ref) async => const PlatformConfigModel()),
           bookingDetailProvider('b-comp-photos').overrideWith((ref) async => completedBooking),
           bookingQuotationsProvider('b-comp-photos').overrideWith((ref) async => const []),
           bookingHistoryProvider('b-comp-photos').overrideWith((ref) async => const []),
@@ -2238,6 +2242,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          platformConfigProvider.overrideWith((ref) async => const PlatformConfigModel()),
           bookingDetailProvider('b-cust-full').overrideWith((ref) async => booking),
           bookingQuotationsProvider('b-cust-full').overrideWith((ref) async => const []),
           bookingHistoryProvider('b-cust-full').overrideWith((ref) async => const []),
@@ -2713,6 +2718,127 @@ void main() {
 
     expect(find.text('Option A: Enquire on WhatsApp'), findsOneWidget);
     expect(find.text('Option B: Fill Booking Form'), findsOneWidget);
+  });
+
+  testWidgets('Managed Customer & Technician booking details are view-focused with Payment QR', (tester) async {
+    const managedCfg = PlatformConfigModel(
+      activeBusinessModel: 'MANAGED',
+      managedServicesEnabled: true,
+      supportPhone: '+9779810742182',
+      supportWhatsapp: '+9779810742182',
+      paymentInstructions: 'Scan QR with eSewa and share screenshot on WhatsApp.',
+    );
+
+    const managedBooking = BookingModel(
+      id: 'b-managed-view',
+      businessModel: 'MANAGED',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'AWAITING_PAYMENT',
+      customerName: 'Sita Pun',
+      technicianId: '',
+      technicianName: 'GHARSEWA Assigned Technician',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      problemName: 'Kitchen Pipe Burst',
+      address: AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Tulsipur Chowk',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      finalPrice: '1500.00',
+      createdAt: '2026-12-19T08:00:00Z',
+    );
+
+    const pendingEstimate = QuotationModel(
+      id: 'q-m1',
+      bookingId: 'b-managed-view',
+      version: 1,
+      labourCost: '1500.00',
+      materialCost: '0.00',
+      additionalCost: '0.00',
+      totalAmount: '1500.00',
+      validUntil: '2026-12-21T08:00:00Z',
+      status: 'PENDING',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          platformConfigProvider.overrideWith((ref) async => managedCfg),
+          bookingDetailProvider('b-managed-view').overrideWith((ref) async => managedBooking),
+          bookingQuotationsProvider('b-managed-view').overrideWith((ref) async => const [pendingEstimate]),
+          bookingHistoryProvider('b-managed-view').overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const BookingDetailScreen(bookingId: 'b-managed-view'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Managed by GHARSEWA Support'), findsOneWidget);
+    expect(find.text('Pay Now'), findsNothing);
+    expect(find.text('Accept Price Estimate'), findsNothing);
+    expect(find.text('Cancel Booking'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.text('Payment Instructions & QR Code'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Scan QR with eSewa and share screenshot on WhatsApp.'), findsOneWidget);
+
+    const managedTechJob = BookingModel(
+      id: 'b-managed-tech',
+      businessModel: 'MANAGED',
+      bookingType: 'QUOTE_REQUIRED',
+      status: 'TECHNICIAN_ASSIGNED',
+      customerName: 'Sita Pun',
+      technicianId: 'tech-1',
+      technicianName: 'Hari Oli',
+      technicianVerified: true,
+      serviceName: 'Pipe Leak Repair',
+      address: AddressModel(
+        id: 'addr-1',
+        label: 'Home',
+        streetAddress: 'Ghorahi Ward 15',
+        wardNumber: 15,
+        city: 'Ghorahi',
+        district: 'Dang',
+        province: 'Lumbini',
+        isDefault: true,
+      ),
+      createdAt: '2026-12-19T08:00:00Z',
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        key: const ValueKey('managed-tech-scope'),
+        overrides: [
+          platformConfigProvider.overrideWith((ref) async => managedCfg),
+          bookingDetailProvider('b-managed-tech').overrideWith((ref) async => managedTechJob),
+          bookingQuotationsProvider('b-managed-tech').overrideWith((ref) async => const []),
+          bookingHistoryProvider('b-managed-tech').overrideWith((ref) async => const []),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light,
+          home: const TechnicianBookingDetailScreen(bookingId: 'b-managed-tech'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Coordinated by GHARSEWA Support'), findsOneWidget);
+    expect(find.text('Accept'), findsNothing);
+    expect(find.text('Decline'), findsNothing);
+    expect(find.text('Start Work'), findsNothing);
+    expect(find.text('Mark Work Completed'), findsNothing);
   });
 }
 

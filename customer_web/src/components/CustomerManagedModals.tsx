@@ -732,6 +732,10 @@ export function MyBookingsDrawer({
             {(bookingsQuery.data ?? []).map((b) => {
               const badge = customerFriendlyStatus(b.status);
               const isOpen = selectedBooking?.id === b.id;
+              const isManaged = (b.business_model || 'MANAGED').toUpperCase() === 'MANAGED';
+              const customerPhotos = (b.attachments ?? []).filter((a) => a.attachment_type === 'CUSTOMER_PHOTO');
+              const beforePhotos = (b.attachments ?? []).filter((a) => a.attachment_type === 'BEFORE_PHOTO');
+              const afterPhotos = (b.attachments ?? []).filter((a) => a.attachment_type === 'AFTER_PHOTO');
               return (
                 <div key={b.id} className="rounded-sm border border-hairline bg-canvas p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
@@ -740,6 +744,11 @@ export function MyBookingsDrawer({
                       <p className="text-xs text-muted">
                         {b.problem_name || b.description} &bull; {b.address.city}
                       </p>
+                      {b.scheduled_appointment_at && (
+                        <p className="text-[11px] font-medium text-teal mt-0.5">
+                          Appointment: {new Date(b.scheduled_appointment_at).toLocaleString()}
+                        </p>
+                      )}
                     </div>
                     <span className={`rounded-xs px-2 py-0.5 text-[11px] font-semibold ${badge.tone}`}>
                       {badge.label}
@@ -750,16 +759,42 @@ export function MyBookingsDrawer({
                     <p className="text-xs font-bold text-hearth">Approved Price: NPR {b.final_price}</p>
                   )}
 
+                  {isManaged && b.status === 'AWAITING_PAYMENT' && (config?.payment_instructions || config?.payment_qr_url) && (
+                    <div className="rounded-sm border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-2">
+                      <p className="font-bold text-amber-900">Payment Instructions</p>
+                      <div className="flex flex-col sm:flex-row gap-3 items-start">
+                        {config.payment_qr_url && (
+                          <a href={config.payment_qr_url} target="_blank" rel="noreferrer" className="shrink-0">
+                            <img
+                              src={config.payment_qr_url}
+                              alt="GHARSEWA payment QR"
+                              className="h-24 w-24 rounded-sm border border-hairline bg-white object-contain"
+                            />
+                          </a>
+                        )}
+                        <div className="space-y-1 text-[11px] text-amber-950">
+                          {config.payment_instructions && (
+                            <p className="whitespace-pre-line">{config.payment_instructions}</p>
+                          )}
+                          <p className="font-semibold">
+                            Reference: #{b.id.slice(0, 8).toUpperCase()}
+                            {b.final_price ? ` • Amount: NPR ${b.final_price}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => setSelectedBooking(isOpen ? null : b)}
                       className="rounded-sm border border-hairline bg-white px-3 py-1.5 text-xs font-semibold text-hearth cursor-pointer"
                     >
-                      {isOpen ? 'Hide Details' : 'View Price Estimates & Evidence'}
+                      {isOpen ? 'Hide Details' : 'View Details, Estimates & Photos'}
                     </button>
 
-                    {b.status === 'WORK_SUBMITTED' && (
+                    {!isManaged && b.status === 'WORK_SUBMITTED' && (
                       <button
                         type="button"
                         onClick={() =>
@@ -771,7 +806,7 @@ export function MyBookingsDrawer({
                       </button>
                     )}
 
-                    {b.status === 'AWAITING_PAYMENT' && (
+                    {!isManaged && b.status === 'AWAITING_PAYMENT' && (
                       <button
                         type="button"
                         onClick={() => setDemoBookingId(b.id)}
@@ -797,12 +832,45 @@ export function MyBookingsDrawer({
                   </div>
 
                   {isOpen && (
-                    <div className="border-t border-hairline pt-3 space-y-2 text-xs">
+                    <div className="border-t border-hairline pt-3 space-y-2.5 text-xs">
+                      {isManaged && (
+                        <div className="rounded-sm bg-teal-soft/40 border border-teal/20 p-2.5 text-[11px] text-hearth">
+                          Managed by <strong>GHARSEWA Support</strong>. To approve estimates, confirm
+                          completed work, share payment screenshots, or reschedule, message or call our
+                          Support team using the button above.
+                        </div>
+                      )}
                       {b.payment_summary?.status === 'PAID' && (
                         <div className="rounded-sm bg-emerald-50 border border-emerald-200 p-2 text-emerald-800">
                           Paid NPR {b.payment_summary.amount} via {b.payment_summary.payment_method} (
                           {b.payment_summary.is_demo ? 'DEMO • ' : ''}
                           {b.payment_summary.transaction_reference})
+                        </div>
+                      )}
+                      {(customerPhotos.length > 0 || beforePhotos.length > 0 || afterPhotos.length > 0) && (
+                        <div className="space-y-2">
+                          {[
+                            ['Problem Photos', customerPhotos],
+                            ['Before Work', beforePhotos],
+                            ['After Work', afterPhotos],
+                          ]
+                            .filter(([, list]) => (list as typeof customerPhotos).length > 0)
+                            .map(([title, list]) => (
+                              <div key={title as string} className="space-y-1">
+                                <p className="font-semibold text-hearth">{title as string}</p>
+                                <div className="flex flex-wrap gap-2">
+                                  {(list as typeof customerPhotos).map((att) => (
+                                    <a key={att.id} href={att.file} target="_blank" rel="noreferrer">
+                                      <img
+                                        src={att.file}
+                                        alt={title as string}
+                                        className="h-16 w-16 rounded-sm border border-hairline object-cover"
+                                      />
+                                    </a>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
                         </div>
                       )}
                       {(quotesQuery.data ?? []).map((q) => (
@@ -812,7 +880,14 @@ export function MyBookingsDrawer({
                             <span>{q.status}</span>
                           </div>
                           {q.description && <p className="text-muted">{q.description}</p>}
-                          {q.status === 'PENDING' && (
+                          {q.customer_response_at && (
+                            <p className="text-[11px] text-emerald-700">
+                              Recorded {q.status.toLowerCase()} on{' '}
+                              {new Date(q.customer_response_at).toLocaleString()}
+                              {q.approval_channel ? ` via ${q.approval_channel}` : ''}
+                            </p>
+                          )}
+                          {!isManaged && q.status === 'PENDING' && (
                             <div className="flex gap-2 pt-1">
                               <button
                                 type="button"

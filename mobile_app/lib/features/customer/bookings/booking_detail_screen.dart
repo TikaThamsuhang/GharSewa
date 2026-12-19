@@ -435,8 +435,9 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
         ),
       'QUOTATION_SENT' || 'AWAITING_CUSTOMER_APPROVAL' => (
           title: 'PRICE ESTIMATE READY',
-          subtitle:
-              'Review the itemised Price Estimate below and accept or decline.',
+          subtitle: b.isManaged
+              ? 'Review the Price Estimate below and reply to GHARSEWA Support on WhatsApp or Phone to approve or request changes.'
+              : 'Review the itemised Price Estimate below and accept or decline.',
           bg: AppColors.accentSoft,
           fg: AppColors.accent,
           icon: Icons.request_quote_outlined,
@@ -466,8 +467,9 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
         ),
       'WORK_SUBMITTED' => (
           title: 'WORK SUBMITTED FOR REVIEW',
-          subtitle:
-              'Review the before & after photos below and confirm completion or request rework.',
+          subtitle: b.isManaged
+              ? 'Review the Before & After photos below and confirm with GHARSEWA Support on WhatsApp or Phone.'
+              : 'Review the before & after photos below and confirm completion or request rework.',
           bg: AppColors.accentSoft,
           fg: AppColors.accent,
           icon: Icons.rate_review_outlined,
@@ -483,8 +485,9 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
         ),
       'AWAITING_PAYMENT' => (
           title: 'AWAITING PAYMENT',
-          subtitle:
-              'Work approved! Complete online payment below to mark this booking completed.',
+          subtitle: b.isManaged
+              ? 'View the payment instructions & QR code below, then share your confirmation with GHARSEWA Support.'
+              : 'Work approved! Complete online payment below to mark this booking completed.',
           bg: AppColors.warningSoft,
           fg: AppColors.warning,
           icon: Icons.payment_rounded,
@@ -542,6 +545,8 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
     final bookingAsync = ref.watch(bookingDetailProvider(widget.bookingId));
     final quotesAsync = ref.watch(bookingQuotationsProvider(widget.bookingId));
     final historyAsync = ref.watch(bookingHistoryProvider(widget.bookingId));
+    final platformConfig =
+        ref.watch(platformConfigProvider).asData?.value ?? const PlatformConfigModel();
 
     return Scaffold(
       appBar: AppBar(
@@ -644,6 +649,75 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                 ),
 
                 const SizedBox(height: AppSpacing.md),
+
+                if (b.isManaged) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft.withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.2)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.support_agent_rounded, color: AppColors.primary, size: 18),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Managed by GHARSEWA Support',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.hearth,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        const Text(
+                          'This screen gives you live booking updates, Price Estimates, photos, and payment details. To approve an estimate, reschedule, or confirm work, simply message or call our Support team.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                            height: 1.35,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: GharSewaButton(
+                                label: 'WhatsApp Support',
+                                icon: Icons.chat_outlined,
+                                onPressed: () => SupportContactLauncher.openWhatsApp(
+                                  whatsappNumber: platformConfig.supportWhatsapp,
+                                  message:
+                                      'Namaste GHARSEWA Support, regarding my Booking ${_shortRef(b.id)} (${b.serviceName}).',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: GharSewaButton(
+                                label: 'Call Support',
+                                variant: GharSewaButtonVariant.outlined,
+                                icon: Icons.call_outlined,
+                                onPressed: () => SupportContactLauncher.callPhone(
+                                  phoneNumber: platformConfig.supportPhone,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
 
                 // Service & Price Summary Card
                 Container(
@@ -885,7 +959,9 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                   CustomerProblemPhotosSection(photos: b.customerPhotos),
                 ],
 
-                if (b.inspectionFee != null && b.inspectionFeeApprovedAt == null &&
+                if (!b.isManaged &&
+                    b.inspectionFee != null &&
+                    b.inspectionFeeApprovedAt == null &&
                     {'TECHNICIAN_ASSIGNED', 'TECHNICIAN_ACCEPTED', 'ACCEPTED', 'INSPECTION_SCHEDULED'}
                         .contains(b.status)) ...[
                   const SizedBox(height: AppSpacing.md),
@@ -947,7 +1023,8 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                           const SizedBox(height: AppSpacing.xs),
                           Text(b.directAgreementDescription),
                         ],
-                        if (b.status == 'INSPECTION_COMPLETED' &&
+                        if (!b.isManaged &&
+                            b.status == 'INSPECTION_COMPLETED' &&
                             b.directAgreementApprovedAt == null) ...[
                           const SizedBox(height: AppSpacing.md),
                           GharSewaButton(
@@ -1045,7 +1122,76 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                             'Note',
                             b.paymentSummary!.failureReason,
                           ),
-                        if (b.status == 'AWAITING_PAYMENT') ...[
+                        if (b.isManaged &&
+                            b.status == 'AWAITING_PAYMENT' &&
+                            (platformConfig.paymentInstructions.isNotEmpty ||
+                                (platformConfig.paymentQrUrl ?? '').isNotEmpty)) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: AppColors.warningSoft.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: AppColors.warning.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Payment Instructions & QR Code',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.hearth,
+                                  ),
+                                ),
+                                if ((platformConfig.paymentQrUrl ?? '').isNotEmpty) ...[
+                                  const SizedBox(height: 10),
+                                  Center(
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Image.network(
+                                        platformConfig.paymentQrUrl!,
+                                        height: 180,
+                                        width: 180,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (_, _, _) => const Padding(
+                                          padding: EdgeInsets.all(16),
+                                          child: Text('QR image unavailable right now.'),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                                if (platformConfig.paymentInstructions.isNotEmpty) ...[
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    platformConfig.paymentInstructions,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: AppColors.hearth,
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ],
+                                const SizedBox(height: 10),
+                                GharSewaButton(
+                                  label: 'Share Payment Screenshot on WhatsApp',
+                                  icon: Icons.chat_outlined,
+                                  onPressed: () => SupportContactLauncher.openWhatsApp(
+                                    whatsappNumber: platformConfig.supportWhatsapp,
+                                    message:
+                                        'Namaste GHARSEWA Support, I am sharing my payment confirmation for Booking ${_shortRef(b.id)} (${b.serviceName}).',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        if (!b.isManaged && b.status == 'AWAITING_PAYMENT') ...[
                           const SizedBox(height: AppSpacing.sm),
                           GharSewaButton(
                             label: 'Pay Now',
@@ -1226,7 +1372,19 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                       q.totalAmount,
                                       bold: true,
                                     ),
-                                    if (q.status == 'PENDING' &&
+                                    if (q.customerResponseAt != null) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        'Recorded ${q.status.toLowerCase()} on ${_formatDateTime(q.customerResponseAt!)}${q.approvalChannel.isNotEmpty ? ' via ${q.approvalChannel}' : ''}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.success,
+                                        ),
+                                      ),
+                                    ],
+                                    if (!b.isManaged &&
+                                        q.status == 'PENDING' &&
                                         (b.status == 'QUOTATION_SENT' ||
                                             b.status == 'AWAITING_CUSTOMER_APPROVAL')) ...[
                                       const SizedBox(height: AppSpacing.md),
@@ -1299,7 +1457,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
 
                 // Customer Workflow Actions
                 const SizedBox(height: AppSpacing.md),
-                if (b.status == 'WORK_SUBMITTED') ...[
+                if (!b.isManaged && b.status == 'WORK_SUBMITTED') ...[
                   GharSewaButton(
                     label: 'Confirm Work & Proceed to Payment',
                     isLoading: _busy,
@@ -1346,7 +1504,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                 ],
                 Row(
                   children: [
-                    if (isCancellable) ...[
+                    if (!b.isManaged && isCancellable) ...[
                       Expanded(
                         child: GharSewaButton(
                           label: 'Cancel Booking',
@@ -1384,7 +1542,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                     ),
                   ],
                 ),
-                if (canDispute) ...[
+                if (!b.isManaged && canDispute) ...[
                   const SizedBox(height: AppSpacing.md),
                   GharSewaButton(
                     label: 'Raise Dispute',
@@ -1463,6 +1621,43 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                                             .textTheme
                                             .bodySmall,
                                       ),
+                                      if ((log.decisionMakerName ?? '').isNotEmpty ||
+                                          (log.recordedByName ?? '').isNotEmpty ||
+                                          log.communicationChannel.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        Wrap(
+                                          spacing: 6,
+                                          runSpacing: 4,
+                                          children: [
+                                            if ((log.decisionMakerName ?? '').isNotEmpty)
+                                              Text(
+                                                'Decision: ${log.decisionMakerName}',
+                                                style: const TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppColors.primary,
+                                                ),
+                                              ),
+                                            if ((log.recordedByName ?? '').isNotEmpty)
+                                              Text(
+                                                'Recorded by: ${log.recordedByName}',
+                                                style: const TextStyle(
+                                                  fontSize: 10.5,
+                                                  color: AppColors.textSubtle,
+                                                ),
+                                              ),
+                                            if (log.communicationChannel.isNotEmpty)
+                                              Text(
+                                                'via ${log.communicationChannel}',
+                                                style: const TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: AppColors.accent,
+                                                ),
+                                              ),
+                                          ],
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),

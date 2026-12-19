@@ -6,10 +6,10 @@ The platform operates under a **backend-controlled Managed Services model** (`AC
 
 ## Operating Model Overview (`MANAGED` Default)
 
-1. **Customers** submit simple service requests through the **Flutter Mobile App** or **Customer Web (`customer_web/`)**, or contact **GHARSEWA Support** via WhatsApp or phone call.
-2. **GHARSEWA Customer Support (`CUSTOMER_SUPPORT`)** reviews requests in the Operations Portal (`admin_portal/` or Flutter Support tab), verifies details with the customer via phone/WhatsApp, matches verified & available technicians, assigns jobs, relays Price Estimates, confirms appointments, and logs every key decision in GHARSEWA.
-3. **Technicians (`TECHNICIAN`)** maintain their services, Ghorahi/Dang service areas, weekly Mon–Sun working schedules, and unavailable periods; accept/decline assigned jobs; upload Before and After work photos; submit work for review; and receive **weekly Monday payouts** after GHARSEWA's **5% platform commission** deduction (configurable `FULL_AMOUNT` or `LABOUR_ONLY` basis).
-4. **Administrators (`ADMIN`)** verify technicians, manage service categories & platform configuration (`MANAGED` / `DIRECT` / `HYBRID`, commission %, support phone/WhatsApp), provision Support accounts, review financial summaries, authorize weekly Monday payouts, and resolve escalated disputes/refunds.
+1. **Customers** browse services and submit optional service requests via the **Flutter Mobile App** or **Customer Web (`customer_web/`)**, or reach **GHARSEWA Support** directly on WhatsApp / Phone (`+977 9810742182`). In `MANAGED` mode, customer booking screens are **view-focused** (live status, Price Estimates, recorded decisions, uploaded photos, Payment Instructions & QR code, receipts, and Support contact).
+2. **GHARSEWA Customer Support (`CUSTOMER_SUPPORT`)** operates the dedicated **Support Portal (`support_portal/`, port `5175`)** as the central booking operator — creating/editing requests, uploading Customer/Before/After photos with source attribution, coordinating with customers and technicians via WhatsApp/Phone, assigning technicians, entering/sending Price Estimates, recording approvals, starting/completing work, reviewing submissions, sharing Payment QR/instructions, and recording dev Demo Payments (`decision_maker` vs `recorded_by` audited).
+3. **Technicians (`TECHNICIAN`)** maintain their profile, offered services, Ghorahi/Dang service areas, weekly Mon–Sun schedules, leave blocks, and payout preferences. In `MANAGED` mode, assigned job screens are **view-focused** (authorized location, scope, approved estimates, photos, and earnings/payout history); technicians coordinate acceptance, estimates, and work evidence through GHARSEWA Support and receive **weekly Monday payouts** after GHARSEWA's **5% platform commission** deduction.
+4. **Administrators (`ADMIN`)** operate the separate **Admin Portal (`admin_portal/`, port `5173`)** to verify technicians, manage service categories & platform configuration (`MANAGED` / `DIRECT` / `HYBRID`, commission %, support phone/WhatsApp, **payment instructions & QR image**), provision Support accounts, review financial summaries, authorize weekly Monday payouts, and resolve escalated disputes/refunds.
 
 ## Tech Stack
 
@@ -28,8 +28,9 @@ The platform operates under a **backend-controlled Managed Services model** (`AC
 GharSewa/
 ├── backend/              # Django REST API + PostgreSQL models & tests
 ├── mobile_app/           # Flutter mobile app (Customer, Technician, Support, Admin)
-├── admin_portal/         # React Operations Portal (Customer Support + Admin workspaces)
-├── customer_web/         # React Customer Web App (Managed request + Direct preserved)
+├── admin_portal/         # React Admin Portal (ADMIN only, port 5173)
+├── support_portal/       # React Customer Support Portal (CUSTOMER_SUPPORT, port 5175)
+├── customer_web/         # React Customer Web App (Managed request + Direct preserved, port 5174)
 └── documentation/        # System design, API, schema, setup, and dev logs
 ```
 

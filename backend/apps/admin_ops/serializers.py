@@ -1,4 +1,6 @@
 """Serializers for GHARSEWA Admin Portal endpoints."""
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.accounts.models import User
@@ -200,6 +202,15 @@ class AdminVerificationLogSerializer(serializers.ModelSerializer):
 
 class AdminPlatformConfigSerializer(serializers.ModelSerializer):
     updated_by_name = serializers.CharField(source="updated_by.full_name", read_only=True, default=None)
+    payment_qr_url = serializers.SerializerMethodField()
+
+    @extend_schema_field(OpenApiTypes.URI)
+    def get_payment_qr_url(self, obj) -> str | None:
+        if not obj.payment_qr_image:
+            return None
+        request = self.context.get("request")
+        url = obj.payment_qr_image.url
+        return request.build_absolute_uri(url) if request else url
 
     class Meta:
         model = PlatformConfiguration
@@ -210,6 +221,8 @@ class AdminPlatformConfigSerializer(serializers.ModelSerializer):
             "payout_day_of_week",
             "support_phone",
             "support_whatsapp",
+            "payment_instructions",
+            "payment_qr_url",
             "updated_by_name",
             "updated_at",
         )
@@ -228,6 +241,8 @@ class AdminPlatformConfigUpdateSerializer(serializers.Serializer):
     commission_basis = serializers.ChoiceField(choices=CommissionBasis.choices, required=False)
     support_phone = serializers.CharField(max_length=24, required=False, allow_blank=True)
     support_whatsapp = serializers.CharField(max_length=24, required=False, allow_blank=True)
+    payment_instructions = serializers.CharField(required=False, allow_blank=True)
+    payment_qr_image = serializers.ImageField(required=False, allow_null=True)
 
 
 class AdminCreateSupportUserSerializer(serializers.Serializer):

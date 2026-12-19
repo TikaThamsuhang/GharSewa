@@ -387,6 +387,9 @@ def approve_quotation(
         record_booking_activity(
             booking=booking,
             actor=actor_user,
+            decision_maker=booking.customer,
+            recorded_by=actor_user,
+            communication_channel=quotation.approval_channel,
             action="CHANGE_ORDER_APPROVED" if quotation.is_change_order else "QUOTATION_APPROVED",
             from_status=old_status,
             to_status=booking.status,
@@ -479,6 +482,9 @@ def reject_quotation(
     record_booking_activity(
         booking=booking,
         actor=actor_user,
+        decision_maker=booking.customer,
+        recorded_by=actor_user,
+        communication_channel=quotation.approval_channel,
         action="QUOTATION_REJECTED",
         from_status=old_status,
         to_status=booking.status,

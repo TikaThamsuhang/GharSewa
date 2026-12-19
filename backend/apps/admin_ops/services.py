@@ -340,6 +340,7 @@ def update_platform_configuration(*, admin_user: User, **data) -> PlatformConfig
         "commission_basis",
         "support_phone",
         "support_whatsapp",
+        "payment_instructions",
     ):
         if field in data:
             new_val = data[field].strip() if isinstance(data[field], str) else data[field]
@@ -347,6 +348,10 @@ def update_platform_configuration(*, admin_user: User, **data) -> PlatformConfig
             if old_val != new_val:
                 setattr(config, field, new_val)
                 changed[field] = {"from": str(old_val), "to": str(new_val)}
+
+    if "payment_qr_image" in data:
+        config.payment_qr_image = data["payment_qr_image"]
+        changed["payment_qr_image"] = {"updated": True}
 
     config.updated_by = admin_user
     config.save()

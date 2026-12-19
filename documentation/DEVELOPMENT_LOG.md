@@ -340,3 +340,30 @@ Each entry records:
   - Resolved all 24 `drf-spectacular` schema generation errors and 7 warnings (`spectacular --validate --fail-on-warn` now exits `0` cleanly via `ENUM_NAME_OVERRIDES` + explicit `@extend_schema` annotations across `bookings`, `payments`, and `config/settings/base.py`).
   - Added idempotent `python manage.py seed_demo_data` command (`apps/admin_ops/management/commands/seed_demo_data.py`) populating demo `ADMIN`, `CUSTOMER_SUPPORT`, `CUSTOMER`, and `TECHNICIAN` accounts, Ghorahi addresses, Mon–Sun schedules, payout preferences, and 4 Managed bookings across `REQUESTED`, `AWAITING_CUSTOMER_APPROVAL`, `AWAITING_PAYMENT`, and `COMPLETED` (with 5% commission earning & Monday payout batch).
 
+---
+
+## Session 013 — 2026-12-19 | Support-Managed Booking Architecture, Separate Support Portal, Payment QR & Real Support Number
+
+### Work Completed
+- **Separate Portals & Real Support Number (`+9779810742182`):**
+  - Separated standalone `support_portal/` (port `5175`, `CUSTOMER_SUPPORT` only) from `admin_portal/` (port `5173`, `ADMIN` only).
+  - Updated official Support WhatsApp & Phone contact to `+9779810742182` (`+977 9810742182`) across backend defaults, live PostgreSQL `PlatformConfiguration`, `customer_web/`, `mobile_app/`, and tests.
+  - Added `BookingSourceChannel.WEB` (`bookings.0006`) and 2-choice Managed service request flow (Option A: WhatsApp/Call vs Option B: Optional Booking Form) across `customer_web/` and `mobile_app/`.
+- **Backend Audit Attribution, Support-Operated Lifecycle & Payment QR (`admin_ops.0004`, `bookings.0007`):**
+  - Added `payment_instructions` & `payment_qr_image` to `PlatformConfiguration`, exposed as `payment_instructions` and `payment_qr_url` on `GET /api/v1/config/` and editable via multipart `PATCH /api/v1/admin/config/`.
+  - Added `decision_maker`, `recorded_by`, `communication_channel`, and `decision_timestamp` to `BookingActivityLog`, and `provided_by` + `source_channel` to `BookingAttachment`.
+  - Enabled `CUSTOMER_SUPPORT` / `ADMIN` to execute `start_work`, `complete_work` (`AFTER_PHOTO` evidence gate still enforced), attachment uploads, and dev-only `support_record_demo_payment` (`POST /api/v1/bookings/<id>/payment/record-demo/`, strictly gated by `ENABLE_DEMO_PAYMENTS=True`, `is_demo=True`, 5% commission earning creation).
+  - Fixed `DemoPaymentProvider.verify()` call in `support_record_demo_payment` to include `stored_payload=payment.provider_payload` (caught by new E2E test).
+- **Admin Portal (`admin_portal/`) & Support Portal (`support_portal/`):**
+  - Added Payment Instructions textarea, QR image multipart upload & preview to `PlatformSettingsPage.tsx`.
+  - Upgraded `SupportBookingDetailPage.tsx` with Customer/Before/After photo uploaders + channel attribution, Start Work / Complete Work buttons, Payment QR preview + WhatsApp sharing, dev-only Record Demo Payment button (via `ConfirmModal`), and `Decision Maker` / `Recorded By` / `Channel` badges on Activity Log entries.
+- **View-Focused Customer & Technician Apps (`customer_web/`, `mobile_app/`):**
+  - In `MANAGED` mode, `customer_web` `MyBookingsDrawer`, Flutter `BookingDetailScreen`, and Flutter `TechnicianBookingDetailScreen` display live read-only status, estimates, recorded decisions, uploaded photos, Payment Instructions/QR (customer), and prominent WhatsApp/Call Support actions — keeping `DIRECT` mode operational controls fully preserved behind `business_model == DIRECT`.
+- **Verification:**
+  - `admin_portal`: `npm run lint` (0 errors, 1 Fast-Refresh warning) & `npm run build` passed.
+  - `support_portal`: `npm run lint` (0 warnings, 0 errors) & `npm run build` passed.
+  - `customer_web`: `npm run build` passed.
+  - Backend: 46/46 Django tests (including new `test_support_operated_full_managed_lifecycle_with_audit_attribution`) + `spectacular --validate --fail-on-warn`.
+  - Flutter: `flutter analyze` (0 issues) + 39/39 widget tests (including new view-focused Managed Payment QR test).
+
+

@@ -228,6 +228,9 @@ export interface BookingAddress {
 export interface BookingAttachmentItem {
   id: string;
   uploaded_by_name: string | null;
+  provided_by_name?: string | null;
+  provided_by_role?: string | null;
+  source_channel?: string;
   file: string;
   attachment_type: 'CUSTOMER_PHOTO' | 'BEFORE_PHOTO' | 'AFTER_PHOTO';
   description: string;
@@ -295,6 +298,11 @@ export interface Booking {
 export interface BookingActivityLog {
   id: string;
   actor_name: string | null;
+  decision_maker_name?: string | null;
+  decision_maker_role?: string | null;
+  recorded_by_name?: string | null;
+  communication_channel?: string;
+  decision_timestamp?: string | null;
   action: string;
   from_status: string;
   to_status: string;
@@ -401,6 +409,8 @@ export interface PublicPlatformConfig {
   demo_mode_enabled: boolean;
   support_phone: string;
   support_whatsapp: string;
+  payment_instructions?: string;
+  payment_qr_url?: string | null;
   payout_day_of_week?: string;
 }
 

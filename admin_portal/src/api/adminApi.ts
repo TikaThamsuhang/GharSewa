@@ -261,7 +261,7 @@ export const adminApi = {
     const resp = await apiClient.get('/admin/config/');
     return resp.data.data as PlatformConfigAdmin;
   },
-  updatePlatformConfig: async (payload: Partial<PlatformConfigAdmin>) => {
+  updatePlatformConfig: async (payload: Partial<PlatformConfigAdmin> | FormData) => {
     const resp = await apiClient.patch('/admin/config/', payload);
     return resp.data.data as PlatformConfigAdmin;
   },

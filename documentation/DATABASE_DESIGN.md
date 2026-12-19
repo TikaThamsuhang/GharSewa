@@ -59,7 +59,9 @@ Runtime singleton config row (`config_key = "default"`):
 - `commission_rate_percent`: `DECIMAL(5, 2)` default `5.00`
 - `commission_basis`: `FULL_AMOUNT` (default) or `LABOUR_ONLY`
 - `payout_day_of_week`: default `MONDAY`
-- `support_phone`, `support_whatsapp`: official GHARSEWA Support contact lines
+- `support_phone`, `support_whatsapp`: official GHARSEWA Support contact lines (`+9779810742182`)
+- `payment_instructions`: TextField for configurable customer payment instructions
+- `payment_qr_image`: ImageField (`upload_to="platform/payment_qr/"`) exposed publicly as `payment_qr_url` on `GET /api/v1/config/`
 - `updated_by_id`: FK -> `users`
 
 ### `users` (`accounts`)
@@ -72,7 +74,7 @@ Runtime singleton config row (`config_key = "default"`):
 ### `bookings` (`bookings`)
 Key Managed & Direct columns:
 - `business_model`: `MANAGED` / `DIRECT` (snapshot at creation so historical records never break when platform mode switches)
-- `source_channel`: `APP`, `PHONE`, `WHATSAPP`, `SUPPORT_CREATED`
+- `source_channel`: `APP`, `WEB`, `PHONE`, `WHATSAPP`, `SUPPORT_CREATED`
 - `assigned_support_staff_id`: FK -> `users` (Support ownership claim lock)
 - `technician_id`: nullable FK -> `technician_profiles` (assigned by Support in `MANAGED`, selected at creation in `DIRECT`)
 - `booking_type`: `QUOTE_REQUIRED`, `INSPECTION_FIRST`
@@ -83,8 +85,12 @@ Key Managed & Direct columns:
 - `final_price`, `technician_completed_at`, `customer_confirmed_at`
 
 ### `booking_activity_logs` & `booking_attachments` (`bookings`)
-- `booking_activity_logs`: immutable audit trail recording status transitions, Support claims/takeovers, technician assignments/replacements, and WhatsApp/Phone/Internal communication notes (`metadata` JSON includes `channel` and `party`)
-- `booking_attachments`: `CUSTOMER_PHOTO`, `BEFORE_PHOTO`, `AFTER_PHOTO` (`uploaded_by`, optional description)
+- `booking_activity_logs`: immutable audit trail recording status transitions, Support claims/takeovers, technician assignments/replacements, and WhatsApp/Phone/Internal communication notes. Audit attribution columns distinguish:
+  - `decision_maker_id`: FK -> `users` (actual Customer/Technician/Support/Admin who made the decision)
+  - `recorded_by_id`: FK -> `users` (Support/Admin/user who recorded the action in GHARSEWA)
+  - `communication_channel`: `APP`/`WEB`/`WHATSAPP`/`PHONE`/`IN_PERSON`/`INTERNAL`
+  - `decision_timestamp`: nullable DateTimeField
+- `booking_attachments`: `CUSTOMER_PHOTO`, `BEFORE_PHOTO`, `AFTER_PHOTO` (`uploaded_by`, `provided_by`, `source_channel`, optional description)
 
 ### `quotations` (`quotations`)
 - Immutable versioned itemized Price Estimates (`unique (booking_id, version)`)

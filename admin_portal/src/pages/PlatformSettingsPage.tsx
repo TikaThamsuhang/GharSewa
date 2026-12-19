@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Save } from 'lucide-react';
+import { QrCode, Save } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
 import { extractErrorMessage } from '../api/client';
 import { DataState, PageHeader } from '../components/ui';
@@ -18,6 +18,9 @@ export function PlatformSettingsPage() {
   const [commissionBasis, setCommissionBasis] = useState<'FULL_AMOUNT' | 'LABOUR_ONLY'>('FULL_AMOUNT');
   const [supportPhone, setSupportPhone] = useState('');
   const [supportWhatsapp, setSupportWhatsapp] = useState('');
+  const [paymentInstructions, setPaymentInstructions] = useState('');
+  const [qrFile, setQrFile] = useState<File | null>(null);
+  const [qrPreview, setQrPreview] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errMsg, setErrMsg] = useState<string | null>(null);
 
@@ -27,19 +30,35 @@ export function PlatformSettingsPage() {
     setCommissionBasis(configQuery.data.commission_basis);
     setSupportPhone(configQuery.data.support_phone);
     setSupportWhatsapp(configQuery.data.support_whatsapp);
+    setPaymentInstructions(configQuery.data.payment_instructions ?? '');
     setInitialized(true);
   }
 
   const updateMutation = useMutation({
-    mutationFn: () =>
-      adminApi.updatePlatformConfig({
+    mutationFn: () => {
+      if (qrFile) {
+        const fd = new FormData();
+        fd.append('active_business_model', model);
+        fd.append('commission_rate_percent', commissionRate);
+        fd.append('commission_basis', commissionBasis);
+        fd.append('support_phone', supportPhone.trim());
+        fd.append('support_whatsapp', supportWhatsapp.trim());
+        fd.append('payment_instructions', paymentInstructions.trim());
+        fd.append('payment_qr_image', qrFile);
+        return adminApi.updatePlatformConfig(fd);
+      }
+      return adminApi.updatePlatformConfig({
         active_business_model: model,
         commission_rate_percent: commissionRate,
         commission_basis: commissionBasis,
         support_phone: supportPhone.trim(),
         support_whatsapp: supportWhatsapp.trim(),
-      }),
+        payment_instructions: paymentInstructions.trim(),
+      });
+    },
     onSuccess: async () => {
+      setQrFile(null);
+      setQrPreview(null);
       await queryClient.invalidateQueries({ queryKey: ['admin-platform-config'] });
       await queryClient.invalidateQueries({ queryKey: ['admin-stats'] });
       setStatusMsg('Platform settings saved and applied across backend & apps.');
@@ -155,6 +174,64 @@ export function PlatformSettingsPage() {
                 onChange={(e) => setSupportWhatsapp(e.target.value)}
                 className="w-full rounded-xl border border-hairline px-3.5 py-2.5 text-sm"
               />
+            </div>
+          </div>
+
+          <div className="border-t border-hairline pt-5 space-y-4">
+            <div className="flex items-center gap-2 text-sm font-bold text-hearth">
+              <QrCode className="h-4 w-4 text-primary" />
+              Payment Instructions & QR Code (Shared with Customers)
+            </div>
+            <p className="text-xs text-slate-500">
+              Configure payment instructions and an optional QR image shown on customer booking pages
+              and shareable by Customer Support via WhatsApp. Note: Automated demo payments remain strictly
+              labelled as DEMO in development.
+            </p>
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">
+                Payment Instructions
+              </label>
+              <textarea
+                rows={4}
+                placeholder="e.g. Scan the QR code with eSewa / Khalti / Mobile Banking and include your Booking Reference in remarks. Share the screenshot with GHARSEWA Support on WhatsApp."
+                value={paymentInstructions}
+                onChange={(e) => setPaymentInstructions(e.target.value)}
+                className="w-full rounded-xl border border-hairline px-3.5 py-2.5 text-sm"
+              />
+            </div>
+            <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+              <div className="flex-1">
+                <label className="block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5">
+                  Payment QR Image (PNG / JPG)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] ?? null;
+                    setQrFile(file);
+                    setQrPreview(file ? URL.createObjectURL(file) : null);
+                  }}
+                  className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-xl file:border-0 file:bg-primary-soft file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-primary hover:file:bg-primary/15 cursor-pointer"
+                />
+                {qrFile && (
+                  <p className="mt-1.5 text-xs text-emerald-700">
+                    Selected: {qrFile.name} (will upload when you click Save Platform Settings)
+                  </p>
+                )}
+              </div>
+              {(qrPreview || configQuery.data?.payment_qr_url) && (
+                <div className="shrink-0 rounded-xl border border-hairline bg-surface-soft p-2 text-center">
+                  <img
+                    src={qrPreview || configQuery.data?.payment_qr_url || ''}
+                    alt="Payment QR preview"
+                    className="h-32 w-32 rounded-lg object-contain bg-white border border-hairline"
+                  />
+                  <p className="mt-1 text-[10px] font-semibold uppercase text-slate-500">
+                    {qrPreview ? 'New QR Preview' : 'Current QR'}
+                  </p>
+                </div>
+              )}
             </div>
           </div>
 

@@ -183,6 +183,21 @@ SPECTACULAR_SETTINGS = {
         "OnlinePaymentMethodEnum": "apps.payments.serializers.ONLINE_PAYMENT_METHOD_CHOICES",
         "PayoutMethodTypeEnum": "apps.payments.models.PayoutMethodType",
         "UserRoleEnum": "apps.accounts.models.UserRole",
+        "DecisionChannelEnum": [
+            ("APP", "APP"),
+            ("WEB", "WEB"),
+            ("WHATSAPP", "WHATSAPP"),
+            ("PHONE", "PHONE"),
+            ("IN_PERSON", "IN_PERSON"),
+            ("INTERNAL", "INTERNAL"),
+        ],
+        "SupportCommChannelEnum": [
+            ("WHATSAPP", "WHATSAPP"),
+            ("PHONE", "PHONE"),
+            ("IN_PERSON", "IN_PERSON"),
+            ("APP", "APP"),
+            ("INTERNAL", "INTERNAL"),
+        ],
     },
 }
 

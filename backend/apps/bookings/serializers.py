@@ -26,18 +26,46 @@ from .models import (
 
 class BookingActivityLogSerializer(serializers.ModelSerializer):
     actor_name = serializers.CharField(source="actor.full_name", read_only=True, default=None)
+    decision_maker_name = serializers.CharField(source="decision_maker.full_name", read_only=True, default=None)
+    decision_maker_role = serializers.CharField(source="decision_maker.role", read_only=True, default=None)
+    recorded_by_name = serializers.CharField(source="recorded_by.full_name", read_only=True, default=None)
 
     class Meta:
         model = BookingActivityLog
-        fields = ("id", "actor_name", "action", "from_status", "to_status", "note", "created_at")
+        fields = (
+            "id",
+            "actor_name",
+            "decision_maker_name",
+            "decision_maker_role",
+            "recorded_by_name",
+            "communication_channel",
+            "decision_timestamp",
+            "action",
+            "from_status",
+            "to_status",
+            "note",
+            "created_at",
+        )
 
 
 class BookingAttachmentSerializer(serializers.ModelSerializer):
     uploaded_by_name = serializers.CharField(source="uploaded_by.full_name", read_only=True, default=None)
+    provided_by_name = serializers.CharField(source="provided_by.full_name", read_only=True, default=None)
+    provided_by_role = serializers.CharField(source="provided_by.role", read_only=True, default=None)
 
     class Meta:
         model = BookingAttachment
-        fields = ("id", "uploaded_by_name", "file", "attachment_type", "description", "created_at")
+        fields = (
+            "id",
+            "uploaded_by_name",
+            "provided_by_name",
+            "provided_by_role",
+            "source_channel",
+            "file",
+            "attachment_type",
+            "description",
+            "created_at",
+        )
 
 
 class BookingTechnicianAssignmentSerializer(serializers.ModelSerializer):
@@ -375,14 +403,32 @@ class BookingHoldSerializer(serializers.Serializer):
 
 class OptionalNoteSerializer(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, default="")
+    channel = serializers.ChoiceField(
+        choices=["APP", "WEB", "WHATSAPP", "PHONE", "IN_PERSON", "INTERNAL"],
+        required=False,
+        default="",
+    )
+    decision_timestamp = serializers.DateTimeField(required=False, allow_null=True, default=None)
 
 
 class ReasonSerializer(serializers.Serializer):
     reason = serializers.CharField()
+    channel = serializers.ChoiceField(
+        choices=["APP", "WEB", "WHATSAPP", "PHONE", "IN_PERSON", "INTERNAL"],
+        required=False,
+        default="",
+    )
+    decision_timestamp = serializers.DateTimeField(required=False, allow_null=True, default=None)
 
 
 class OptionalReasonSerializer(serializers.Serializer):
     reason = serializers.CharField(required=False, allow_blank=True, default="")
+    channel = serializers.ChoiceField(
+        choices=["APP", "WEB", "WHATSAPP", "PHONE", "IN_PERSON", "INTERNAL"],
+        required=False,
+        default="",
+    )
+    decision_timestamp = serializers.DateTimeField(required=False, allow_null=True, default=None)
 
 
 class ScheduleInspectionSerializer(serializers.Serializer):
@@ -436,3 +482,8 @@ class BookingAttachmentUploadSerializer(serializers.Serializer):
     file = serializers.ImageField()
     attachment_type = serializers.ChoiceField(choices=AttachmentType.choices)
     description = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    source_channel = serializers.ChoiceField(
+        choices=["APP", "WEB", "WHATSAPP", "PHONE", "IN_PERSON"],
+        required=False,
+        default="",
+    )

@@ -53,6 +53,9 @@ class PublicConfigView(APIView):
     @extend_schema(responses={200: OpenApiTypes.OBJECT}, tags=["System"])
     def get(self, request):
         cfg = get_platform_configuration()
+        payment_qr_url = None
+        if cfg.payment_qr_image:
+            payment_qr_url = request.build_absolute_uri(cfg.payment_qr_image.url)
         return success_response(
             data={
                 "active_business_model": cfg.active_business_model,
@@ -61,6 +64,9 @@ class PublicConfigView(APIView):
                 "demo_mode_enabled": bool(getattr(settings, "ENABLE_DEMO_PAYMENTS", False)),
                 "support_phone": cfg.support_phone,
                 "support_whatsapp": cfg.support_whatsapp,
+                "payment_instructions": cfg.payment_instructions,
+                "payment_qr_url": payment_qr_url,
+                "payout_day_of_week": cfg.payout_day_of_week,
                 "currency": "NPR",
             }
         )

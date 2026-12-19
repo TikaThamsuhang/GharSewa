@@ -158,12 +158,12 @@ export const adminApi = {
     const resp = await apiClient.get(`/bookings/${id}/assignments/`);
     return resp.data.data as TechnicianAssignmentHistory[];
   },
-  recordTechAccept: async (id: string, note = '') => {
-    const resp = await apiClient.post(`/bookings/${id}/accept/`, { note });
+  recordTechAccept: async (id: string, note = '', channel = 'WHATSAPP') => {
+    const resp = await apiClient.post(`/bookings/${id}/accept/`, { note, channel });
     return resp.data.data as Booking;
   },
-  recordTechDecline: async (id: string, reason = '') => {
-    const resp = await apiClient.post(`/bookings/${id}/reject/`, { reason });
+  recordTechDecline: async (id: string, reason = '', channel = 'WHATSAPP') => {
+    const resp = await apiClient.post(`/bookings/${id}/reject/`, { reason, channel });
     return resp.data.data as Booking;
   },
   scheduleInspection: async (id: string, inspection_scheduled_at: string, note = '') => {
@@ -218,9 +218,45 @@ export const adminApi = {
     });
     return resp.data.data as Booking;
   },
-  confirmWorkCompletion: async (id: string, note = '') => {
-    const resp = await apiClient.post(`/bookings/${id}/confirm-completion/`, { note });
+  confirmWorkCompletion: async (id: string, note = '', channel = 'WHATSAPP') => {
+    const resp = await apiClient.post(`/bookings/${id}/confirm-completion/`, { note, channel });
     return resp.data.data as Booking;
+  },
+  startWork: async (id: string, note = '', channel = 'WHATSAPP') => {
+    const resp = await apiClient.post(`/bookings/${id}/start-work/`, { note, channel });
+    return resp.data.data as Booking;
+  },
+  completeWork: async (id: string, note = '', channel = 'WHATSAPP') => {
+    const resp = await apiClient.post(`/bookings/${id}/complete-work/`, { note, channel });
+    return resp.data.data as Booking;
+  },
+  uploadBookingAttachment: async (
+    bookingId: string,
+    file: File,
+    attachmentType: 'CUSTOMER_PHOTO' | 'BEFORE_PHOTO' | 'AFTER_PHOTO',
+    sourceChannel: 'WHATSAPP' | 'PHONE' | 'IN_PERSON' | 'APP' | 'WEB' = 'WHATSAPP',
+    description = '',
+  ) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('attachment_type', attachmentType);
+    fd.append('source_channel', sourceChannel);
+    if (description.trim()) {
+      fd.append('description', description.trim());
+    }
+    const resp = await apiClient.post(`/bookings/${bookingId}/attachments/`, fd);
+    return resp.data.data;
+  },
+  recordDemoPayment: async (
+    bookingId: string,
+    payload: { payment_method?: string; channel?: string; notes?: string } = {},
+  ) => {
+    const resp = await apiClient.post(`/bookings/${bookingId}/payment/record-demo/`, {
+      payment_method: payload.payment_method ?? 'DEMO',
+      channel: payload.channel ?? 'WHATSAPP',
+      notes: payload.notes ?? '',
+    });
+    return resp.data.data;
   },
   rejectWork: async (id: string, reason: string) => {
     const resp = await apiClient.post(`/bookings/${id}/reject-work/`, { reason });

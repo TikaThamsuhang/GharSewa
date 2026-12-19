@@ -15,7 +15,7 @@
 | CFG1 | Backend-controlled `PlatformConfiguration.active_business_model` (`MANAGED`, `DIRECT`, `HYBRID`) | M | ✅ Implemented | Initial default `MANAGED`; `HYBRID` reserved |
 | CFG2 | Aggregate service availability (`AVAILABLE`, `LIMITED`, `UNAVAILABLE`) | M | ✅ Implemented | Computed from verified/active technicians, offerings, areas, schedules, leave & overlapping bookings |
 | CFG3 | Preserved `DIRECT` marketplace workflows | M | ✅ Implemented | Gated in `MANAGED` mode; intact for future re-activation |
-| CFG4 | Support contact configuration (`support_phone`, `support_whatsapp`) | M | ✅ Implemented | Served via `GET /api/v1/config/` & editable by Admin |
+| CFG4 | Support contact configuration (`support_phone`, `support_whatsapp`: `+9779810742182`) & Payment QR/instructions | M | ✅ Implemented | Served via `GET /api/v1/config/` & editable by Admin (multipart QR upload) |
 
 ---
 
@@ -56,7 +56,7 @@
 | SUP5 | Assign & replace technicians + record technician Accept/Decline | M | ✅ Implemented | Revokes unassigned technician access immediately |
 | SUP6 | Log WhatsApp / Phone call / internal coordination records in official GHARSEWA history | M | ✅ Implemented | `POST /bookings/{id}/support-note/` |
 | SUP7 | Create/edit Price Estimates, send to customer & record offline WhatsApp/Phone approval/rejection | M | ✅ Implemented | Change orders supported for approved scope updates |
-| SUP8 | Schedule inspections/appointments, Place On Hold / Resume, log complaints & escalate disputes | M | ✅ Implemented | Cannot verify technicians, change config/commission, or pay payouts |
+| SUP8 | Schedule inspections/appointments, Start/Complete Work, upload Customer/Before/After photos with source attribution, share Payment QR & record dev Demo Payments, Place On Hold / Resume, log complaints & escalate disputes | M | ✅ Implemented | Cannot verify technicians, change config/commission, or authorize payouts |
 
 ---
 

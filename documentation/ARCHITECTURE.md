@@ -11,7 +11,8 @@ GHARSEWA uses a **modular monolithic Django REST backend** serving three client 
 flowchart TD
     subgraph Clients["Frontend Clients"]
         M["Flutter Mobile App\n(Customer / Tech / Support / Admin)"]
-        AP["React Operations Portal\n(admin_portal/: Admin & Support)"]
+        AP["React Admin Portal\n(admin_portal/: ADMIN only)"]
+        SP["React Support Portal\n(support_portal/: CUSTOMER_SUPPORT)"]
         CW["React Customer Web\n(customer_web/: Managed / Direct)"]
     end
 
@@ -29,6 +30,7 @@ flowchart TD
 
     M -- HTTPS + JWT --> V1
     AP -- HTTPS + JWT --> V1
+    SP -- HTTPS + JWT --> V1
     CW -- HTTPS + JWT --> V1
     V1 --> PG
     V1 --> ST
@@ -42,9 +44,10 @@ flowchart TD
 ## Core Operational Principle: Support Coordination + GHARSEWA Official Record
 
 In `ACTIVE_BUSINESS_MODEL = MANAGED`:
-1. **Communication channel:** Customers and technicians communicate directly with GHARSEWA Customer Support via ordinary **WhatsApp** or **Phone calls** (no automated WhatsApp Business API or peer-to-peer chat).
-2. **Official system of record:** Support records every operational outcome (request edits, technician matching & assignment, technician acceptance/decline, inspection/appointment schedules, itemized Price Estimates, offline approvals, holds, complaints, and WhatsApp/Phone communication notes) inside GHARSEWA (`BookingActivityLog` + immutable models).
-3. **Concurrent ownership protection:** Support officers claim bookings (`POST /api/v1/bookings/{id}/claim/`). If another Support user attempts a mutation without taking over, the backend returns HTTP `409 Conflict` (`SUPPORT_OWNERSHIP_CONFLICT`). `ADMIN` bypasses ownership locks.
+1. **Communication channel:** Customers and technicians communicate directly with GHARSEWA Customer Support via ordinary **WhatsApp** or **Phone calls** (`+977 9810742182`; no automated WhatsApp Business API or peer-to-peer chat).
+2. **Official system of record & audit integrity:** Support operates the full Managed booking lifecycle inside `support_portal/`. Every recorded decision distinguishes **`decision_maker`** (actual Customer/Technician/Support/Admin), **`recorded_by`** (who entered it in GHARSEWA), **`communication_channel`** (`APP`/`WEB`/`WHATSAPP`/`PHONE`/`IN_PERSON`/`INTERNAL`), and **`decision_timestamp`**. Attachments distinguish **`provided_by`**, **`uploaded_by`**, and **`source_channel`**.
+3. **View-focused apps (`MANAGED` mode):** Customer Web/Mobile and Technician Mobile present live read-only status, estimates, recorded decisions, uploaded photos, Payment Instructions/QR, and Support WhatsApp/Call links without forcing operational buttons. All `DIRECT` mode operational workflows remain preserved behind `business_model == DIRECT`.
+4. **Concurrent ownership protection:** Support officers claim bookings (`POST /api/v1/bookings/{id}/claim/`). If another Support user attempts a mutation without taking over, the backend returns HTTP `409 Conflict` (`SUPPORT_OWNERSHIP_CONFLICT`). `ADMIN` bypasses ownership locks.
 
 ---
 

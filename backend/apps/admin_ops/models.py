@@ -40,6 +40,17 @@ class PlatformConfiguration(TimeStampedModel):
     payout_day_of_week = models.CharField(max_length=16, default="MONDAY")
     support_phone = models.CharField(max_length=24, blank=True, default="+9779810742182")
     support_whatsapp = models.CharField(max_length=24, blank=True, default="+9779810742182")
+    payment_instructions = models.TextField(
+        blank=True,
+        default="",
+        help_text="Configurable payment instructions shown in Customer App & shared by Support via WhatsApp.",
+    )
+    payment_qr_image = models.ImageField(
+        upload_to="platform/payment_qr/",
+        null=True,
+        blank=True,
+        help_text="Optional payment QR image shown to customers & shared by Support (Demo/Reference until live gateways).",
+    )
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

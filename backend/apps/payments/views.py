@@ -13,7 +13,7 @@ from apps.bookings.services import _require_participant
 from apps.bookings.views import _get_booking_or_404
 from apps.technicians.services import get_or_create_technician_profile
 from common.exceptions import ServiceError
-from common.permissions import IsAdminRole, IsCustomer, IsTechnician
+from common.permissions import IsAdminRole, IsCustomer, IsSupportOrAdmin, IsTechnician
 from common.responses import success_response
 from . import services
 from .models import Payment, TechnicianEarning, TechnicianPayout, TechnicianPayoutMethod
@@ -132,6 +132,35 @@ class VerifyOnlinePaymentView(APIView):
                 "payment": PaymentSerializer(payment).data,
                 "booking": booking_data,
                 "newly_verified": newly_verified,
+            },
+        )
+
+
+class SupportRecordDemoPaymentView(APIView):
+    """Support/Admin dev-only endpoint to record a simulated Demo payment on behalf of a customer."""
+
+    permission_classes = [IsSupportOrAdmin]
+
+    @extend_schema(request=InitiateOnlinePaymentSerializer, responses={200: OpenApiTypes.OBJECT}, tags=["Payments"])
+    def post(self, request, booking_id):
+        booking = get_object_or_404(Booking, pk=booking_id)
+        serializer = InitiateOnlinePaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payment, updated_booking = services.support_record_demo_payment(
+            booking=booking,
+            support_user=request.user,
+            payment_method=serializer.validated_data.get("payment_method", "DEMO"),
+            channel=str(request.data.get("channel", "WHATSAPP")).upper(),
+            notes=str(request.data.get("notes", "")),
+        )
+        booking_data = BookingSerializer(
+            _get_booking_or_404(updated_booking.pk),
+            context={"request": request},
+        ).data
+        return success_response(
+            data={
+                "payment": PaymentSerializer(payment).data,
+                "booking": booking_data,
             },
         )
 

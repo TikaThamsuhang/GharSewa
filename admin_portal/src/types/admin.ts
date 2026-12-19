@@ -79,6 +79,8 @@ export interface PlatformConfigAdmin {
   payout_day_of_week: number;
   support_phone: string;
   support_whatsapp: string;
+  payment_instructions?: string;
+  payment_qr_url?: string | null;
   updated_by_name?: string | null;
   updated_at?: string;
 }
