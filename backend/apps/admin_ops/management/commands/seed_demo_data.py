@@ -58,8 +58,8 @@ class Command(BaseCommand):
                 "commission_rate_percent": Decimal("5.00"),
                 "commission_basis": CommissionBasis.FULL_AMOUNT,
                 "payout_day_of_week": "MONDAY",
-                "support_phone": "+9779800000100",
-                "support_whatsapp": "+9779800000100",
+                "support_phone": "+9779810742182",
+                "support_whatsapp": "+9779810742182",
             },
         )
         self.stdout.write(f"Platform config ready: {cfg.active_business_model} ({cfg.commission_rate_percent}%)")

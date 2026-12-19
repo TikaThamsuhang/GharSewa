@@ -38,8 +38,8 @@ class PlatformConfiguration(TimeStampedModel):
         help_text="Configurable commission base (Full Eligible Amount vs. Labour Charges Only).",
     )
     payout_day_of_week = models.CharField(max_length=16, default="MONDAY")
-    support_phone = models.CharField(max_length=24, blank=True, default="+9779800000000")
-    support_whatsapp = models.CharField(max_length=24, blank=True, default="+9779800000000")
+    support_phone = models.CharField(max_length=24, blank=True, default="+9779810742182")
+    support_whatsapp = models.CharField(max_length=24, blank=True, default="+9779810742182")
     updated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

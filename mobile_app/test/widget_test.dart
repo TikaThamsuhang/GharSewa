@@ -2296,8 +2296,8 @@ void main() {
               activeBusinessModel: 'MANAGED',
               managedServicesEnabled: true,
               directMarketplaceEnabled: false,
-              supportPhone: '+977-9800000000',
-              supportWhatsapp: '+977-9800000000',
+              supportPhone: '+9779810742182',
+              supportWhatsapp: '+9779810742182',
             ),
           ),
           authControllerProvider.overrideWith(
@@ -2668,8 +2668,8 @@ void main() {
           platformConfigProvider.overrideWith(
             (ref) async => const PlatformConfigModel(
               activeBusinessModel: 'MANAGED',
-              supportPhone: '+9779800000100',
-              supportWhatsapp: '+9779800000100',
+              supportPhone: '+9779810742182',
+              supportWhatsapp: '+9779810742182',
             ),
           ),
           customerCategoriesProvider.overrideWith(

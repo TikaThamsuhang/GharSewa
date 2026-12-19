@@ -5,8 +5,8 @@ class PlatformConfigModel {
     this.managedServicesEnabled = true,
     this.directMarketplaceEnabled = false,
     this.demoModeEnabled = true,
-    this.supportPhone = '+977-9800000000',
-    this.supportWhatsapp = '+977-9800000000',
+    this.supportPhone = '+9779810742182',
+    this.supportWhatsapp = '+9779810742182',
     this.currency = 'NPR',
   });
 
@@ -27,8 +27,8 @@ class PlatformConfigModel {
       managedServicesEnabled: json['managed_services_enabled'] != false,
       directMarketplaceEnabled: json['direct_marketplace_enabled'] == true,
       demoModeEnabled: json['demo_mode_enabled'] != false,
-      supportPhone: (json['support_phone'] ?? '+977-9800000000').toString(),
-      supportWhatsapp: (json['support_whatsapp'] ?? '+977-9800000000').toString(),
+      supportPhone: (json['support_phone'] ?? '+9779810742182').toString(),
+      supportWhatsapp: (json['support_whatsapp'] ?? '+9779810742182').toString(),
       currency: (json['currency'] ?? 'NPR').toString(),
     );
   }

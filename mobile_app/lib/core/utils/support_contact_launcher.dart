@@ -10,11 +10,28 @@ import '../theme/app_spacing.dart';
 class SupportContactLauncher {
   SupportContactLauncher._();
 
+  static String _normalizeWhatsAppDigits(String raw) {
+    final digits = raw.replaceAll(RegExp(r'[^\d]'), '');
+    if (digits.isEmpty) return '';
+    if (digits.startsWith('977')) return digits;
+    if (digits.length == 10) return '977$digits';
+    return '977${digits.replaceFirst(RegExp(r'^0+'), '')}';
+  }
+
+  static String _normalizeTel(String raw) {
+    final cleaned = raw.replaceAll(RegExp(r'[^\d+]'), '');
+    if (cleaned.isEmpty) return '';
+    if (cleaned.startsWith('+')) return cleaned;
+    if (cleaned.length == 10) return '+977$cleaned';
+    if (cleaned.startsWith('977')) return '+$cleaned';
+    return cleaned;
+  }
+
   static Future<bool> openWhatsApp({
     required String whatsappNumber,
     required String message,
   }) async {
-    final digits = whatsappNumber.replaceAll(RegExp(r'[^\d]'), '');
+    final digits = _normalizeWhatsAppDigits(whatsappNumber);
     if (digits.isEmpty) return false;
     final uri = Uri.parse(
       'https://wa.me/$digits?text=${Uri.encodeComponent(message)}',
@@ -23,7 +40,7 @@ class SupportContactLauncher {
   }
 
   static Future<bool> callPhone({required String phoneNumber}) async {
-    final cleaned = phoneNumber.replaceAll(RegExp(r'[^\d+]'), '');
+    final cleaned = _normalizeTel(phoneNumber);
     if (cleaned.isEmpty) return false;
     final uri = Uri.parse('tel:$cleaned');
     return launchUrl(uri);

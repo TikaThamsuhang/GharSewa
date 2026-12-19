@@ -6,6 +6,7 @@ import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/support_contact_launcher.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/gharsewa_button.dart';
 import '../../../shared/widgets/gharsewa_loading_view.dart';
@@ -14,6 +15,8 @@ import '../../../shared/widgets/profile_avatar.dart';
 import '../../../shared/widgets/profile_photo_picker.dart';
 import '../../../shared/widgets/status_badge.dart';
 import '../../authentication/presentation/auth_controller.dart';
+import '../../customer/data/customer_repository.dart';
+import '../../customer/models/customer_models.dart';
 import '../../customer/notifications/notifications_screen.dart';
 import '../data/technician_repository.dart';
 import '../profile/technician_verification_screen.dart';
@@ -176,6 +179,8 @@ class _TechnicianOverviewTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(techOwnProfileProvider);
+    final config = ref.watch(platformConfigProvider).asData?.value ??
+        const PlatformConfigModel();
     final bookingsCount =
         ref.watch(technicianBookingsProvider).value?.where((b) => b.status == 'REQUESTED').length ?? 0;
 
@@ -512,6 +517,66 @@ class _TechnicianOverviewTab extends ConsumerWidget {
                             color: AppColors.textSubtle,
                           ),
                           onTap: onOpenServices,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: AppColors.borderSoft),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'GHARSEWA Support Desk',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.hearth,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Call: ${config.supportPhone} • WhatsApp: ${config.supportWhatsapp}',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  SupportContactLauncher.openWhatsApp(
+                                whatsappNumber: config.supportWhatsapp,
+                                message:
+                                    'Namaste GHARSEWA Support, I am a technician (${profile.fullName}) reaching out regarding jobs.',
+                              ),
+                              icon: const Icon(Icons.chat_outlined, size: 15),
+                              label: const Text('WhatsApp Support'),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: AppColors.success,
+                                side:
+                                    const BorderSide(color: AppColors.success),
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => SupportContactLauncher.callPhone(
+                                phoneNumber: config.supportPhone,
+                              ),
+                              icon: const Icon(Icons.call_outlined, size: 15),
+                              label: const Text('Call Support'),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

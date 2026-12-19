@@ -6,6 +6,7 @@ import '../../../core/networking/api_exception.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/support_contact_launcher.dart';
 import '../../../shared/widgets/async_state_view.dart';
 import '../../../shared/widgets/booking_map_widget.dart';
 import '../../../shared/widgets/booking_photos_section.dart';
@@ -441,7 +442,7 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                                           color: AppColors.textSecondary,
                                         ),
                                   )
-                                else if (b.isManaged)
+                                else if (b.isManaged) ...[
                                   const Text(
                                     'Coordinated via GHARSEWA Support',
                                     style: TextStyle(
@@ -450,6 +451,65 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                                       color: AppColors.primary,
                                     ),
                                   ),
+                                  const SizedBox(height: 6),
+                                  Builder(
+                                    builder: (context) {
+                                      final cfg = ref
+                                              .watch(platformConfigProvider)
+                                              .asData
+                                              ?.value ??
+                                          const PlatformConfigModel();
+                                      return Wrap(
+                                        spacing: 8,
+                                        runSpacing: 4,
+                                        children: [
+                                          TextButton.icon(
+                                            onPressed: () =>
+                                                SupportContactLauncher
+                                                    .openWhatsApp(
+                                              whatsappNumber:
+                                                  cfg.supportWhatsapp,
+                                              message:
+                                                  'Namaste GHARSEWA Support, regarding assigned Job ${_shortRef(b.id)} (${b.serviceName}).',
+                                            ),
+                                            icon: const Icon(
+                                                Icons.chat_outlined,
+                                                size: 14),
+                                            label:
+                                                const Text('WhatsApp Support'),
+                                            style: TextButton.styleFrom(
+                                              padding: EdgeInsets.zero,
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                              foregroundColor:
+                                                  AppColors.success,
+                                            ),
+                                          ),
+                                          TextButton.icon(
+                                            onPressed: () =>
+                                                SupportContactLauncher
+                                                    .callPhone(
+                                              phoneNumber: cfg.supportPhone,
+                                            ),
+                                            icon: const Icon(
+                                                Icons.call_outlined,
+                                                size: 14),
+                                            label: const Text('Call'),
+                                            style: TextButton.styleFrom(
+                                              padding: EdgeInsets.zero,
+                                              minimumSize: Size.zero,
+                                              tapTargetSize:
+                                                  MaterialTapTargetSize
+                                                      .shrinkWrap,
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
+                                ],
                               ],
                             ),
                           ),

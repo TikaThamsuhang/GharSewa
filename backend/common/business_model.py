@@ -21,8 +21,8 @@ def get_platform_configuration():
         commission_rate_percent=Decimal("5.00"),
         commission_basis=CommissionBasis.FULL_AMOUNT,
         payout_day_of_week="MONDAY",
-        support_phone=getattr(settings, "SUPPORT_PHONE_NUMBER", "+9779800000000"),
-        support_whatsapp=getattr(settings, "SUPPORT_WHATSAPP_NUMBER", "+9779800000000"),
+        support_phone=getattr(settings, "SUPPORT_PHONE_NUMBER", "+9779810742182"),
+        support_whatsapp=getattr(settings, "SUPPORT_WHATSAPP_NUMBER", "+9779810742182"),
     )
     try:
         existing = PlatformConfiguration.objects.filter(config_key="default").first()

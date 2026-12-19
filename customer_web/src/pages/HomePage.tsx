@@ -1233,7 +1233,7 @@ export function HomePage() {
             <div className="space-y-2.5">
               <a
                 href={buildWhatsAppUrl(
-                  config?.support_whatsapp || '+9779800000000',
+                  config?.support_whatsapp || '+9779810742182',
                   `Namaste GHARSEWA Support, I would like to enquire about ${choiceService.name}.`,
                 )}
                 target="_blank"
@@ -1347,7 +1347,7 @@ function ManagedServiceCard({
       <div className="pt-2 border-t border-hairline flex flex-wrap items-center justify-between gap-2 text-xs">
         <a
           href={buildWhatsAppUrl(
-            whatsappNumber || '+9779800000000',
+            whatsappNumber || '+9779810742182',
             `Namaste GHARSEWA Support, I would like to enquire about ${service.name}.`,
           )}
           target="_blank"

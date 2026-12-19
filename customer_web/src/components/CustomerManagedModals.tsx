@@ -13,12 +13,26 @@ import {
 
 export function buildWhatsAppUrl(phone: string, message: string): string {
   const digits = phone.replace(/[^\d]/g, '');
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+  const full =
+    digits.startsWith('977')
+      ? digits
+      : digits.length === 10
+        ? `977${digits}`
+        : `977${digits.replace(/^0+/, '')}`;
+  return `https://wa.me/${full}?text=${encodeURIComponent(message)}`;
 }
 
 export function buildTelUrl(phone: string): string {
   const cleaned = phone.replace(/[^\d+]/g, '');
-  return `tel:${cleaned}`;
+  const normalized =
+    cleaned.startsWith('+')
+      ? cleaned
+      : cleaned.length === 10
+        ? `+977${cleaned}`
+        : cleaned.startsWith('977')
+          ? `+${cleaned}`
+          : cleaned;
+  return `tel:${normalized}`;
 }
 
 export function customerFriendlyStatus(status: string): { label: string; tone: string } {

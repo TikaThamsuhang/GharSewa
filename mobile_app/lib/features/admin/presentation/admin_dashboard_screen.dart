@@ -236,6 +236,7 @@ class _ConfigAndTeamTabState extends ConsumerState<_ConfigAndTeamTab> {
                   Text('Commission Rate: ${cfg.commissionRatePercent}%'),
                   Text('Commission Basis: ${cfg.commissionBasis}'),
                   Text('Support Phone: ${cfg.supportPhone}'),
+                  Text('Support WhatsApp: ${cfg.supportWhatsapp}'),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,
