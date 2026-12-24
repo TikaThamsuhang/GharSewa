@@ -366,4 +366,22 @@ Each entry records:
   - Backend: 46/46 Django tests (including new `test_support_operated_full_managed_lifecycle_with_audit_attribution`) + `spectacular --validate --fail-on-warn`.
   - Flutter: `flutter analyze` (0 issues) + 39/39 widget tests (including new view-focused Managed Payment QR test).
 
+---
+
+## Session 014 — 2026-12-24 | Manual Payment Confirmation, Receipt Upload, Eligible Technician Visibility & Cleanup
+
+### Changes Reviewed & Integrated
+- **Manual Offline / QR Payment Confirmation (`payments.0005_payment_receipt_image`):**
+  - Added `Payment.receipt_image` (`payments/receipts/`, max 5 MB) exposed as `receipt_url` on `PaymentSerializer` and `BookingSerializer.get_payment_summary` (masked to `None` for `TECHNICIAN`).
+  - Added `POST /api/v1/bookings/<uuid:booking_id>/payment/confirm-manual/` (`SupportConfirmManualPaymentView`, `confirm_manual_payment`) — works regardless of `ENABLE_DEMO_PAYMENTS`, sets `is_demo=False`, supports idempotency keys, logs `decision_maker`/`recorded_by`/`channel`, creates 5% commission `TechnicianEarning`, marks booking `COMPLETED`, and notifies both Customer and Technician.
+  - Added receipt preview links in `support_portal`, `customer_web`, and Flutter `BookingDetailScreen`, plus dynamic `(Demo)` suffix in `PaymentSummaryModel.methodLabel`.
+- **Eligible Technicians Sorting (`find_eligible_technicians_for_service`):**
+  - Enabled `include_unmatched=True` in `SupportEligibleTechniciansView` so Support sees all verified technicians ranked by eligibility, service match, category match, workload, and rating, with `reasons`, `services`, `is_available`, and `matches_service`.
+- **Support Portal Endpoint Fixes:**
+  - Fixed `startWork` / `completeWork` URLs in `support_portal/src/api/adminApi.ts` from `/start-work/` & `/complete-work/` to `/start/` & `/complete/`.
+- **Targeted Code Cleanups:**
+  - Removed the duplicate **Record Simulated Demo Payment** card and `recordDemoPayment` helper from `support_portal/` so Support has a single clean **Confirm Received Payment** workflow.
+  - Restricted the Support Portal **Confirm Received Payment** form and Customer Web **Pay Now** button strictly to `status === 'AWAITING_PAYMENT'` (fixing a 400 `BOOKING_NOT_READY_FOR_PAYMENT` error that occurred if clicked on `CONFIRMED` bookings).
+  - Updated `DATABASE_DESIGN.md`, `API_DOCUMENTATION.md`, and `DEVELOPMENT_LOG.md`.
+
 

@@ -11,7 +11,7 @@ from rest_framework import status
 from apps.accounts.models import UserRole
 from apps.admin_ops.models import CommissionBasis
 from apps.bookings.models import Booking, BookingBusinessModel, BookingStatus
-from apps.bookings.services import record_booking_activity
+from apps.bookings.services import _ensure_support_ownership, record_booking_activity
 from apps.notifications.models import NotificationType
 from apps.notifications.services import create_notification, notify_support_staff
 from common.business_model import get_platform_configuration
@@ -507,6 +507,194 @@ def support_record_demo_payment(
             reference_id=locked_booking.id,
             reference_type="BOOKING",
         )
+    return payment, locked_booking
+
+
+ALLOWED_MANUAL_PAYMENT_METHODS = {
+    PaymentMethod.ESEWA,
+    PaymentMethod.KHALTI,
+    PaymentMethod.BANK_TRANSFER,
+    PaymentMethod.CASH,
+}
+
+
+@transaction.atomic
+def confirm_manual_payment(
+    *,
+    booking: Booking,
+    support_user,
+    payment_method: str = PaymentMethod.BANK_TRANSFER,
+    channel: str = "WHATSAPP",
+    transaction_reference: str = "",
+    notes: str = "",
+    receipt_image=None,
+    idempotency_key: str | None = None,
+) -> tuple[Payment, Booking]:
+    """
+    Record and confirm a real customer payment received offline (e.g., WhatsApp QR,
+    Bank Transfer, eSewa, Khalti, or Cash) by Customer Support or Admin.
+
+    Not gated on ENABLE_DEMO_PAYMENTS. Always marks `is_demo=False`, completes the
+    booking, creates the technician earning (commission deducted), logs booking
+    activity, and notifies both customer and technician.
+    """
+    if not (support_user.is_staff or support_user.role in {UserRole.ADMIN, UserRole.CUSTOMER_SUPPORT}):
+        raise ServiceError(
+            code="PERMISSION_DENIED",
+            message="Only Customer Support or Administrators can confirm manual payments.",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
+
+    normalized_method = (payment_method or "").strip().upper()
+    if normalized_method not in ALLOWED_MANUAL_PAYMENT_METHODS:
+        raise ServiceError(
+            code="UNSUPPORTED_PAYMENT_METHOD",
+            message=f"Unsupported manual payment method '{payment_method}'.",
+            field="payment_method",
+        )
+    normalized_channel = (channel or "WHATSAPP").strip().upper()
+
+    locked_booking = Booking.objects.select_for_update().get(pk=booking.pk)
+    _ensure_support_ownership(locked_booking, support_user)
+
+    cleaned_key = idempotency_key.strip() if idempotency_key and idempotency_key.strip() else None
+    if cleaned_key:
+        existing_by_key = Payment.objects.filter(idempotency_key=cleaned_key).first()
+        if existing_by_key:
+            if existing_by_key.booking_id == locked_booking.id and existing_by_key.status == PaymentStatus.PAID:
+                return existing_by_key, locked_booking
+            raise ServiceError(
+                code="DUPLICATE_IDEMPOTENCY_KEY",
+                message="This idempotency key has already been used for another payment.",
+                field="idempotency_key",
+            )
+
+    existing_payment = Payment.objects.select_for_update().filter(booking=locked_booking).first()
+    if existing_payment and existing_payment.status == PaymentStatus.PAID:
+        raise ServiceError(
+            code="PAYMENT_ALREADY_CONFIRMED",
+            message="Payment for this booking has already been verified.",
+        )
+
+    if locked_booking.status != BookingStatus.AWAITING_PAYMENT or locked_booking.customer_confirmed_at is None:
+        raise ServiceError(
+            code="BOOKING_NOT_READY_FOR_PAYMENT",
+            message="Manual payment can only be confirmed after completed work has been approved (AWAITING_PAYMENT).",
+        )
+    if locked_booking.final_price is None or locked_booking.final_price <= Decimal("0.00"):
+        raise ServiceError(
+            code="INVALID_PAYABLE_AMOUNT",
+            message="Booking final amount is missing or invalid.",
+        )
+
+    now = timezone.now()
+    cleaned_ref = transaction_reference.strip()
+    cleaned_notes = notes.strip() or f"{normalized_method.replace('_', ' ').title()} payment confirmed by Support via {normalized_channel}."
+
+    if existing_payment:
+        existing_payment.amount = locked_booking.final_price
+        existing_payment.currency = "NPR"
+        existing_payment.payment_method = normalized_method
+        existing_payment.status = PaymentStatus.PAID
+        existing_payment.is_demo = False
+        existing_payment.transaction_reference = cleaned_ref
+        existing_payment.provider_reference = ""
+        existing_payment.failure_reason = ""
+        existing_payment.notes = cleaned_notes
+        existing_payment.confirmed_by = support_user
+        existing_payment.paid_at = now
+        if cleaned_key:
+            existing_payment.idempotency_key = cleaned_key
+        if receipt_image is not None:
+            existing_payment.receipt_image = receipt_image
+        existing_payment.save()
+        payment = existing_payment
+    else:
+        payment = Payment.objects.create(
+            booking=locked_booking,
+            amount=locked_booking.final_price,
+            currency="NPR",
+            payment_method=normalized_method,
+            status=PaymentStatus.PAID,
+            is_demo=False,
+            transaction_reference=cleaned_ref,
+            idempotency_key=cleaned_key,
+            notes=cleaned_notes,
+            receipt_image=receipt_image,
+            confirmed_by=support_user,
+            paid_at=now,
+        )
+
+    PaymentAttempt.objects.create(
+        booking=locked_booking,
+        payment=payment,
+        payment_method=payment.payment_method,
+        amount=payment.amount,
+        currency="NPR",
+        status=PaymentStatus.PAID,
+        is_demo=False,
+        transaction_reference=cleaned_ref,
+        idempotency_key=cleaned_key or "",
+        provider_payload={
+            "confirmed_by_support": str(support_user.id),
+            "channel": normalized_channel,
+            "has_receipt": bool(payment.receipt_image),
+        },
+    )
+
+    old_status = locked_booking.status
+    locked_booking.status = BookingStatus.COMPLETED
+    locked_booking.save(update_fields=["status", "updated_at"])
+
+    ref_suffix = f" (Ref: {cleaned_ref})" if cleaned_ref else ""
+    receipt_suffix = " [Receipt uploaded]" if payment.receipt_image else ""
+    record_booking_activity(
+        booking=locked_booking,
+        actor=support_user,
+        decision_maker=locked_booking.customer,
+        recorded_by=support_user,
+        communication_channel=normalized_channel,
+        action="PAYMENT_VERIFIED_COMPLETED",
+        from_status=old_status,
+        to_status=BookingStatus.COMPLETED,
+        note=(
+            f"Confirmed {payment.payment_method} payment of NPR {payment.amount}"
+            f"{ref_suffix} via {normalized_channel}.{receipt_suffix} Booking marked COMPLETED."
+        ),
+    )
+
+    earning = create_earning_for_paid_booking(
+        booking=locked_booking,
+        payment=payment,
+        actor=support_user,
+    )
+
+    method_display = payment.get_payment_method_display()
+    for recipient in [locked_booking.customer, *([locked_booking.technician.user] if locked_booking.technician_id else [])]:
+        create_notification(
+            user=recipient,
+            title="Payment Completed",
+            body=(
+                f"Payment of NPR {payment.amount} via {method_display} for {locked_booking.service.name} "
+                f"has been confirmed{ref_suffix}. Booking is now completed."
+            ),
+            notification_type=NotificationType.PAYMENT_CONFIRMED,
+            reference_id=locked_booking.id,
+            reference_type="BOOKING",
+        )
+    if earning is not None and locked_booking.technician_id:
+        create_notification(
+            user=locked_booking.technician.user,
+            title="Earning Recorded",
+            body=(
+                f"Gross NPR {earning.gross_amount}, {earning.commission_rate_percent}% commission NPR {earning.commission_amount}, "
+                f"net earning NPR {earning.net_earning} for {locked_booking.service.name} (Mon–Sun weekly cycle)."
+            ),
+            notification_type=NotificationType.EARNING_CREATED,
+            reference_id=locked_booking.id,
+            reference_type="BOOKING",
+        )
+
     return payment, locked_booking
 
 

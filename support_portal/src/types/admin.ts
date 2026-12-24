@@ -111,6 +111,9 @@ export interface EligibleTechnician {
   reasons: string[];
   active_job_count: number;
   service_areas: string[];
+  services?: string[];
+  is_available?: boolean;
+  matches_service?: boolean;
 }
 
 export interface TechnicianAssignmentHistory {
@@ -246,6 +249,7 @@ export interface BookingPaymentSummary {
   transaction_reference: string;
   is_demo: boolean;
   failure_reason: string;
+  receipt_url?: string | null;
   paid_at: string | null;
 }
 
@@ -366,6 +370,7 @@ export interface PaymentRecord {
   is_demo?: boolean;
   transaction_reference: string;
   notes: string;
+  receipt_url?: string | null;
   paid_at: string | null;
   created_at: string;
 }

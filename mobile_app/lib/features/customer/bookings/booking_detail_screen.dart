@@ -486,7 +486,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
       'AWAITING_PAYMENT' => (
           title: 'AWAITING PAYMENT',
           subtitle: b.isManaged
-              ? 'View the payment instructions & QR code below, then share your confirmation with GHARSEWA Support.'
+              ? 'Pay directly in-app (eSewa / Khalti / Bank) or use the QR code below and share your screenshot with Support.'
               : 'Work approved! Complete online payment below to mark this booking completed.',
           bg: AppColors.warningSoft,
           fg: AppColors.warning,
@@ -1059,7 +1059,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                 ],
 
                 // Payment & Receipt Section
-                if (b.status == 'AWAITING_PAYMENT' || b.paymentSummary != null) ...[
+                if ((b.status == 'AWAITING_PAYMENT' || b.status == 'CONFIRMED') || b.paymentSummary != null) ...[
                   const SizedBox(height: AppSpacing.xl),
                   Text('Payment', style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: AppSpacing.sm),
@@ -1122,6 +1122,30 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                             'Note',
                             b.paymentSummary!.failureReason,
                           ),
+                        if ((b.paymentSummary?.receiptUrl ?? '').isNotEmpty) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Text(
+                            'Uploaded Receipt',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.hearth,
+                                ),
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.network(
+                              b.paymentSummary!.receiptUrl!,
+                              height: 160,
+                              width: double.infinity,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, _, _) => const Padding(
+                                padding: EdgeInsets.all(8),
+                                child: Text('Receipt image unavailable.'),
+                              ),
+                            ),
+                          ),
+                        ],
                         if (b.isManaged &&
                             b.status == 'AWAITING_PAYMENT' &&
                             (platformConfig.paymentInstructions.isNotEmpty ||
@@ -1191,10 +1215,10 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
                             ),
                           ),
                         ],
-                        if (!b.isManaged && b.status == 'AWAITING_PAYMENT') ...[
+                        if (b.status == 'AWAITING_PAYMENT') ...[
                           const SizedBox(height: AppSpacing.sm),
                           GharSewaButton(
-                            label: 'Pay Now',
+                            label: 'Pay Now (eSewa / Khalti / Bank)',
                             icon: Icons.payment_rounded,
                             isLoading: _busy,
                             onPressed: () async {
@@ -1457,7 +1481,7 @@ class _BookingDetailScreenState extends ConsumerState<BookingDetailScreen> {
 
                 // Customer Workflow Actions
                 const SizedBox(height: AppSpacing.md),
-                if (!b.isManaged && b.status == 'WORK_SUBMITTED') ...[
+                if (b.status == 'WORK_SUBMITTED') ...[
                   GharSewaButton(
                     label: 'Confirm Work & Proceed to Payment',
                     isLoading: _busy,

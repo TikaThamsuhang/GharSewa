@@ -415,6 +415,7 @@ class SupportEligibleTechniciansView(APIView):
             district=booking.address.district,
             ward_number=booking.address.ward_number,
             target_dt=booking.preferred_datetime,
+            include_unmatched=True,
         )
         payload = [
             {
@@ -428,6 +429,9 @@ class SupportEligibleTechniciansView(APIView):
                 "reasons": item["reasons"],
                 "active_job_count": item["active_job_count"],
                 "service_areas": [str(a) for a in item["technician"].service_areas.filter(is_active=True)],
+                "services": item["services"],
+                "is_available": item["is_available"],
+                "matches_service": item["matches_service"],
             }
             for item in results
         ]

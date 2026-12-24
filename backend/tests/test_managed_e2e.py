@@ -912,3 +912,231 @@ class ManagedServicesEndToEndTests(APITestCase):
         paid_log = next(h for h in history if h["to_status"] == BookingStatus.COMPLETED)
         self.assertEqual(paid_log["decision_maker_name"], self.customer.full_name)
         self.assertEqual(paid_log["recorded_by_name"], self.support.full_name)
+
+    def test_eligible_technicians_includes_unmatched_verified_with_reasons_and_area_join_fix(self):
+        from apps.services.models import Service
+        from apps.technicians.services import compute_aggregate_service_availability
+
+        other_service = Service.objects.filter(
+            category=self.service.category,
+            is_active=True,
+        ).exclude(pk=self.service.pk).first()
+        self.assertIsNotNone(other_service)
+
+        # Newly verified technician offering a different service in the same category
+        new_tech_user = User.objects.create_user(
+            phone_number="9841000809",
+            password="StrongPassword123!",
+            first_name="Hari",
+            last_name="Lal",
+            role=UserRole.TECHNICIAN,
+            phone_verified=True,
+        )
+        new_tech = TechnicianProfile.objects.get(user=new_tech_user)
+        new_tech.verification_status = TechnicianVerificationStatus.VERIFIED
+        new_tech.is_available = True
+        new_tech.save()
+        TechnicianService.objects.create(technician=new_tech, service=other_service)
+        # Split areas that previously triggered a false-positive JOIN for (Ghorahi, Dang, Ward 15)
+        TechnicianServiceArea.objects.create(technician=new_tech, city="Ghorahi", district="Dang", ward_number=1)
+        TechnicianServiceArea.objects.create(technician=new_tech, city="Tulsipur", district="Dang", ward_number=None)
+
+        # Create booking for self.service at Ghorahi, Dang, Ward 15
+        self.client.force_authenticate(user=self.customer)
+        create_resp = self.client.post(
+            reverse("bookings:booking-list-create"),
+            {
+                "service_id": str(self.service.id),
+                "address_id": str(self.address.id),
+                "booking_type": BookingType.QUOTE_REQUIRED,
+                "problem_name": "Need fitting",
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        b_id = create_resp.json()["data"]["id"]
+
+        # Aggregate availability still excludes unmatched technician
+        new_tech_exact_user = User.objects.create_user(
+            phone_number="9841000810",
+            password="StrongPassword123!",
+            first_name="Suresh",
+            last_name="AreaTest",
+            role=UserRole.TECHNICIAN,
+            phone_verified=True,
+        )
+        new_tech_exact = TechnicianProfile.objects.get(user=new_tech_exact_user)
+        new_tech_exact.verification_status = TechnicianVerificationStatus.VERIFIED
+        new_tech_exact.is_available = True
+        new_tech_exact.save()
+        TechnicianService.objects.create(technician=new_tech_exact, service=self.service)
+        TechnicianServiceArea.objects.create(technician=new_tech_exact, city="Ghorahi", district="Dang", ward_number=1)
+        TechnicianServiceArea.objects.create(technician=new_tech_exact, city="Tulsipur", district="Dang", ward_number=None)
+
+        # Remove tech_a and tech_b availability so only new_tech/new_tech_exact remain
+        self.tech_a.is_available = False
+        self.tech_a.save(update_fields=["is_available"])
+        self.tech_b.is_available = False
+        self.tech_b.save(update_fields=["is_available"])
+
+        agg = compute_aggregate_service_availability(
+            service=self.service,
+            city="Ghorahi",
+            district="Dang",
+            ward_number=15,
+        )
+        self.assertEqual(agg["availability_status"], "UNAVAILABLE")
+
+        # Support Portal eligible-technicians endpoint surfaces all 4 verified techs with explicit reasons
+        self.client.force_authenticate(user=self.support)
+        elig_resp = self.client.get(reverse("bookings:booking-eligible-technicians", args=[b_id]))
+        self.assertEqual(elig_resp.status_code, status.HTTP_200_OK)
+        rows = {r["phone_number"]: r for r in elig_resp.json()["data"]}
+        self.assertEqual(len(rows), 4)
+
+        hari = rows[new_tech_user.phone_number]
+        self.assertFalse(hari["eligible"])
+        self.assertFalse(hari["matches_service"])
+        self.assertEqual(hari["services"], [other_service.name])
+        self.assertTrue(any("Does not offer" in msg for msg in hari["reasons"]))
+        self.assertTrue(any("Does not cover" in msg for msg in hari["reasons"]))
+
+        suresh = rows[new_tech_exact_user.phone_number]
+        self.assertFalse(suresh["eligible"])
+        self.assertTrue(suresh["matches_service"])
+        self.assertTrue(any("Does not cover" in msg for msg in suresh["reasons"]))
+
+        tech_a_row = rows[self.tech_a_user.phone_number]
+        self.assertFalse(tech_a_row["eligible"])
+        self.assertTrue(any("Currently marked unavailable" in msg for msg in tech_a_row["reasons"]))
+
+    def test_support_confirm_manual_payment_with_optional_receipt_and_dual_notifications(self):
+        from apps.notifications.models import Notification, NotificationType
+        from apps.payments.models import Payment, PaymentMethod, PaymentStatus
+
+        # Create booking -> assign tech_a -> accept -> quote -> send -> approve -> start -> after photo -> complete -> confirm
+        self.client.force_authenticate(user=self.customer)
+        create_resp = self.client.post(
+            reverse("bookings:booking-list-create"),
+            {
+                "service_id": str(self.service.id),
+                "address_id": str(self.address.id),
+                "booking_type": BookingType.QUOTE_REQUIRED,
+                "problem_name": "WhatsApp QR Payment Test",
+            },
+            format="json",
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        b_id = create_resp.json()["data"]["id"]
+
+        self.client.force_authenticate(user=self.support)
+        self.client.post(
+            reverse("bookings:booking-assign-technician", args=[b_id]),
+            {"technician_id": str(self.tech_a.id)},
+            format="json",
+        )
+        self.client.post(reverse("bookings:booking-accept", args=[b_id]), {}, format="json")
+        q_resp = self.client.post(
+            reverse("quotations:quotation-list-create", args=[b_id]),
+            {
+                "labour_cost": "1000.00",
+                "material_cost": "0.00",
+                "additional_cost": "0.00",
+                "valid_until": (timezone.now() + timedelta(days=2)).isoformat(),
+            },
+            format="json",
+        )
+        q_id = q_resp.json()["data"]["id"]
+        self.client.post(reverse("quotations:quotation-send", args=[b_id, q_id]), {}, format="json")
+        self.client.post(
+            reverse("quotations:quotation-approve", args=[b_id, q_id]),
+            {"approval_channel": "WHATSAPP"},
+            format="json",
+        )
+        self.client.post(reverse("bookings:booking-start", args=[b_id]), {}, format="json")
+        self.client.post(
+            reverse("bookings:booking-attachments", args=[b_id]),
+            {"file": self._dummy_photo("after_manual.jpg"), "attachment_type": "AFTER_PHOTO"},
+            format="multipart",
+        )
+        self.client.post(reverse("bookings:booking-complete", args=[b_id]), {}, format="json")
+        conf_resp = self.client.post(reverse("bookings:booking-confirm-completion", args=[b_id]), {}, format="json")
+        self.assertEqual(conf_resp.json()["data"]["status"], BookingStatus.AWAITING_PAYMENT)
+
+        # Must work even when ENABLE_DEMO_PAYMENTS=False (real WhatsApp QR payment)
+        with override_settings(ENABLE_DEMO_PAYMENTS=False):
+            manual_resp = self.client.post(
+                reverse("booking-payment-confirm-manual", args=[b_id]),
+                {
+                    "payment_method": PaymentMethod.ESEWA,
+                    "channel": "WHATSAPP",
+                    "transaction_reference": "ESW-TXN-998877",
+                    "notes": "Verified customer eSewa QR screenshot",
+                    "receipt_image": self._dummy_photo("receipt.jpg"),
+                    "idempotency_key": f"manual-test-{b_id}",
+                },
+                format="multipart",
+            )
+        self.assertEqual(manual_resp.status_code, status.HTTP_200_OK)
+        pay_data = manual_resp.json()["data"]["payment"]
+        self.assertEqual(pay_data["status"], PaymentStatus.PAID)
+        self.assertEqual(pay_data["payment_method"], PaymentMethod.ESEWA)
+        self.assertFalse(pay_data["is_demo"])
+        self.assertEqual(pay_data["transaction_reference"], "ESW-TXN-998877")
+        self.assertTrue(pay_data["receipt_url"])
+        self.assertEqual(manual_resp.json()["data"]["booking"]["status"], BookingStatus.COMPLETED)
+
+        payment = Payment.objects.get(booking_id=b_id)
+        self.assertFalse(payment.is_demo)
+        self.assertTrue(bool(payment.receipt_image))
+
+        # Earning recorded (5% commission)
+        earning = TechnicianEarning.objects.get(booking_id=b_id)
+        self.assertEqual(earning.commission_amount, Decimal("50.00"))
+        self.assertEqual(earning.net_earning, Decimal("950.00"))
+
+        # Both customer and technician receive PAYMENT_CONFIRMED notifications
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.customer,
+                reference_id=b_id,
+                notification_type=NotificationType.PAYMENT_CONFIRMED,
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.tech_a_user,
+                reference_id=b_id,
+                notification_type=NotificationType.PAYMENT_CONFIRMED,
+            ).exists()
+        )
+        self.assertTrue(
+            Notification.objects.filter(
+                user=self.tech_a_user,
+                reference_id=b_id,
+                notification_type=NotificationType.EARNING_CREATED,
+            ).exists()
+        )
+
+        # Receipt URL is visible to customer and hidden from technician
+        self.client.force_authenticate(user=self.customer)
+        cust_detail = self.client.get(reverse("bookings:booking-detail", args=[b_id])).json()["data"]
+        self.assertTrue(cust_detail["payment_summary"]["receipt_url"])
+
+        self.client.force_authenticate(user=self.tech_a_user)
+        tech_detail = self.client.get(reverse("bookings:booking-detail", args=[b_id])).json()["data"]
+        self.assertIsNone(tech_detail["payment_summary"]["receipt_url"])
+
+        # Idempotent retry returns 200 without duplicating earning
+        self.client.force_authenticate(user=self.support)
+        retry_resp = self.client.post(
+            reverse("booking-payment-confirm-manual", args=[b_id]),
+            {
+                "payment_method": PaymentMethod.ESEWA,
+                "channel": "WHATSAPP",
+                "idempotency_key": f"manual-test-{b_id}",
+            },
+            format="json",
+        )
+        self.assertEqual(retry_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(TechnicianEarning.objects.filter(booking_id=b_id).count(), 1)

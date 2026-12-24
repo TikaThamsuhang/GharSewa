@@ -141,6 +141,11 @@ class BookingSerializer(serializers.ModelSerializer):
             payment = None
         if not payment:
             return None
+        request = self.context.get("request")
+        receipt_url = None
+        if payment.receipt_image:
+            url = payment.receipt_image.url
+            receipt_url = request.build_absolute_uri(url) if request else url
         return {
             "id": str(payment.id),
             "amount": str(payment.amount),
@@ -150,6 +155,7 @@ class BookingSerializer(serializers.ModelSerializer):
             "transaction_reference": payment.transaction_reference,
             "is_demo": payment.is_demo,
             "failure_reason": payment.failure_reason,
+            "receipt_url": receipt_url,
             "paid_at": payment.paid_at.isoformat() if payment.paid_at else None,
         }
 
@@ -173,8 +179,13 @@ class BookingSerializer(serializers.ModelSerializer):
                     "GHARSEWA Assigned Technician" if instance.technician_id else ""
                 )
             elif role == UserRole.TECHNICIAN:
-                # Hide customer's direct phone number to keep coordination Support-mediated
+                # Hide customer's direct phone number and payment screenshot to keep coordination Support-mediated
                 data["customer_phone"] = ""
+                if isinstance(data.get("payment_summary"), dict):
+                    data["payment_summary"] = {
+                        **data["payment_summary"],
+                        "receipt_url": None,
+                    }
                 # Before the technician accepts the assignment, withhold exact street address & map coordinates
                 if instance.status in {
                     BookingStatus.REQUESTED,

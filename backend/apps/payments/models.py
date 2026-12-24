@@ -82,6 +82,12 @@ class Payment(TimeStampedModel):
         help_text="Prevents duplicate payment confirmation or callback processing.",
     )
     notes = models.TextField(blank=True)
+    receipt_image = models.ImageField(
+        upload_to="payments/receipts/",
+        null=True,
+        blank=True,
+        help_text="Optional payment screenshot/receipt uploaded when Support confirms a manual payment.",
+    )
     confirmed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

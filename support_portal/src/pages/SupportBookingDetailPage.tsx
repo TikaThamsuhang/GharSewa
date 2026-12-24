@@ -93,8 +93,11 @@ export function SupportBookingDetailPage() {
   const [complaintDesc, setComplaintDesc] = useState('');
   const [uploadChannel, setUploadChannel] = useState<'WHATSAPP' | 'PHONE' | 'IN_PERSON'>('WHATSAPP');
   const [workNote, setWorkNote] = useState('');
-  const [demoPayChannel, setDemoPayChannel] = useState<'WHATSAPP' | 'PHONE' | 'IN_PERSON'>('WHATSAPP');
-  const [demoPayNote, setDemoPayNote] = useState('');
+  const [manualPayMethod, setManualPayMethod] = useState<'ESEWA' | 'KHALTI' | 'BANK_TRANSFER' | 'CASH'>('BANK_TRANSFER');
+  const [manualPayChannel, setManualPayChannel] = useState<'WHATSAPP' | 'PHONE' | 'IN_PERSON'>('WHATSAPP');
+  const [manualPayRef, setManualPayRef] = useState('');
+  const [manualPayNote, setManualPayNote] = useState('');
+  const [manualPayFile, setManualPayFile] = useState<File | null>(null);
 
   const invalidateAll = async () => {
     await Promise.all([
@@ -829,9 +832,21 @@ export function SupportBookingDetailPage() {
 
                 {canAssignTech && (
                   <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3">
-                    <h3 className="font-display text-sm font-bold text-hearth">
-                      Eligible Verified Technicians ({eligibleQuery.data?.length ?? 0})
-                    </h3>
+                    {(() => {
+                      const allTechs = eligibleQuery.data ?? [];
+                      const eligibleCount = allTechs.filter((t) => t.eligible).length;
+                      return (
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <h3 className="font-display text-sm font-bold text-hearth">
+                            Verified Technicians ({eligibleCount} eligible of {allTechs.length})
+                          </h3>
+                          <span className="text-[11px] text-slate-500">
+                            Booking requires: <strong>{b.service_name}</strong> • {b.address.city}
+                            {b.address.ward_number ? ` (Ward ${b.address.ward_number})` : ''}
+                          </span>
+                        </div>
+                      );
+                    })()}
                     {b.technician_id && (
                       <input
                         type="text"
@@ -841,23 +856,41 @@ export function SupportBookingDetailPage() {
                         className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
                       />
                     )}
+                    {eligibleQuery.isLoading ? (
+                      <p className="text-xs text-slate-500 py-2">Loading verified technicians...</p>
+                    ) : eligibleQuery.isError ? (
+                      <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                        {extractErrorMessage(eligibleQuery.error)}
+                      </p>
+                    ) : (eligibleQuery.data ?? []).length === 0 ? (
+                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                        No verified, active technicians found yet. Ask Admin to verify the technician account first.
+                      </p>
+                    ) : (
                     <div className="space-y-2">
                       {(eligibleQuery.data ?? []).map((t) => (
                         <div
                           key={t.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline p-3"
+                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${
+                            t.eligible ? 'border-hairline bg-white' : 'border-amber-200 bg-amber-50/40'
+                          }`}
                         >
-                          <div>
+                          <div className="space-y-0.5 min-w-0 flex-1">
                             <p className="text-sm font-semibold text-hearth">
                               {t.full_name} ({t.phone_number}) &bull; {t.years_experience}y exp &bull; Rating{' '}
                               {t.average_rating}
                             </p>
-                            <p className={`text-xs ${t.eligible ? 'text-emerald-700' : 'text-amber-700'}`}>
+                            {t.services && (
+                              <p className="text-xs text-slate-600">
+                                Services: {t.services.length > 0 ? t.services.join(', ') : 'None added yet'}
+                              </p>
+                            )}
+                            <p className={`text-xs ${t.eligible ? 'text-emerald-700' : 'text-amber-800'}`}>
                               {t.eligible
                                 ? `Eligible • ${t.active_job_count} active job(s) • Areas: ${
                                     t.service_areas.join(', ') || 'All'
                                   }`
-                                : `Ineligible: ${t.reasons.join(', ')}`}
+                                : `Ineligible: ${t.reasons.join(' • ')}`}
                             </p>
                           </div>
                           <button
@@ -901,6 +934,7 @@ export function SupportBookingDetailPage() {
                         </div>
                       ))}
                     </div>
+                    )}
                   </div>
                 )}
 
@@ -1481,6 +1515,25 @@ export function SupportBookingDetailPage() {
                         {b.payment_summary.transaction_reference && (
                           <p className="font-mono">Ref: {b.payment_summary.transaction_reference}</p>
                         )}
+                        {b.payment_summary.receipt_url && (
+                          <div className="pt-1">
+                            <a
+                              href={b.payment_summary.receipt_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-2 rounded-lg border border-hairline bg-white p-1.5 hover:border-primary"
+                            >
+                              <img
+                                src={b.payment_summary.receipt_url}
+                                alt="Payment receipt"
+                                className="h-12 w-12 rounded object-cover"
+                              />
+                              <span className="text-[11px] font-semibold text-primary pr-1 inline-flex items-center gap-1">
+                                View Payment Receipt <ExternalLink className="h-3 w-3" />
+                              </span>
+                            </a>
+                          </div>
+                        )}
                       </>
                     ) : (
                       <p className="text-slate-500">Customer has not completed payment yet.</p>
@@ -1522,57 +1575,118 @@ export function SupportBookingDetailPage() {
                       </div>
                     )}
 
-                    {/* Dev-only Demo Payment Recording */}
-                    {b.status === 'AWAITING_PAYMENT' && publicConfig?.demo_mode_enabled && (
-                      <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2">
-                        <p className="font-bold text-amber-900">
-                          Record Simulated Demo Payment (Dev Mode Only — No Real Money)
-                        </p>
-                        <div className="flex flex-wrap gap-2">
-                          <select
-                            value={demoPayChannel}
-                            onChange={(e) =>
-                              setDemoPayChannel(e.target.value as 'WHATSAPP' | 'PHONE' | 'IN_PERSON')
-                            }
-                            className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px]"
-                          >
-                            <option value="WHATSAPP">Via WhatsApp</option>
-                            <option value="PHONE">Via Phone</option>
-                            <option value="IN_PERSON">In Person</option>
-                          </select>
-                          <input
-                            type="text"
-                            placeholder="Optional payment note / reference"
-                            value={demoPayNote}
-                            onChange={(e) => setDemoPayNote(e.target.value)}
-                            className="flex-1 min-w-36 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px]"
-                          />
+                    {/* Confirm Received Payment (WhatsApp QR / Bank / eSewa / Khalti / Cash) */}
+                    {b.status === 'AWAITING_PAYMENT' && (
+                      <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3 space-y-2.5">
+                        <div>
+                          <p className="font-bold text-emerald-900">
+                            Confirm Received Payment (WhatsApp QR / Bank / eSewa / Khalti)
+                          </p>
+                          <p className="text-[11px] text-emerald-800/90 mt-0.5">
+                            After verifying the customer&apos;s payment, record the transaction below to mark this
+                            booking <strong>COMPLETED</strong> and notify both Customer and Technician.
+                          </p>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <label className="space-y-1 text-[11px] font-semibold text-emerald-900">
+                            <span>Payment Method</span>
+                            <select
+                              value={manualPayMethod}
+                              onChange={(e) =>
+                                setManualPayMethod(
+                                  e.target.value as 'ESEWA' | 'KHALTI' | 'BANK_TRANSFER' | 'CASH',
+                                )
+                              }
+                              className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-normal text-hearth"
+                            >
+                              <option value="BANK_TRANSFER">Bank Transfer / QR</option>
+                              <option value="ESEWA">eSewa</option>
+                              <option value="KHALTI">Khalti</option>
+                              <option value="CASH">Cash</option>
+                            </select>
+                          </label>
+                          <label className="space-y-1 text-[11px] font-semibold text-emerald-900">
+                            <span>Received Via</span>
+                            <select
+                              value={manualPayChannel}
+                              onChange={(e) =>
+                                setManualPayChannel(e.target.value as 'WHATSAPP' | 'PHONE' | 'IN_PERSON')
+                              }
+                              className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-normal text-hearth"
+                            >
+                              <option value="WHATSAPP">WhatsApp QR / Screenshot</option>
+                              <option value="PHONE">Phone Confirmation</option>
+                              <option value="IN_PERSON">In Person</option>
+                            </select>
+                          </label>
+                        </div>
+                        <input
+                          type="text"
+                          placeholder="Transaction Reference / UTR / Txn ID (optional)"
+                          value={manualPayRef}
+                          onChange={(e) => setManualPayRef(e.target.value)}
+                          className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Payment note (optional)"
+                          value={manualPayNote}
+                          onChange={(e) => setManualPayNote(e.target.value)}
+                          className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-emerald-400 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer">
+                            <Upload className="h-3.5 w-3.5" />
+                            <span>{manualPayFile ? manualPayFile.name : 'Upload Transaction Receipt (Optional)'}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={(e) => setManualPayFile(e.target.files?.[0] ?? null)}
+                            />
+                          </label>
+                          {manualPayFile && (
+                            <button
+                              type="button"
+                              onClick={() => setManualPayFile(null)}
+                              className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          )}
                         </div>
                         <button
                           type="button"
                           disabled={runAction.isPending}
                           onClick={() =>
                             askConfirm({
-                              title: 'Record Simulated Demo Payment?',
-                              message: `This marks Booking ${shortRef(b.id)} as PAID (is_demo=True, NPR ${b.final_price || '0.00'}), creates the technician earning (5% commission deducted), and moves the booking to COMPLETED. No real money is transferred.`,
-                              confirmLabel: 'Confirm Demo Payment',
+                              title: 'Confirm Customer Payment?',
+                              message: `Mark Booking ${shortRef(b.id)} as PAID (NPR ${b.final_price || '0.00'} via ${manualPayMethod.replace('_', ' ')}${manualPayRef.trim() ? `, Ref: ${manualPayRef.trim()}` : ''}), record the technician earning (5% commission deducted), move the booking to COMPLETED, and send payment-completed updates to both Customer and Technician.`,
+                              confirmLabel: 'Confirm Payment & Complete',
                               onConfirm: () => {
                                 setConfirmState(null);
                                 doAction(
-                                  () =>
-                                    adminApi.recordDemoPayment(b.id, {
-                                      payment_method: 'DEMO',
-                                      channel: demoPayChannel,
-                                      notes: demoPayNote.trim(),
-                                    }),
-                                  'Recorded simulated DEMO payment and completed booking.',
+                                  async () => {
+                                    await adminApi.confirmManualPayment(b.id, {
+                                      payment_method: manualPayMethod,
+                                      channel: manualPayChannel,
+                                      transaction_reference: manualPayRef.trim(),
+                                      notes: manualPayNote.trim(),
+                                      receipt_image: manualPayFile,
+                                      idempotency_key: `manual-${b.id}-${Date.now()}`,
+                                    });
+                                    setManualPayRef('');
+                                    setManualPayNote('');
+                                    setManualPayFile(null);
+                                  },
+                                  'Payment confirmed! Booking completed and notifications sent to both Customer and Technician.',
                                 );
                               },
                             })
                           }
-                          className="inline-flex items-center gap-1 rounded-xl bg-amber-600 hover:bg-amber-700 px-3 py-1.5 text-[11px] font-semibold text-white cursor-pointer"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Record Demo Payment & Complete
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Payment &amp; Complete Booking
                         </button>
                       </div>
                     )}

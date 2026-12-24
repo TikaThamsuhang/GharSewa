@@ -165,6 +165,7 @@ export interface CustomerBooking {
     status: string;
     transaction_reference: string;
     is_demo: boolean;
+    receipt_url?: string | null;
     paid_at: string | null;
   } | null;
   created_at: string;

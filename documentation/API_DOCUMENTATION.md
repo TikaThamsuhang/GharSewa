@@ -116,7 +116,7 @@ All REST responses follow a consistent JSON envelope (`common/exceptions.py`, `c
 | POST | `/bookings/{id}/claim/` | Claim, takeover (`takeover: true`), or release (`release: true`) booking ownership | Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/support-note/` | Record structured WhatsApp / Phone / Internal communication log | Support / Admin | ✅ Implemented |
 | PATCH | `/bookings/{id}/support-edit/` | Update problem details, landmark, notes, urgency, or inspection fee | Support / Admin | ✅ Implemented |
-| GET | `/bookings/{id}/eligible-technicians/` | List verified, service-matched, schedule-available technicians for booking | Support / Admin | ✅ Implemented |
+| GET | `/bookings/{id}/eligible-technicians/` | List verified technicians (`include_unmatched=True`), sorted by eligibility/service/category/workload/rating with mismatch `reasons`, `services`, `is_available`, `matches_service` | Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/assign-technician/` | Assign or replace technician (`TECHNICIAN_ASSIGNED`) | Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/accept/` | Accept job (assigned Technician or Support recording phone acceptance) | Technician / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/reject/` | Decline job with reason (`REJECTED` in `DIRECT` / `TECHNICIAN_DECLINED` in `MANAGED`) | Technician / Support / Admin | ✅ Implemented |
@@ -127,8 +127,8 @@ All REST responses follow a consistent JSON envelope (`common/exceptions.py`, `c
 | POST | `/bookings/{id}/resume/` | Resume booking from `ON_HOLD` | Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/direct-agreement/propose/` | Propose agreed price after inspection | Technician / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/direct-agreement/approve/` | Approve proposed agreed price | Customer | ✅ Implemented |
-| POST | `/bookings/{id}/start-work/` | Start work (`CONFIRMED`/`WORK_REJECTED -> IN_PROGRESS`; Support records `decision_maker=technician` in `MANAGED`) | Technician / Support / Admin | ✅ Implemented |
-| POST | `/bookings/{id}/complete-work/` | Submit completed work & photos (`AFTER_PHOTO` required; Support records `decision_maker=technician` in `MANAGED`) | Technician / Support / Admin | ✅ Implemented |
+| POST | `/bookings/{id}/start/` | Start work (`CONFIRMED`/`WORK_REJECTED -> IN_PROGRESS`; Support records `decision_maker=technician` in `MANAGED`) | Technician / Support / Admin | ✅ Implemented |
+| POST | `/bookings/{id}/complete/` | Submit completed work & photos (`AFTER_PHOTO` required; Support records `decision_maker=technician` in `MANAGED`) | Technician / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/confirm-completion/` | Confirm work -> `AWAITING_PAYMENT` (Customer or Support recording customer decision) | Customer / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/cancel/` | Cancel booking with reason | Participant / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/dispute/` | Escalate booking to `DISPUTED` | Participant / Support | ✅ Implemented |
@@ -153,7 +153,8 @@ All REST responses follow a consistent JSON envelope (`common/exceptions.py`, `c
 | GET | `/payments/config/` | Check `demo_mode_enabled` & selectable methods (`DEMO`, `ESEWA`, `KHALTI`, `BANK_TRANSFER` in dev) | Authenticated | ✅ Implemented |
 | POST | `/bookings/{booking_id}/payment/initiate/` | Initiate server payment session (returns HMAC demo reference in dev) | Customer | 🧪 Dev Demo Mode |
 | POST | `/bookings/{booking_id}/payment/verify/` | Verify payment server-side (`PAID`/`FAILED`/`CANCELLED`), complete booking & record 95% tech earning | Customer | 🧪 Dev Demo Mode |
-| POST | `/bookings/{booking_id}/payment/record-demo/` | Support/Admin records simulated Demo payment (`is_demo=True`, 503 if `ENABLE_DEMO_PAYMENTS=False`) -> `COMPLETED` + 5% earning | Support / Admin | 🧪 Dev Demo Mode |
+| POST | `/bookings/{booking_id}/payment/confirm-manual/` | Support/Admin confirms received offline/QR payment (`ESEWA`/`KHALTI`/`BANK_TRANSFER`/`CASH`, `is_demo=False`, optional `receipt_image` max 5 MB & `transaction_reference`) -> `COMPLETED` + 5% earning + notifications to Customer & Technician | Support / Admin | ✅ Implemented |
+| POST | `/bookings/{booking_id}/payment/record-demo/` | Legacy backend dev-only simulated Demo payment (`is_demo=True`, 503 if `ENABLE_DEMO_PAYMENTS=False`); Support Portal UI uses `confirm-manual/` only | Support / Admin | 🧪 Dev Demo Mode |
 | GET | `/bookings/{booking_id}/payment/` | View booking payment receipt/status | Participant / Support / Admin | ✅ Implemented |
 | POST | `/bookings/{booking_id}/payment/confirm-cash/` | Idempotent cash confirmation (Support/Admin) | Support / Admin | ✅ Implemented |
 | POST | `/bookings/{booking_id}/payment/refund/` | Record full or partial payment refund with Admin audit log | Admin | ✅ Implemented |

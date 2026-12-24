@@ -759,7 +759,7 @@ export function MyBookingsDrawer({
                     <p className="text-xs font-bold text-hearth">Approved Price: NPR {b.final_price}</p>
                   )}
 
-                  {isManaged && b.status === 'AWAITING_PAYMENT' && (config?.payment_instructions || config?.payment_qr_url) && (
+                  {isManaged && (b.status === 'AWAITING_PAYMENT' || b.status === 'CONFIRMED') && (config?.payment_instructions || config?.payment_qr_url) && (
                     <div className="rounded-sm border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-2">
                       <p className="font-bold text-amber-900">Payment Instructions</p>
                       <div className="flex flex-col sm:flex-row gap-3 items-start">
@@ -806,13 +806,13 @@ export function MyBookingsDrawer({
                       </button>
                     )}
 
-                    {!isManaged && b.status === 'AWAITING_PAYMENT' && (
+                    {b.status === 'AWAITING_PAYMENT' && (
                       <button
                         type="button"
                         onClick={() => setDemoBookingId(b.id)}
                         className="inline-flex items-center gap-1 rounded-sm bg-hearth px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
                       >
-                        <CreditCard className="h-3.5 w-3.5" /> Pay Now (Demo)
+                        <CreditCard className="h-3.5 w-3.5" /> Pay Now (eSewa / Khalti / Bank)
                       </button>
                     )}
 
@@ -841,10 +841,24 @@ export function MyBookingsDrawer({
                         </div>
                       )}
                       {b.payment_summary?.status === 'PAID' && (
-                        <div className="rounded-sm bg-emerald-50 border border-emerald-200 p-2 text-emerald-800">
-                          Paid NPR {b.payment_summary.amount} via {b.payment_summary.payment_method} (
-                          {b.payment_summary.is_demo ? 'DEMO • ' : ''}
-                          {b.payment_summary.transaction_reference})
+                        <div className="rounded-sm bg-emerald-50 border border-emerald-200 p-2 text-emerald-800 space-y-1.5">
+                          <p>
+                            Paid NPR {b.payment_summary.amount} via {b.payment_summary.payment_method}
+                            {b.payment_summary.is_demo ? ' (DEMO)' : ''}
+                            {b.payment_summary.transaction_reference
+                              ? ` • Ref: ${b.payment_summary.transaction_reference}`
+                              : ''}
+                          </p>
+                          {b.payment_summary.receipt_url && (
+                            <a
+                              href={b.payment_summary.receipt_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold underline text-emerald-900"
+                            >
+                              View Payment Receipt
+                            </a>
+                          )}
                         </div>
                       )}
                       {(customerPhotos.length > 0 || beforePhotos.length > 0 || afterPhotos.length > 0) && (

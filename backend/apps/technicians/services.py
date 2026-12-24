@@ -224,6 +224,24 @@ def upsert_working_schedule(
     return schedule
 
 
+def _matches_service_area(
+    area: TechnicianServiceArea,
+    *,
+    city: str | None,
+    district: str | None,
+    ward_number: int | None,
+) -> bool:
+    if not area.is_active:
+        return False
+    if city and area.city.strip().lower() != city.strip().lower():
+        return False
+    if district and area.district.strip().lower() != district.strip().lower():
+        return False
+    if ward_number is not None and area.ward_number is not None and area.ward_number != ward_number:
+        return False
+    return True
+
+
 def find_eligible_technicians_for_service(
     *,
     service,
@@ -231,6 +249,7 @@ def find_eligible_technicians_for_service(
     district: str | None = None,
     ward_number: int | None = None,
     target_dt=None,
+    include_unmatched: bool = False,
 ) -> list[dict]:
     """
     Evaluate real technician eligibility using:
@@ -240,31 +259,49 @@ def find_eligible_technicians_for_service(
     4) Manual availability toggle + working schedule for the target weekday/time
     5) Unavailable periods (leave/blocks)
     6) Overlapping active bookings within +/- 2 hours of target_dt
+
+    When `include_unmatched=True`, all verified active technicians are returned
+    with `eligible=False` and explicit mismatch reasons (used by Support Portal
+    so newly approved technicians are never silently hidden).
     """
     from apps.bookings.models import Booking, BookingStatus
 
     qs = (
         TechnicianProfile.objects.select_related("user")
-        .prefetch_related("services", "service_areas", "working_schedules", "unavailable_periods")
+        .prefetch_related(
+            "services__service__category",
+            "service_areas",
+            "working_schedules",
+            "unavailable_periods",
+        )
         .filter(
             verification_status=TechnicianVerificationStatus.VERIFIED,
             user__is_active=True,
+        )
+    )
+
+    if not include_unmatched:
+        qs = qs.filter(
             is_available=True,
             services__service=service,
             services__is_active=True,
         )
-        .distinct()
-    )
-
-    if city:
-        qs = qs.filter(service_areas__city__iexact=city.strip(), service_areas__is_active=True)
-    if district:
-        qs = qs.filter(service_areas__district__iexact=district.strip(), service_areas__is_active=True)
-    if ward_number is not None:
-        qs = qs.filter(
-            Q(service_areas__ward_number=ward_number) | Q(service_areas__ward_number__isnull=True),
-            service_areas__is_active=True,
-        )
+        area_filters = Q()
+        has_area_filter = False
+        if city:
+            area_filters &= Q(service_areas__city__iexact=city.strip())
+            has_area_filter = True
+        if district:
+            area_filters &= Q(service_areas__district__iexact=district.strip())
+            has_area_filter = True
+        if ward_number is not None:
+            area_filters &= (
+                Q(service_areas__ward_number=ward_number)
+                | Q(service_areas__ward_number__isnull=True)
+            )
+            has_area_filter = True
+        if has_area_filter:
+            qs = qs.filter(area_filters & Q(service_areas__is_active=True))
 
     local_dt = timezone.localtime(target_dt) if target_dt else None
     weekday = local_dt.weekday() if local_dt else None
@@ -282,10 +319,49 @@ def find_eligible_technicians_for_service(
         BookingStatus.IN_PROGRESS,
     }
 
+    has_area_query = bool(city or district or ward_number is not None)
+    location_parts = [p for p in (city, district) if p]
+    if ward_number is not None:
+        location_parts.append(f"Ward {ward_number}")
+    location_label = ", ".join(location_parts)
+
     candidates = list(qs.distinct())
     results = []
     for tech in candidates:
         reasons = []
+        active_services = [s for s in tech.services.all() if s.is_active]
+        active_service_names = [s.service.name for s in active_services]
+        matches_service = any(s.service_id == service.id for s in active_services)
+        matches_category = any(
+            s.service.category_id == service.category_id for s in active_services
+        )
+        active_areas = [a for a in tech.service_areas.all() if a.is_active]
+        matches_area = (
+            any(
+                _matches_service_area(
+                    a, city=city, district=district, ward_number=ward_number
+                )
+                for a in active_areas
+            )
+            if has_area_query
+            else True
+        )
+
+        if include_unmatched:
+            if not tech.is_available:
+                reasons.append("Currently marked unavailable")
+            if not matches_service:
+                if active_service_names:
+                    reasons.append(
+                        f"Does not offer {service.name} (offers: {', '.join(active_service_names)})"
+                    )
+                else:
+                    reasons.append(f"No services configured (needs {service.name})")
+            if has_area_query and not matches_area:
+                if not active_areas:
+                    reasons.append("No active service area configured")
+                else:
+                    reasons.append(f"Does not cover {location_label}")
 
         # Schedule check when a target date/time is given
         if local_dt is not None:
@@ -334,9 +410,23 @@ def find_eligible_technicians_for_service(
                 "eligible": len(reasons) == 0,
                 "reasons": reasons,
                 "active_job_count": active_job_count,
+                "services": active_service_names,
+                "is_available": tech.is_available,
+                "matches_service": matches_service,
+                "matches_category": matches_category,
             }
         )
 
+    results.sort(
+        key=lambda item: (
+            not item["eligible"],
+            not item["matches_service"],
+            not item["matches_category"],
+            item["active_job_count"],
+            -item["technician"].average_rating,
+            item["technician"].user.full_name.lower(),
+        )
+    )
     return results
 
 

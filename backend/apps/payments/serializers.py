@@ -56,6 +56,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     service_name = serializers.CharField(source="booking.service.name", read_only=True)
     attempts = PaymentAttemptSerializer(many=True, read_only=True)
     refunds = PaymentRefundSerializer(many=True, read_only=True)
+    receipt_url = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
@@ -71,6 +72,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             "transaction_reference",
             "failure_reason",
             "notes",
+            "receipt_url",
             "paid_at",
             "attempts",
             "refunds",
@@ -78,6 +80,13 @@ class PaymentSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = fields
+
+    def get_receipt_url(self, obj) -> str | None:
+        if not obj.receipt_image:
+            return None
+        request = self.context.get("request")
+        url = obj.receipt_image.url
+        return request.build_absolute_uri(url) if request else url
 
 
 class TechnicianPayoutMethodSerializer(serializers.ModelSerializer):
@@ -261,3 +270,50 @@ class ConfirmCashPaymentSerializer(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True, default="")
     transaction_reference = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
     idempotency_key = serializers.CharField(max_length=120, required=False, allow_blank=True, allow_null=True, default=None)
+
+
+MANUAL_PAYMENT_METHOD_CHOICES = (
+    (PaymentMethod.ESEWA, PaymentMethod.ESEWA.label),
+    (PaymentMethod.KHALTI, PaymentMethod.KHALTI.label),
+    (PaymentMethod.BANK_TRANSFER, PaymentMethod.BANK_TRANSFER.label),
+    (PaymentMethod.CASH, PaymentMethod.CASH.label),
+)
+
+MANUAL_PAYMENT_CHANNEL_CHOICES = (
+    ("WHATSAPP", "WhatsApp"),
+    ("PHONE", "Phone"),
+    ("IN_PERSON", "In Person"),
+    ("APP", "App"),
+    ("INTERNAL", "Internal"),
+)
+
+
+class ConfirmManualPaymentSerializer(serializers.Serializer):
+    payment_method = serializers.ChoiceField(
+        choices=MANUAL_PAYMENT_METHOD_CHOICES,
+        default=PaymentMethod.BANK_TRANSFER,
+    )
+    channel = serializers.ChoiceField(
+        choices=MANUAL_PAYMENT_CHANNEL_CHOICES,
+        default="WHATSAPP",
+    )
+    transaction_reference = serializers.CharField(
+        max_length=120,
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+    receipt_image = serializers.ImageField(required=False, allow_null=True, default=None)
+    idempotency_key = serializers.CharField(
+        max_length=120,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default=None,
+    )
+
+    def validate_receipt_image(self, file_obj):
+        if file_obj and file_obj.size > 5 * 1024 * 1024:
+            raise serializers.ValidationError("Receipt image size must not exceed 5 MB.")
+        return file_obj

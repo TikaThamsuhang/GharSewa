@@ -223,11 +223,11 @@ export const adminApi = {
     return resp.data.data as Booking;
   },
   startWork: async (id: string, note = '', channel = 'WHATSAPP') => {
-    const resp = await apiClient.post(`/bookings/${id}/start-work/`, { note, channel });
+    const resp = await apiClient.post(`/bookings/${id}/start/`, { note, channel });
     return resp.data.data as Booking;
   },
   completeWork: async (id: string, note = '', channel = 'WHATSAPP') => {
-    const resp = await apiClient.post(`/bookings/${id}/complete-work/`, { note, channel });
+    const resp = await apiClient.post(`/bookings/${id}/complete/`, { note, channel });
     return resp.data.data as Booking;
   },
   uploadBookingAttachment: async (
@@ -247,15 +247,33 @@ export const adminApi = {
     const resp = await apiClient.post(`/bookings/${bookingId}/attachments/`, fd);
     return resp.data.data;
   },
-  recordDemoPayment: async (
+  confirmManualPayment: async (
     bookingId: string,
-    payload: { payment_method?: string; channel?: string; notes?: string } = {},
+    payload: {
+      payment_method: 'ESEWA' | 'KHALTI' | 'BANK_TRANSFER' | 'CASH';
+      channel: 'WHATSAPP' | 'PHONE' | 'IN_PERSON' | 'APP' | 'INTERNAL';
+      transaction_reference?: string;
+      notes?: string;
+      receipt_image?: File | null;
+      idempotency_key?: string;
+    },
   ) => {
-    const resp = await apiClient.post(`/bookings/${bookingId}/payment/record-demo/`, {
-      payment_method: payload.payment_method ?? 'DEMO',
-      channel: payload.channel ?? 'WHATSAPP',
-      notes: payload.notes ?? '',
-    });
+    const fd = new FormData();
+    fd.append('payment_method', payload.payment_method);
+    fd.append('channel', payload.channel);
+    if (payload.transaction_reference?.trim()) {
+      fd.append('transaction_reference', payload.transaction_reference.trim());
+    }
+    if (payload.notes?.trim()) {
+      fd.append('notes', payload.notes.trim());
+    }
+    if (payload.receipt_image) {
+      fd.append('receipt_image', payload.receipt_image);
+    }
+    if (payload.idempotency_key?.trim()) {
+      fd.append('idempotency_key', payload.idempotency_key.trim());
+    }
+    const resp = await apiClient.post(`/bookings/${bookingId}/payment/confirm-manual/`, fd);
     return resp.data.data;
   },
   rejectWork: async (id: string, reason: string) => {

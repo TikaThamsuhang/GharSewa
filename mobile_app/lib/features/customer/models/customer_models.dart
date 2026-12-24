@@ -542,6 +542,7 @@ class PaymentSummaryModel {
     this.transactionReference = '',
     this.isDemo = false,
     this.failureReason = '',
+    this.receiptUrl,
     this.paidAt,
   });
 
@@ -553,16 +554,20 @@ class PaymentSummaryModel {
   final String transactionReference;
   final bool isDemo;
   final String failureReason;
+  final String? receiptUrl;
   final String? paidAt;
 
-  String get methodLabel => switch (paymentMethod.toUpperCase()) {
-        'DEMO' => 'Demo Payment',
-        'ESEWA' => 'eSewa (Demo)',
-        'KHALTI' => 'Khalti (Demo)',
-        'BANK_TRANSFER' => 'Bank Transfer (Demo)',
-        'CASH' => 'Cash',
-        _ => paymentMethod,
-      };
+  String get methodLabel {
+    final suffix = isDemo ? ' (Demo)' : '';
+    return switch (paymentMethod.toUpperCase()) {
+      'DEMO' => 'Demo Payment',
+      'ESEWA' => 'eSewa$suffix',
+      'KHALTI' => 'Khalti$suffix',
+      'BANK_TRANSFER' => 'Bank Transfer$suffix',
+      'CASH' => 'Cash',
+      _ => paymentMethod,
+    };
+  }
 
   factory PaymentSummaryModel.fromJson(Map<String, dynamic> json) {
     return PaymentSummaryModel(
@@ -574,6 +579,7 @@ class PaymentSummaryModel {
       transactionReference: (json['transaction_reference'] ?? '').toString(),
       isDemo: json['is_demo'] == true,
       failureReason: (json['failure_reason'] ?? '').toString(),
+      receiptUrl: json['receipt_url']?.toString(),
       paidAt: json['paid_at']?.toString(),
     );
   }

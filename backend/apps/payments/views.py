@@ -3,6 +3,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -19,6 +20,7 @@ from . import services
 from .models import Payment, TechnicianEarning, TechnicianPayout, TechnicianPayoutMethod
 from .serializers import (
     ConfirmCashPaymentSerializer,
+    ConfirmManualPaymentSerializer,
     GenerateWeeklyPayoutSerializer,
     InitiateOnlinePaymentSerializer,
     MarkPayoutFailedSerializer,
@@ -85,7 +87,7 @@ class BookingPaymentDetailView(APIView):
                 message="No payment record exists for this booking yet.",
                 status_code=status.HTTP_404_NOT_FOUND,
             )
-        return success_response(data=PaymentSerializer(payment).data)
+        return success_response(data=PaymentSerializer(payment, context={"request": request}).data)
 
 
 class InitiateOnlinePaymentView(APIView):
@@ -104,7 +106,7 @@ class InitiateOnlinePaymentView(APIView):
             customer_user=request.user,
             **serializer.validated_data,
         )
-        return success_response(data=PaymentSerializer(payment).data)
+        return success_response(data=PaymentSerializer(payment, context={"request": request}).data)
 
 
 class VerifyOnlinePaymentView(APIView):
@@ -129,7 +131,7 @@ class VerifyOnlinePaymentView(APIView):
         ).data
         return success_response(
             data={
-                "payment": PaymentSerializer(payment).data,
+                "payment": PaymentSerializer(payment, context={"request": request}).data,
                 "booking": booking_data,
                 "newly_verified": newly_verified,
             },
@@ -159,7 +161,40 @@ class SupportRecordDemoPaymentView(APIView):
         ).data
         return success_response(
             data={
-                "payment": PaymentSerializer(payment).data,
+                "payment": PaymentSerializer(payment, context={"request": request}).data,
+                "booking": booking_data,
+            },
+        )
+
+
+class SupportConfirmManualPaymentView(APIView):
+    """Support/Admin endpoint to confirm a real offline/WhatsApp QR payment with optional receipt screenshot."""
+
+    permission_classes = [IsSupportOrAdmin]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    @extend_schema(request=ConfirmManualPaymentSerializer, responses={200: OpenApiTypes.OBJECT}, tags=["Payments"])
+    def post(self, request, booking_id):
+        booking = get_object_or_404(Booking, pk=booking_id)
+        serializer = ConfirmManualPaymentSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        payment, updated_booking = services.confirm_manual_payment(
+            booking=booking,
+            support_user=request.user,
+            payment_method=serializer.validated_data["payment_method"],
+            channel=serializer.validated_data["channel"],
+            transaction_reference=serializer.validated_data.get("transaction_reference", ""),
+            notes=serializer.validated_data.get("notes", ""),
+            receipt_image=serializer.validated_data.get("receipt_image"),
+            idempotency_key=serializer.validated_data.get("idempotency_key"),
+        )
+        booking_data = BookingSerializer(
+            _get_booking_or_404(updated_booking.pk),
+            context={"request": request},
+        ).data
+        return success_response(
+            data={
+                "payment": PaymentSerializer(payment, context={"request": request}).data,
                 "booking": booking_data,
             },
         )
@@ -182,7 +217,7 @@ class ConfirmCashPaymentView(APIView):
             **serializer.validated_data,
         )
         return success_response(
-            data=PaymentSerializer(payment).data,
+            data=PaymentSerializer(payment, context={"request": request}).data,
             status_code=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
         )
 
