@@ -475,22 +475,29 @@ def support_create_booking(*, support_user, data: dict) -> Booking:
                 message="Provide either customer_id or customer_phone.",
                 field="customer_phone",
             )
-        customer, created = User.objects.get_or_create(
-            phone_number=phone,
-            defaults={
-                "first_name": (data.get("customer_first_name") or "").strip() or "Customer",
-                "last_name": (data.get("customer_last_name") or "").strip(),
-                "role": UserRole.CUSTOMER,
-                "phone_verified": True,
-                "is_active": True,
-            },
-        )
-        if not created and customer.role != UserRole.CUSTOMER:
+        customer = User.objects.filter(phone_number=phone).first()
+        if customer is None:
+            raise ServiceError(
+                code="CUSTOMER_NOT_REGISTERED",
+                message=(
+                    "No registered customer account found for this phone number. "
+                    "Please ask the customer to register in GHARSEWA first."
+                ),
+                field="customer_phone",
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+        if customer.role != UserRole.CUSTOMER:
             raise ServiceError(
                 code="INVALID_CUSTOMER_ACCOUNT",
                 message="That phone number belongs to a non-customer account.",
                 field="customer_phone",
             )
+    if not customer.is_active:
+        raise ServiceError(
+            code="CUSTOMER_ACCOUNT_INACTIVE",
+            message="This customer account is currently inactive or suspended.",
+            field="customer_phone",
+        )
 
     address = data.get("address")
     if address is None:

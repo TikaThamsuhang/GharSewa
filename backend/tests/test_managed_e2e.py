@@ -399,8 +399,48 @@ class ManagedServicesEndToEndTests(APITestCase):
         self.assertEqual(fin["payouts"]["paid_npr"], "1900.00")
 
     def test_support_manual_booking_reassignment_revocation_inspection_hold_refund(self):
-        # 1. Support creates a Phone/WhatsApp Inspection-First booking with disclosed inspection fee
+        # Unregistered phone numbers must be rejected and must not auto-create accounts
         self.client.force_authenticate(user=self.support)
+        unreg = self.client.post(
+            reverse("bookings:booking-support-create"),
+            {
+                "customer_phone": "9841000855",
+                "customer_first_name": "Bimala",
+                "service_id": str(self.service.id),
+                "street_address": "New Road Ghorahi",
+                "ward_number": 14,
+                "source_channel": "WHATSAPP",
+            },
+            format="json",
+        )
+        self.assertEqual(unreg.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(unreg.json()["error"]["code"], "CUSTOMER_NOT_REGISTERED")
+        self.assertFalse(User.objects.filter(phone_number="+9779841000855").exists())
+
+        # Non-customer phone numbers (e.g. technician) must also be rejected
+        non_cust = self.client.post(
+            reverse("bookings:booking-support-create"),
+            {
+                "customer_phone": self.tech_a_user.phone_number,
+                "service_id": str(self.service.id),
+                "street_address": "New Road Ghorahi",
+                "source_channel": "WHATSAPP",
+            },
+            format="json",
+        )
+        self.assertEqual(non_cust.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(non_cust.json()["error"]["code"], "INVALID_CUSTOMER_ACCOUNT")
+
+        # Register the customer first, then Support creates the Phone/WhatsApp booking
+        User.objects.create_user(
+            phone_number="9841000855",
+            password="StrongPassword123!",
+            first_name="Bimala",
+            role=UserRole.CUSTOMER,
+            phone_verified=True,
+        )
+
+        # 1. Support creates a Phone/WhatsApp Inspection-First booking with disclosed inspection fee
         sup_create = self.client.post(
             reverse("bookings:booking-support-create"),
             {
@@ -569,7 +609,14 @@ class ManagedServicesEndToEndTests(APITestCase):
             phone_verified=True,
         )
 
-        # Support 1 creates a SUPPORT_CREATED booking & owns it
+        # Register customer first, then Support 1 creates a SUPPORT_CREATED booking & owns it
+        User.objects.create_user(
+            phone_number="9841000866",
+            password="StrongPassword123!",
+            first_name="Bimal",
+            role=UserRole.CUSTOMER,
+            phone_verified=True,
+        )
         self.client.force_authenticate(user=self.support)
         created = self.client.post(
             reverse("bookings:booking-support-create"),

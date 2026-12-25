@@ -334,8 +334,8 @@ export function SupportQueuePage() {
     e.preventDefault();
     setFormError(null);
     const chosenServiceId = serviceId || services[0]?.id;
-    if (!customerPhone.trim() || !firstName.trim() || !chosenServiceId || !streetAddress.trim()) {
-      setFormError('Please fill in Customer Phone, First Name, Service, and Street Address.');
+    if (!customerPhone.trim() || !chosenServiceId || !streetAddress.trim()) {
+      setFormError('Please fill in Registered Customer Phone, Service, and Street Address.');
       return;
     }
     createMutation.mutate({
@@ -810,9 +810,14 @@ export function SupportQueuePage() {
 
           {/* Group 1: Customer & Channel */}
           <div className="rounded-xl border border-hairline bg-surface-soft/50 p-3.5 space-y-3">
-            <p className="text-xs font-bold uppercase tracking-wider text-hearth">
-              1. Customer Details
-            </p>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-hearth">
+                1. Registered Customer
+              </p>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Enter the phone number of an existing registered customer account.
+              </p>
+            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -846,10 +851,9 @@ export function SupportQueuePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">
-                  First Name *
+                  First Name (Optional)
                 </label>
                 <input
-                  required
                   placeholder="e.g. Sita"
                   value={firstName}
                   onChange={(e) => setFirstName(e.target.value)}

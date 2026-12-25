@@ -112,7 +112,7 @@ All REST responses follow a consistent JSON envelope (`common/exceptions.py`, `c
 | GET | `/bookings/{id}/` | Get booking detail (anonymized tech identity for Customer in `MANAGED`) | Participant / Support / Admin | ✅ Implemented |
 | GET | `/bookings/{id}/history/` | Get immutable booking activity & WhatsApp/Phone communication timeline | Participant / Support / Admin | ✅ Implemented |
 | GET | `/bookings/support-dashboard/` | Status queue counts (`requested`, `my_assigned`, `unassigned_support`, `open_complaints`, etc.) | Support / Admin | ✅ Implemented |
-| POST | `/bookings/support-create/` | Create booking on behalf of Customer (`PHONE`/`WHATSAPP`/`SUPPORT_CREATED`) | Support / Admin | ✅ Implemented |
+| POST | `/bookings/support-create/` | Create booking on behalf of an **already-registered** active `CUSTOMER` (`PHONE`/`WHATSAPP`/`SUPPORT_CREATED`); rejects unregistered numbers with `400 CUSTOMER_NOT_REGISTERED` | Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/claim/` | Claim, takeover (`takeover: true`), or release (`release: true`) booking ownership | Support / Admin | ✅ Implemented |
 | POST | `/bookings/{id}/support-note/` | Record structured WhatsApp / Phone / Internal communication log | Support / Admin | ✅ Implemented |
 | PATCH | `/bookings/{id}/support-edit/` | Update problem details, landmark, notes, urgency, or inspection fee | Support / Admin | ✅ Implemented |
