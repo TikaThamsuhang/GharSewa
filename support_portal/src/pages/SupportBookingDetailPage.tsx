@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   CreditCard,
   ExternalLink,
+  Info,
   MapPin,
   MessageCircle,
   PauseCircle,
@@ -24,9 +25,14 @@ import {
 import { adminApi } from '../api/adminApi';
 import { extractErrorMessage } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
-import { ConfirmModal, DataState, PageHeader, StatusBadge } from '../components/ui';
+import {
+  ConfirmModal,
+  DataState,
+  StatusBadge,
+  formatStatusLabel,
+} from '../components/ui';
 
-type WorkspaceTab = 'details' | 'assignment' | 'estimates' | 'work' | 'comms';
+type WorkspaceTab = 'overview' | 'technician' | 'estimate' | 'work' | 'history';
 
 interface ConfirmState {
   title: string;
@@ -46,15 +52,115 @@ function formatWhatsAppUrl(phone: string, prefill: string): string {
   return `https://wa.me/${full}?text=${encodeURIComponent(prefill)}`;
 }
 
+function getNextStepGuidance(
+  status: string,
+  bookingType: string,
+): { text: string; ctaLabel?: string; targetTab?: WorkspaceTab } {
+  switch (status) {
+    case 'REQUESTED':
+    case 'TECHNICIAN_DECLINED':
+      return {
+        text: 'Assign an eligible verified technician and confirm their availability by phone or WhatsApp.',
+        ctaLabel: 'Assign Technician',
+        targetTab: 'technician',
+      };
+    case 'TECHNICIAN_ASSIGNED':
+      return {
+        text: 'Waiting for the technician to confirm. Call or WhatsApp them and record Accept or Decline.',
+        ctaLabel: 'Record Response',
+        targetTab: 'technician',
+      };
+    case 'TECHNICIAN_ACCEPTED':
+      if (bookingType === 'INSPECTION_FIRST') {
+        return {
+          text: 'Schedule the on-site inspection visit with the customer and technician.',
+          ctaLabel: 'Schedule Inspection',
+          targetTab: 'technician',
+        };
+      }
+      return {
+        text: 'Create an itemised Price Estimate from the technician and send it to the customer.',
+        ctaLabel: 'Create Estimate',
+        targetTab: 'estimate',
+      };
+    case 'INSPECTION_SCHEDULED':
+      return {
+        text: 'Once the technician visits, mark the inspection completed and record their findings.',
+        ctaLabel: 'Update Inspection',
+        targetTab: 'technician',
+      };
+    case 'INSPECTION_COMPLETED':
+    case 'ESTIMATE_RECEIVED':
+    case 'ESTIMATE_REJECTED':
+    case 'QUOTATION_REJECTED':
+      return {
+        text: 'Prepare or send the Price Estimate for customer approval.',
+        ctaLabel: 'Go to Price Estimate',
+        targetTab: 'estimate',
+      };
+    case 'AWAITING_CUSTOMER_APPROVAL':
+    case 'QUOTATION_SENT':
+      return {
+        text: 'Follow up with the customer and record their approval or decline decision.',
+        ctaLabel: 'Record Decision',
+        targetTab: 'estimate',
+      };
+    case 'CONFIRMED':
+      return {
+        text: 'Confirm the visit appointment if needed, then record when the technician starts work.',
+        ctaLabel: 'Go to Work & Payment',
+        targetTab: 'work',
+      };
+    case 'IN_PROGRESS':
+    case 'WORK_REJECTED':
+      return {
+        text: 'When the job is finished, record work as completed (After Work photo is optional).',
+        ctaLabel: 'Complete Work',
+        targetTab: 'work',
+      };
+    case 'WORK_SUBMITTED':
+      return {
+        text: 'Check in with the customer and confirm work completion (or request rework if needed).',
+        ctaLabel: 'Review Work',
+        targetTab: 'work',
+      };
+    case 'AWAITING_PAYMENT':
+      return {
+        text: 'Share payment instructions/QR with the customer, then confirm payment once received.',
+        ctaLabel: 'Confirm Payment',
+        targetTab: 'work',
+      };
+    case 'ON_HOLD':
+      return {
+        text: 'This booking is currently on hold. Resume it from Work & Payment when ready.',
+        ctaLabel: 'Resume Booking',
+        targetTab: 'work',
+      };
+    case 'DISPUTED':
+      return {
+        text: 'Escalated dispute — awaiting Administrator review and resolution.',
+      };
+    case 'COMPLETED':
+      return {
+        text: 'This booking is completed and payment has been confirmed.',
+      };
+    default:
+      return {
+        text: 'Review booking details and history below.',
+      };
+  }
+}
+
 export function SupportBookingDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const bookingId = id ?? '';
 
-  const [tab, setTab] = useState<WorkspaceTab>('details');
+  const [tab, setTab] = useState<WorkspaceTab>('overview');
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const [historyFilter, setHistoryFilter] = useState<'ALL' | 'COMMS'>('ALL');
 
   // Edit details state
   const [editProblem, setEditProblem] = useState('');
@@ -85,7 +191,7 @@ export function SupportBookingDetailPage() {
   const [estTerms, setEstTerms] = useState('');
   const [estIsChangeOrder, setEstIsChangeOrder] = useState(false);
 
-  // Appointment & Hold / Complaint / Rework / Work & Attachment state
+  // Appointment / Hold / Complaint / Rework / Work / Payment state
   const [apptLocal, setApptLocal] = useState('');
   const [holdReason, setHoldReason] = useState('');
   const [reworkReason, setReworkReason] = useState('');
@@ -143,18 +249,6 @@ export function SupportBookingDetailPage() {
   });
   const publicConfig = publicConfigQuery.data;
 
-  const handleAttachmentUpload = (
-    file: File | null,
-    attachmentType: 'CUSTOMER_PHOTO' | 'BEFORE_PHOTO' | 'AFTER_PHOTO',
-    label: string,
-  ) => {
-    if (!file || !bookingId) return;
-    doAction(
-      () => adminApi.uploadBookingAttachment(bookingId, file, attachmentType, uploadChannel, `${label} via ${uploadChannel}`),
-      `Uploaded ${label} photo (source: ${uploadChannel}).`,
-    );
-  };
-
   const runAction = useMutation({
     mutationFn: async (fn: () => Promise<unknown>) => fn(),
     onSuccess: async () => {
@@ -183,9 +277,52 @@ export function SupportBookingDetailPage() {
 
   const askConfirm = (state: ConfirmState) => setConfirmState(state);
 
+  const handleAttachmentUpload = (
+    file: File | null,
+    attachmentType: 'CUSTOMER_PHOTO' | 'BEFORE_PHOTO' | 'AFTER_PHOTO',
+    label: string,
+  ) => {
+    if (!file || !bookingId) return;
+    doAction(
+      () =>
+        adminApi.uploadBookingAttachment(
+          bookingId,
+          file,
+          attachmentType,
+          uploadChannel,
+          `${label} via ${uploadChannel}`,
+        ),
+      `Uploaded ${label} (source: ${uploadChannel}).`,
+    );
+  };
+
+  const isTerminal = b ? ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(b.status) : false;
+  const canAssignTech = b
+    ? ['REQUESTED', 'TECHNICIAN_ASSIGNED', 'TECHNICIAN_ACCEPTED', 'TECHNICIAN_DECLINED'].includes(
+        b.status,
+      )
+    : false;
+  const canCreateChangeOrder = b
+    ? ['CONFIRMED', 'IN_PROGRESS', 'WORK_REJECTED'].includes(b.status)
+    : false;
+  const canCreateEstimate = b
+    ? [
+        'TECHNICIAN_ACCEPTED',
+        'INSPECTION_COMPLETED',
+        'ESTIMATE_RECEIVED',
+        'ESTIMATE_REJECTED',
+        'QUOTATION_REJECTED',
+        'AWAITING_CUSTOMER_APPROVAL',
+        'CONFIRMED',
+        'IN_PROGRESS',
+        'WORK_REJECTED',
+      ].includes(b.status)
+    : false;
+
   const estimateTotals = useMemo(() => {
     const itemsSum = estItems.reduce(
-      (sum, it) => sum + (it.name.trim() ? (Number(it.quantity) || 1) * (Number(it.unit_price) || 0) : 0),
+      (sum, it) =>
+        sum + (it.name.trim() ? (Number(it.quantity) || 1) * (Number(it.unit_price) || 0) : 0),
       0,
     );
     const labour = Number(estLabour) || 0;
@@ -217,7 +354,7 @@ export function SupportBookingDetailPage() {
     if (matTotal + (Number(estLabour) || 0) + (Number(estAdditional) || 0) <= 0) {
       setFeedback({
         kind: 'err',
-        text: 'Please add at least one item price or labour/additional charge greater than NPR 0.',
+        text: 'Add at least one item price, labour charge, or additional charge greater than NPR 0.',
       });
       return;
     }
@@ -235,7 +372,7 @@ export function SupportBookingDetailPage() {
           is_change_order: canCreateChangeOrder && estIsChangeOrder,
           valid_until: validUntil,
         }),
-      'Price Estimate saved as DRAFT. Review the version card and send to the customer when ready.',
+      'Price Estimate saved as Draft. Review and send it to the customer when ready.',
     );
   };
 
@@ -249,49 +386,33 @@ export function SupportBookingDetailPage() {
     setEstIsChangeOrder(false);
   };
 
-  const isTerminal = b ? ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(b.status) : false;
-  const canAssignTech = b
-    ? ['REQUESTED', 'TECHNICIAN_ASSIGNED', 'TECHNICIAN_ACCEPTED', 'TECHNICIAN_DECLINED'].includes(b.status)
-    : false;
-  const canCreateChangeOrder = b
-    ? ['CONFIRMED', 'IN_PROGRESS', 'WORK_REJECTED'].includes(b.status)
-    : false;
-  const canCreateEstimate = b
-    ? [
-        'TECHNICIAN_ACCEPTED',
-        'INSPECTION_COMPLETED',
-        'ESTIMATE_RECEIVED',
-        'ESTIMATE_REJECTED',
-        'QUOTATION_REJECTED',
-        'AWAITING_CUSTOMER_APPROVAL',
-        'CONFIRMED',
-        'IN_PROGRESS',
-        'WORK_REJECTED',
-      ].includes(b.status)
-    : false;
-
-  const commHistoryEntries = useMemo(
-    () =>
-      (historyQuery.data ?? []).filter(
-        (l) => l.action.includes('COMMUNICATION') || l.action.includes('SUPPORT_NOTE') || l.action.includes('APPROVAL'),
-      ),
-    [historyQuery.data],
-  );
+  const displayedLogs = useMemo(() => {
+    const all = historyQuery.data ?? [];
+    if (historyFilter === 'COMMS') {
+      return all.filter(
+        (l) =>
+          l.action.includes('COMMUNICATION') ||
+          l.action.includes('SUPPORT_NOTE') ||
+          l.action.includes('APPROVAL'),
+      );
+    }
+    return all;
+  }, [historyQuery.data, historyFilter]);
 
   const customerPhotos = (b?.attachments ?? []).filter((a) => a.attachment_type === 'CUSTOMER_PHOTO');
   const beforePhotos = (b?.attachments ?? []).filter((a) => a.attachment_type === 'BEFORE_PHOTO');
   const afterPhotos = (b?.attachments ?? []).filter((a) => a.attachment_type === 'AFTER_PHOTO');
 
+  const guidance = b ? getNextStepGuidance(b.status, b.booking_type) : null;
+
   return (
-    <div className="space-y-5">
-      <div>
-        <Link
-          to="/"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to Support Dashboard
-        </Link>
-      </div>
+    <div className="space-y-4">
+      <Link
+        to="/"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" /> Back to Bookings
+      </Link>
 
       <DataState
         isLoading={bookingQuery.isLoading}
@@ -301,110 +422,188 @@ export function SupportBookingDetailPage() {
       >
         {b && (
           <>
-            <PageHeader
-              title={`${b.service_name} (${shortRef(b.id)})`}
-              subtitle={`Channel: ${b.source_channel || 'APP'} • Type: ${
-                b.booking_type === 'INSPECTION_FIRST' ? 'Inspection First' : 'Price Estimate Required'
-              } • Urgency: ${b.urgency || 'NORMAL'} • Owner: ${b.assigned_support_name || 'Unclaimed'}`}
-              action={
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={b.status} />
-                  {b.assigned_support_id !== user?.id ? (
-                    <button
-                      type="button"
-                      disabled={runAction.isPending}
-                      onClick={() =>
-                        doAction(
-                          () => adminApi.supportClaimBooking(b.id, { takeover: true }),
-                          'Booking assigned to you.',
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-hearth hover:bg-primary px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
-                    >
-                      <UserCheck className="h-3.5 w-3.5" />
-                      {b.assigned_support_id ? 'Take Over Booking' : 'Claim Booking'}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={runAction.isPending}
-                      onClick={() =>
-                        doAction(
-                          () => adminApi.supportClaimBooking(b.id, { release: true }),
-                          'Released booking back to unclaimed queue.',
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-white px-3.5 py-2 text-xs font-semibold text-hearth hover:bg-surface-soft cursor-pointer"
-                    >
-                      Release Ownership
-                    </button>
-                  )}
+            {/* Persistent Booking Summary Strip */}
+            <div className="rounded-2xl border border-hairline bg-white p-5 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-mono text-xs font-bold text-primary">
+                      {shortRef(b.id)}
+                    </span>
+                    <StatusBadge status={b.status} />
+                    {b.urgency && b.urgency !== 'NORMAL' && (
+                      <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-inset ring-rose-200">
+                        {b.urgency}
+                      </span>
+                    )}
+                  </div>
+                  <h1 className="font-display text-xl sm:text-2xl font-bold text-hearth mt-1">
+                    {b.service_name}
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {b.booking_type === 'INSPECTION_FIRST'
+                      ? 'On-Site Inspection First'
+                      : 'Estimate First'}{' '}
+                    · Source: {b.source_channel || 'APP'} · Owner:{' '}
+                    <strong className="text-hearth">
+                      {b.assigned_support_name
+                        ? b.assigned_support_id === user?.id
+                          ? 'You'
+                          : b.assigned_support_name
+                        : 'Unclaimed'}
+                    </strong>
+                  </p>
                 </div>
-              }
-            />
 
-            {/* Quick Communication Bar (Customer & Technician) */}
-            <div className="rounded-2xl border border-hairline bg-white p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-500 mr-1">
-                  Quick Contact:
-                </span>
-                <a
-                  href={formatWhatsAppUrl(
-                    b.customer_phone,
-                    `Namaste ${b.customer_name}, GHARSEWA Support contacting you regarding Booking ${shortRef(b.id)} (${b.service_name}).`,
-                  )}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white"
-                >
-                  <MessageCircle className="h-3.5 w-3.5" /> WhatsApp Customer
-                </a>
-                <a
-                  href={`tel:${b.customer_phone}`}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-white hover:bg-surface-soft px-3 py-1.5 text-xs font-semibold text-hearth"
-                >
-                  <Phone className="h-3.5 w-3.5 text-primary" /> Call Customer
-                </a>
-                {b.technician_phone && (
-                  <>
-                    <span className="hidden sm:inline text-slate-300">|</span>
+                {b.assigned_support_id !== user?.id ? (
+                  <button
+                    type="button"
+                    disabled={runAction.isPending}
+                    onClick={() =>
+                      doAction(
+                        () => adminApi.supportClaimBooking(b.id, { takeover: true }),
+                        'Booking assigned to you.',
+                      )
+                    }
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-hearth hover:bg-primary px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    <UserCheck className="h-3.5 w-3.5" />
+                    {b.assigned_support_id ? 'Take Over' : 'Claim Booking'}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={runAction.isPending}
+                    onClick={() =>
+                      doAction(
+                        () => adminApi.supportClaimBooking(b.id, { release: true }),
+                        'Released booking back to unclaimed queue.',
+                      )
+                    }
+                    className="rounded-xl border border-hairline bg-white px-3.5 py-2 text-xs font-semibold text-hearth hover:bg-surface-soft cursor-pointer"
+                  >
+                    Release
+                  </button>
+                )}
+              </div>
+
+              {/* Compact 3-column People & Price Context */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 border-t border-hairline pt-3.5 text-xs">
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-surface-soft/60 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Customer
+                    </p>
+                    <p className="font-semibold text-hearth truncate">{b.customer_name}</p>
+                    <p className="text-slate-500 tabular-nums">{b.customer_phone}</p>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <a
+                      href={`tel:${b.customer_phone}`}
+                      title="Call Customer"
+                      aria-label="Call Customer"
+                      className="rounded-lg border border-hairline bg-white p-1.5 text-hearth hover:bg-surface-soft"
+                    >
+                      <Phone className="h-3.5 w-3.5 text-primary" />
+                    </a>
                     <a
                       href={formatWhatsAppUrl(
-                        b.technician_phone,
-                        `Namaste ${b.technician_name}, GHARSEWA Support regarding assigned Booking ${shortRef(b.id)} (${b.service_name} at ${b.address.street_address}, ${b.address.city}).`,
+                        b.customer_phone,
+                        `Namaste ${b.customer_name}, GHARSEWA Support contacting you regarding Booking ${shortRef(b.id)} (${b.service_name}).`,
                       )}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary hover:bg-primary-dark px-3 py-1.5 text-xs font-semibold text-white"
+                      title="WhatsApp Customer"
+                      aria-label="WhatsApp Customer"
+                      className="rounded-lg bg-emerald-600 p-1.5 text-white hover:bg-emerald-700"
                     >
-                      <MessageCircle className="h-3.5 w-3.5" /> WhatsApp Technician
+                      <MessageCircle className="h-3.5 w-3.5" />
                     </a>
-                    <a
-                      href={`tel:${b.technician_phone}`}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-hairline bg-white hover:bg-surface-soft px-3 py-1.5 text-xs font-semibold text-hearth"
-                    >
-                      <Phone className="h-3.5 w-3.5 text-primary" /> Call Technician
-                    </a>
-                  </>
-                )}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-surface-soft/60 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Technician
+                    </p>
+                    {b.technician_name ? (
+                      <>
+                        <p className="font-semibold text-hearth truncate">{b.technician_name}</p>
+                        <p className="text-slate-500 tabular-nums">
+                          {b.technician_phone || 'Assigned'}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="font-medium text-amber-700 mt-0.5">Not assigned yet</p>
+                    )}
+                  </div>
+                  {b.technician_phone && (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <a
+                        href={`tel:${b.technician_phone}`}
+                        title="Call Technician"
+                        aria-label="Call Technician"
+                        className="rounded-lg border border-hairline bg-white p-1.5 text-hearth hover:bg-surface-soft"
+                      >
+                        <Phone className="h-3.5 w-3.5 text-primary" />
+                      </a>
+                      <a
+                        href={formatWhatsAppUrl(
+                          b.technician_phone,
+                          `Namaste ${b.technician_name}, GHARSEWA Support regarding Booking ${shortRef(b.id)} (${b.service_name} at ${b.address.street_address}, ${b.address.city}).`,
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="WhatsApp Technician"
+                        aria-label="WhatsApp Technician"
+                        className="rounded-lg bg-primary p-1.5 text-white hover:bg-primary-dark"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-surface-soft/60 px-3 py-2.5">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      Approved Total
+                    </p>
+                    <p className="font-display text-base font-bold text-hearth tabular-nums">
+                      {b.final_price ? `NPR ${b.final_price}` : 'Pending Estimate'}
+                    </p>
+                  </div>
+                  {b.payment_summary && <StatusBadge status={b.payment_summary.status} />}
+                </div>
               </div>
-              <p className="text-[11px] text-slate-500">
-                Note: Opening WhatsApp or Phone does not auto-log the call — record key decisions in{' '}
-                <button
-                  type="button"
-                  onClick={() => setTab('comms')}
-                  className="font-semibold text-primary underline cursor-pointer"
-                >
-                  Comms & Activity
-                </button>
-                .
-              </p>
+
+              {/* Next Step Guide */}
+              {guidance && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/20 bg-primary-soft/50 px-3.5 py-2.5 text-xs">
+                  <span className="flex items-center gap-2 text-hearth">
+                    <Info className="h-4 w-4 text-primary shrink-0" />
+                    <span>
+                      <strong>Next step:</strong> {guidance.text}
+                    </span>
+                  </span>
+                  {guidance.ctaLabel && guidance.targetTab && (
+                    <button
+                      type="button"
+                      onClick={() => setTab(guidance.targetTab!)}
+                      className="rounded-lg bg-primary hover:bg-primary-dark px-3 py-1.5 text-xs font-semibold text-white cursor-pointer"
+                    >
+                      {guidance.ctaLabel}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             {feedback && (
               <div
-                className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${
+                role="status"
+                className={`flex items-center justify-between rounded-xl border px-4 py-2.5 text-sm ${
                   feedback.kind === 'ok'
                     ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
                     : 'border-rose-200 bg-rose-50 text-rose-700'
@@ -421,24 +620,24 @@ export function SupportBookingDetailPage() {
               </div>
             )}
 
-            {/* Centralized Workspace Tabs */}
-            <div className="flex flex-wrap gap-2 border-b border-hairline pb-3">
+            {/* Focused Tabs */}
+            <div className="flex flex-wrap gap-1.5 border-b border-hairline pb-2.5">
               {(
                 [
-                  ['details', '1. Overview & Location'],
-                  ['assignment', '2. Technician & Appointment'],
-                  ['estimates', '3. Price Estimates & Approvals'],
-                  ['work', '4. Work, Photos & Payment'],
-                  ['comms', '5. Comms & Activity Log'],
+                  ['overview', 'Overview'],
+                  ['technician', 'Technician & Visit'],
+                  ['estimate', 'Price Estimate'],
+                  ['work', 'Work & Payment'],
+                  ['history', 'History'],
                 ] as Array<[WorkspaceTab, string]>
               ).map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setTab(key)}
-                  className={`rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+                  className={`rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ${
                     tab === key
-                      ? 'bg-hearth text-white shadow-xs'
+                      ? 'bg-hearth text-white'
                       : 'bg-white border border-hairline text-hearth hover:bg-surface-soft'
                   }`}
                 >
@@ -447,31 +646,24 @@ export function SupportBookingDetailPage() {
               ))}
             </div>
 
-            {/* TAB 1: Customer Info, Service/Problem Details, Address & Location, Customer Photos */}
-            {tab === 'details' && (
+            {/* TAB 1: Overview & Location */}
+            {tab === 'overview' && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="space-y-5">
+                <div className="space-y-4">
                   <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3">
-                    <h3 className="font-display text-sm font-bold text-hearth">
-                      Customer Information & Location
-                    </h3>
-                    <div className="grid grid-cols-2 gap-2 text-sm">
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-slate-400">Name</p>
-                        <p className="font-semibold text-hearth">{b.customer_name}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-semibold uppercase text-slate-400">Phone</p>
-                        <p className="font-semibold text-hearth tabular-nums">{b.customer_phone}</p>
-                      </div>
-                    </div>
+                    <h2 className="font-display text-sm font-bold text-hearth">
+                      Location & Problem Summary
+                    </h2>
                     <div className="rounded-xl bg-surface-soft/70 p-3 text-xs space-y-1">
                       <p className="font-semibold text-hearth flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-primary" />
+                        <MapPin className="h-3.5 w-3.5 text-primary shrink-0" />
                         {b.address.street_address}, {b.address.city}
-                        {b.address.ward_number ? `-${b.address.ward_number}` : ''}, {b.address.district}
+                        {b.address.ward_number ? `-${b.address.ward_number}` : ''},{' '}
+                        {b.address.district}
                       </p>
-                      {b.location_landmark && <p className="text-slate-600">Landmark: {b.location_landmark}</p>}
+                      {b.location_landmark && (
+                        <p className="text-slate-600">Landmark: {b.location_landmark}</p>
+                      )}
                       {b.service_latitude && b.service_longitude && (
                         <a
                           href={`https://maps.google.com/?q=${b.service_latitude},${b.service_longitude}`}
@@ -479,118 +671,128 @@ export function SupportBookingDetailPage() {
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 font-semibold text-primary hover:underline pt-1"
                         >
-                          Open Pinned Map Location ({b.service_latitude}, {b.service_longitude}){' '}
+                          Open Map Pin ({b.service_latitude}, {b.service_longitude}){' '}
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
                     </div>
+                    <dl className="grid grid-cols-1 gap-2 text-xs text-slate-700 pt-1">
+                      <div>
+                        <dt className="text-slate-400 font-semibold uppercase text-[10px]">
+                          Problem
+                        </dt>
+                        <dd className="font-medium text-hearth">
+                          {b.problem_name || 'Not specified'}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400 font-semibold uppercase text-[10px]">
+                          Description
+                        </dt>
+                        <dd>{b.description || 'None provided'}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-slate-400 font-semibold uppercase text-[10px]">
+                          Preferred Time
+                        </dt>
+                        <dd>
+                          {b.preferred_datetime
+                            ? new Date(b.preferred_datetime).toLocaleString()
+                            : 'Flexible'}
+                        </dd>
+                      </div>
+                      {b.customer_notes && (
+                        <div>
+                          <dt className="text-slate-400 font-semibold uppercase text-[10px]">
+                            Notes
+                          </dt>
+                          <dd>{b.customer_notes}</dd>
+                        </div>
+                      )}
+                    </dl>
                   </div>
 
+                  {/* Customer Photos */}
                   <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3">
-                    <h3 className="font-display text-sm font-bold text-hearth">
-                      Service, Schedule & Customer Photos
-                    </h3>
-                    <div className="text-xs text-slate-700 space-y-1.5">
-                      <p>
-                        <strong>Service:</strong> {b.service_name} ({b.booking_type})
-                      </p>
-                      <p>
-                        <strong>Problem:</strong> {b.problem_name || 'Not specified'}
-                      </p>
-                      <p>
-                        <strong>Description:</strong> {b.description || 'None'}
-                      </p>
-                      <p>
-                        <strong>Preferred Time:</strong>{' '}
-                        {b.preferred_datetime ? new Date(b.preferred_datetime).toLocaleString() : 'Flexible'}
-                      </p>
-                      {b.customer_notes && (
-                        <p>
-                          <strong>Important Notes:</strong> {b.customer_notes}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="pt-2 border-t border-hairline space-y-2">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-xs font-semibold text-slate-600">
-                          Customer Problem Photos ({customerPhotos.length})
-                        </p>
-                        {!isTerminal && (
-                          <div className="flex items-center gap-2">
-                            <select
-                              aria-label="Photo source channel"
-                              value={uploadChannel}
-                              onChange={(e) =>
-                                setUploadChannel(e.target.value as 'WHATSAPP' | 'PHONE' | 'IN_PERSON')
-                              }
-                              className="rounded-lg border border-hairline px-2 py-1 text-[11px]"
-                            >
-                              <option value="WHATSAPP">WhatsApp</option>
-                              <option value="PHONE">Phone</option>
-                              <option value="IN_PERSON">In Person</option>
-                            </select>
-                            <label className="inline-flex items-center gap-1 rounded-lg bg-primary-soft px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-primary/15 cursor-pointer">
-                              <Upload className="h-3 w-3" /> Upload Photo
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                disabled={runAction.isPending}
-                                onChange={(e) => {
-                                  handleAttachmentUpload(
-                                    e.target.files?.[0] ?? null,
-                                    'CUSTOMER_PHOTO',
-                                    'Customer problem photo',
-                                  );
-                                  e.target.value = '';
-                                }}
-                              />
-                            </label>
-                          </div>
-                        )}
-                      </div>
-                      {customerPhotos.length === 0 ? (
-                        <p className="text-xs text-slate-400">
-                          No customer photos attached yet. Upload images received on WhatsApp here.
-                        </p>
-                      ) : (
-                        <div className="flex flex-wrap gap-2.5">
-                          {customerPhotos.map((att) => (
-                            <a
-                              key={att.id}
-                              href={att.file}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="group block w-24 space-y-1"
-                            >
-                              <img
-                                src={att.file}
-                                alt="Customer problem"
-                                className="h-20 w-24 rounded-xl object-cover border border-hairline group-hover:opacity-90"
-                              />
-                              <p className="text-[10px] leading-tight text-slate-500 truncate">
-                                {att.source_channel || 'APP'}
-                                {att.provided_by_name ? ` • ${att.provided_by_name}` : ''}
-                              </p>
-                            </a>
-                          ))}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-display text-sm font-bold text-hearth">
+                        Customer Photos ({customerPhotos.length})
+                      </h2>
+                      {!isTerminal && (
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label="Photo source channel"
+                            value={uploadChannel}
+                            onChange={(e) =>
+                              setUploadChannel(e.target.value as 'WHATSAPP' | 'PHONE' | 'IN_PERSON')
+                            }
+                            className="rounded-lg border border-hairline px-2 py-1 text-[11px]"
+                          >
+                            <option value="WHATSAPP">WhatsApp</option>
+                            <option value="PHONE">Phone</option>
+                            <option value="IN_PERSON">In Person</option>
+                          </select>
+                          <label className="inline-flex items-center gap-1 rounded-lg bg-primary-soft px-2.5 py-1 text-[11px] font-semibold text-primary hover:bg-primary/15 cursor-pointer">
+                            <Upload className="h-3 w-3" /> Add Photo
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              disabled={runAction.isPending}
+                              onChange={(e) => {
+                                handleAttachmentUpload(
+                                  e.target.files?.[0] ?? null,
+                                  'CUSTOMER_PHOTO',
+                                  'Customer problem photo',
+                                );
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
                         </div>
                       )}
                     </div>
+                    {customerPhotos.length === 0 ? (
+                      <p className="text-xs text-slate-400">
+                        No photos attached yet. Upload images received on WhatsApp here.
+                      </p>
+                    ) : (
+                      <div className="flex flex-wrap gap-2.5">
+                        {customerPhotos.map((att) => (
+                          <a
+                            key={att.id}
+                            href={att.file}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="block w-24 space-y-1"
+                          >
+                            <img
+                              src={att.file}
+                              alt="Customer problem"
+                              className="h-20 w-24 rounded-xl object-cover border border-hairline hover:opacity-90"
+                            />
+                            <p className="text-[10px] text-slate-500 truncate">
+                              {att.source_channel || 'APP'}
+                            </p>
+                          </a>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Clarified Details Editor */}
+                {/* Edit Request Details */}
                 <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3 h-fit">
-                  <h3 className="font-display text-sm font-bold text-hearth">
-                    Update Clarified Request Details
-                  </h3>
+                  <h2 className="font-display text-sm font-bold text-hearth">
+                    Update Request Details
+                  </h2>
                   <p className="text-xs text-slate-500">
-                    Use this form to fill in missing details confirmed during your call or WhatsApp chat.
+                    Update missing details confirmed during your call or WhatsApp chat.
                   </p>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Problem Summary</label>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Problem Summary
+                    </label>
                     <input
                       type="text"
                       disabled={isTerminal}
@@ -600,7 +802,9 @@ export function SupportBookingDetailPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Detailed Description</label>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Description
+                    </label>
                     <textarea
                       rows={2}
                       disabled={isTerminal}
@@ -610,7 +814,9 @@ export function SupportBookingDetailPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Landmark / Directions</label>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Landmark / Directions
+                    </label>
                     <input
                       type="text"
                       disabled={isTerminal}
@@ -621,7 +827,7 @@ export function SupportBookingDetailPage() {
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 mb-1">
-                      Important Coordination Notes
+                      Coordination Notes
                     </label>
                     <textarea
                       rows={2}
@@ -632,7 +838,9 @@ export function SupportBookingDetailPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-600 mb-1">Inspection Fee (NPR)</label>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Inspection Fee (NPR)
+                    </label>
                     <input
                       type="number"
                       disabled={isTerminal}
@@ -669,7 +877,7 @@ export function SupportBookingDetailPage() {
                                 customer_notes: editNotes,
                                 inspection_fee: editInspFee || '0.00',
                               }),
-                            'Saved clarified booking details.',
+                            'Saved updated booking details.',
                           )
                         }
                         className="rounded-xl bg-primary hover:bg-primary-dark px-4 py-2 text-xs font-semibold text-white cursor-pointer"
@@ -682,16 +890,19 @@ export function SupportBookingDetailPage() {
               </div>
             )}
 
-            {/* TAB 2: Technician Assignment, Tech Response, Inspection & Appointment Scheduling */}
-            {tab === 'assignment' && (
+            {/* TAB 2: Technician & Visit */}
+            {tab === 'technician' && (
               <div className="space-y-5">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                   <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3">
-                    <h3 className="font-display text-sm font-bold text-hearth">Assigned Technician</h3>
+                    <h2 className="font-display text-sm font-bold text-hearth">
+                      Assigned Technician
+                    </h2>
                     <p className="text-sm text-slate-700">
                       {b.technician_name ? (
                         <>
-                          <strong>{b.technician_name}</strong> ({b.technician_phone})
+                          <strong>{b.technician_name}</strong>{' '}
+                          {b.technician_phone ? `(${b.technician_phone})` : ''}
                         </>
                       ) : (
                         'No technician assigned yet.'
@@ -700,7 +911,7 @@ export function SupportBookingDetailPage() {
                     {b.status === 'TECHNICIAN_ASSIGNED' && (
                       <div className="pt-2 space-y-2 border-t border-hairline">
                         <p className="text-xs font-semibold text-slate-600">
-                          Record Technician Phone / WhatsApp Response
+                          Record Technician Response (Phone / WhatsApp)
                         </p>
                         <div className="flex flex-wrap gap-2">
                           <button
@@ -714,7 +925,7 @@ export function SupportBookingDetailPage() {
                             }
                             className="rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                           >
-                            Record Tech Accept
+                            Mark Accepted
                           </button>
                           <input
                             type="text"
@@ -733,30 +944,31 @@ export function SupportBookingDetailPage() {
                                     b.id,
                                     declineReason.trim() || 'Technician unavailable',
                                   ),
-                                'Recorded technician decline; select another technician below.',
+                                'Recorded technician decline.',
                               )
                             }
                             className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 cursor-pointer"
                           >
-                            Record Decline
+                            Mark Declined
                           </button>
                         </div>
                       </div>
                     )}
                   </div>
 
-                  {/* Appointment & Inspection Details */}
                   <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3">
-                    <h3 className="font-display text-sm font-bold text-hearth flex items-center gap-1.5">
-                      <CalendarClock className="h-4 w-4 text-primary" /> Appointment & Inspection Schedule
-                    </h3>
+                    <h2 className="font-display text-sm font-bold text-hearth flex items-center gap-1.5">
+                      <CalendarClock className="h-4 w-4 text-primary" /> Visit Schedule
+                    </h2>
                     <div className="text-xs text-slate-600 space-y-1">
                       <p>
-                        <strong>Customer Preferred:</strong>{' '}
-                        {b.preferred_datetime ? new Date(b.preferred_datetime).toLocaleString() : 'Not specified'}
+                        <strong>Preferred:</strong>{' '}
+                        {b.preferred_datetime
+                          ? new Date(b.preferred_datetime).toLocaleString()
+                          : 'Flexible'}
                       </p>
                       <p>
-                        <strong>Inspection Scheduled:</strong>{' '}
+                        <strong>Inspection:</strong>{' '}
                         {b.inspection_scheduled_at
                           ? new Date(b.inspection_scheduled_at).toLocaleString()
                           : 'Not scheduled'}
@@ -777,30 +989,35 @@ export function SupportBookingDetailPage() {
                           onChange={(e) => setApptLocal(e.target.value)}
                           className="rounded-xl border border-hairline px-3 py-1.5 text-xs"
                         />
-                        {b.booking_type === 'INSPECTION_FIRST' && b.status === 'TECHNICIAN_ACCEPTED' && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              doAction(
-                                () =>
-                                  adminApi.scheduleInspection(
-                                    b.id,
-                                    new Date(apptLocal || Date.now() + 3600 * 1000).toISOString(),
-                                  ),
-                                'Inspection scheduled.',
-                              )
-                            }
-                            className="rounded-xl bg-hearth px-3 py-2 text-xs font-semibold text-white cursor-pointer"
-                          >
-                            Schedule Inspection
-                          </button>
-                        )}
+                        {b.booking_type === 'INSPECTION_FIRST' &&
+                          b.status === 'TECHNICIAN_ACCEPTED' && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                doAction(
+                                  () =>
+                                    adminApi.scheduleInspection(
+                                      b.id,
+                                      new Date(apptLocal || Date.now() + 3600 * 1000).toISOString(),
+                                    ),
+                                  'Inspection scheduled.',
+                                )
+                              }
+                              className="rounded-xl bg-hearth px-3 py-2 text-xs font-semibold text-white cursor-pointer"
+                            >
+                              Schedule Inspection
+                            </button>
+                          )}
                         {b.status === 'INSPECTION_SCHEDULED' && (
                           <button
                             type="button"
                             onClick={() =>
                               doAction(
-                                () => adminApi.completeInspection(b.id, 'Inspection findings reported to Support'),
+                                () =>
+                                  adminApi.completeInspection(
+                                    b.id,
+                                    'Inspection findings reported to Support',
+                                  ),
                                 'Marked inspection completed.',
                               )
                             }
@@ -820,12 +1037,12 @@ export function SupportBookingDetailPage() {
                                     new Date(apptLocal || Date.now() + 3600 * 1000).toISOString(),
                                     'Confirmed via Support Desk',
                                   ),
-                                'Confirmed service appointment.',
+                                'Confirmed appointment time.',
                               )
                             }
                             className="rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white cursor-pointer"
                           >
-                            Confirm / Reschedule Appointment
+                            Confirm / Reschedule
                           </button>
                         )}
                       </div>
@@ -835,21 +1052,9 @@ export function SupportBookingDetailPage() {
 
                 {canAssignTech && (
                   <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3">
-                    {(() => {
-                      const allTechs = eligibleQuery.data ?? [];
-                      const eligibleCount = allTechs.filter((t) => t.eligible).length;
-                      return (
-                        <div className="flex flex-wrap items-baseline justify-between gap-2">
-                          <h3 className="font-display text-sm font-bold text-hearth">
-                            Verified Technicians ({eligibleCount} eligible of {allTechs.length})
-                          </h3>
-                          <span className="text-[11px] text-slate-500">
-                            Booking requires: <strong>{b.service_name}</strong> • {b.address.city}
-                            {b.address.ward_number ? ` (Ward ${b.address.ward_number})` : ''}
-                          </span>
-                        </div>
-                      );
-                    })()}
+                    <h2 className="font-display text-sm font-bold text-hearth">
+                      Verified Technicians ({eligibleQuery.data?.length ?? 0})
+                    </h2>
                     {b.technician_id && (
                       <input
                         type="text"
@@ -859,41 +1064,27 @@ export function SupportBookingDetailPage() {
                         className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
                       />
                     )}
-                    {eligibleQuery.isLoading ? (
-                      <p className="text-xs text-slate-500 py-2">Loading verified technicians...</p>
-                    ) : eligibleQuery.isError ? (
-                      <p className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-                        {extractErrorMessage(eligibleQuery.error)}
-                      </p>
-                    ) : (eligibleQuery.data ?? []).length === 0 ? (
-                      <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                        No verified, active technicians found yet. Ask Admin to verify the technician account first.
-                      </p>
-                    ) : (
                     <div className="space-y-2">
                       {(eligibleQuery.data ?? []).map((t) => (
                         <div
                           key={t.id}
-                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3 ${
-                            t.eligible ? 'border-hairline bg-white' : 'border-amber-200 bg-amber-50/40'
-                          }`}
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-hairline p-3"
                         >
-                          <div className="space-y-0.5 min-w-0 flex-1">
+                          <div>
                             <p className="text-sm font-semibold text-hearth">
-                              {t.full_name} ({t.phone_number}) &bull; {t.years_experience}y exp &bull; Rating{' '}
-                              {t.average_rating}
+                              {t.full_name}{' '}
+                              <span className="font-normal text-slate-500">({t.phone_number})</span>
                             </p>
-                            {t.services && (
-                              <p className="text-xs text-slate-600">
-                                Services: {t.services.length > 0 ? t.services.join(', ') : 'None added yet'}
-                              </p>
-                            )}
-                            <p className={`text-xs ${t.eligible ? 'text-emerald-700' : 'text-amber-800'}`}>
+                            <p
+                              className={`text-xs ${
+                                t.eligible ? 'text-emerald-700' : 'text-amber-700'
+                              }`}
+                            >
                               {t.eligible
-                                ? `Eligible • ${t.active_job_count} active job(s) • Areas: ${
-                                    t.service_areas.join(', ') || 'All'
-                                  }`
-                                : `Ineligible: ${t.reasons.join(' • ')}`}
+                                ? `Eligible · ${t.active_job_count} active job(s) · ${
+                                    t.years_experience
+                                  }y exp · Rating ${t.average_rating}`
+                                : `Not matched: ${t.reasons.join(', ')}`}
                             </p>
                           </div>
                           <button
@@ -903,7 +1094,7 @@ export function SupportBookingDetailPage() {
                               if (b.technician_id && !replaceReason.trim()) {
                                 setFeedback({
                                   kind: 'err',
-                                  text: 'Please provide a replacement reason before assigning a new technician.',
+                                  text: 'Enter a replacement reason before assigning a new technician.',
                                 });
                                 return;
                               }
@@ -919,7 +1110,7 @@ export function SupportBookingDetailPage() {
                               if (b.technician_id) {
                                 askConfirm({
                                   title: 'Replace Assigned Technician?',
-                                  message: `This will revoke access for ${b.technician_name} and assign ${t.full_name}.`,
+                                  message: `This will remove ${b.technician_name} and assign ${t.full_name}.`,
                                   confirmLabel: 'Replace Technician',
                                   onConfirm: () => {
                                     setConfirmState(null);
@@ -932,27 +1123,38 @@ export function SupportBookingDetailPage() {
                             }}
                             className="inline-flex items-center gap-1 rounded-xl bg-primary disabled:opacity-40 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                           >
-                            <UserPlus className="h-3.5 w-3.5" /> {b.technician_id ? 'Replace' : 'Assign'}
+                            <UserPlus className="h-3.5 w-3.5" />{' '}
+                            {b.technician_id ? 'Replace' : 'Assign'}
                           </button>
                         </div>
                       ))}
                     </div>
-                    )}
                   </div>
                 )}
 
                 {(assignmentsQuery.data ?? []).length > 0 && (
                   <div className="rounded-2xl border border-hairline bg-white p-5">
-                    <h3 className="font-display text-sm font-bold text-hearth mb-3">Assignment History</h3>
+                    <h2 className="font-display text-sm font-bold text-hearth mb-3">
+                      Assignment History
+                    </h2>
                     <div className="space-y-2 text-xs">
                       {(assignmentsQuery.data ?? []).map((a) => (
-                        <div key={a.id} className="rounded-xl bg-surface-soft p-3 flex flex-wrap justify-between gap-2">
-                          <div>
-                            <strong>{a.technician_name}</strong> ({a.technician_phone}) &bull;{' '}
+                        <div
+                          key={a.id}
+                          className="rounded-xl bg-surface-soft p-3 flex flex-wrap justify-between gap-2"
+                        >
+                          <div className="flex flex-wrap items-center gap-2">
+                            <strong>{a.technician_name}</strong>
                             <StatusBadge status={a.status} />
-                            {a.replacement_reason && ` • Replacement: ${a.replacement_reason}`}
+                            {a.replacement_reason && (
+                              <span className="text-slate-600">
+                                · Reason: {a.replacement_reason}
+                              </span>
+                            )}
                           </div>
-                          <span className="text-slate-500">{new Date(a.created_at).toLocaleString()}</span>
+                          <span className="text-slate-500">
+                            {new Date(a.created_at).toLocaleString()}
+                          </span>
                         </div>
                       ))}
                     </div>
@@ -961,13 +1163,18 @@ export function SupportBookingDetailPage() {
               </div>
             )}
 
-            {/* TAB 3: Itemised Price Estimates & Customer Approvals */}
-            {tab === 'estimates' && (
+            {/* TAB 3: Price Estimate */}
+            {tab === 'estimate' && (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
                 {canCreateEstimate ? (
-                  <form onSubmit={submitEstimate} className="rounded-2xl border border-hairline bg-white p-5 space-y-3">
+                  <form
+                    onSubmit={submitEstimate}
+                    className="rounded-2xl border border-hairline bg-white p-5 space-y-3"
+                  >
                     <div className="flex items-center justify-between">
-                      <h3 className="font-display text-sm font-bold text-hearth">Create Itemised Price Estimate</h3>
+                      <h2 className="font-display text-sm font-bold text-hearth">
+                        Create Price Estimate
+                      </h2>
                       <button
                         type="button"
                         onClick={() =>
@@ -984,12 +1191,14 @@ export function SupportBookingDetailPage() {
 
                     <div className="space-y-2">
                       {estItems.map((it, idx) => {
-                        const rowTotal = ((Number(it.quantity) || 1) * (Number(it.unit_price) || 0)).toFixed(2);
+                        const rowTotal = (
+                          (Number(it.quantity) || 1) * (Number(it.unit_price) || 0)
+                        ).toFixed(2);
                         return (
                           <div key={idx} className="rounded-xl bg-surface-soft p-2.5 space-y-2">
                             <div className="grid grid-cols-12 gap-2 items-center">
                               <input
-                                placeholder="Item / Material Name"
+                                placeholder="Item name"
                                 value={it.name}
                                 onChange={(e) => {
                                   const next = [...estItems];
@@ -1036,7 +1245,8 @@ export function SupportBookingDetailPage() {
                                 type="button"
                                 aria-label="Remove item"
                                 onClick={() =>
-                                  estItems.length > 1 && setEstItems(estItems.filter((_, i) => i !== idx))
+                                  estItems.length > 1 &&
+                                  setEstItems(estItems.filter((_, i) => i !== idx))
                                 }
                                 className="col-span-1 flex justify-center text-slate-400 hover:text-rose-600 cursor-pointer"
                               >
@@ -1055,7 +1265,7 @@ export function SupportBookingDetailPage() {
                                 className="flex-1 rounded-lg border border-hairline bg-white px-2.5 py-1 text-[11px]"
                               />
                               <span className="text-[11px] font-bold text-hearth tabular-nums">
-                                Item Total: NPR {rowTotal}
+                                NPR {rowTotal}
                               </span>
                             </div>
                           </div>
@@ -1096,17 +1306,18 @@ export function SupportBookingDetailPage() {
                       className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
                     />
                     <input
-                      placeholder="Message / scope explanation for customer (optional)"
+                      placeholder="Message for customer (optional)"
                       value={estMessage}
                       onChange={(e) => setEstMessage(e.target.value)}
                       className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
                     />
                     <input
-                      placeholder="Terms & warranty note (optional)"
+                      placeholder="Warranty / terms note (optional)"
                       value={estTerms}
                       onChange={(e) => setEstTerms(e.target.value)}
                       className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
                     />
+
                     {canCreateChangeOrder && (
                       <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
                         <input
@@ -1118,19 +1329,24 @@ export function SupportBookingDetailPage() {
                       </label>
                     )}
 
-                    {/* Live Calculation Review */}
                     <div className="rounded-xl bg-primary-soft/60 border border-primary/20 p-3 text-xs space-y-1">
                       <div className="flex justify-between">
-                        <span>Materials Total</span>
-                        <span className="tabular-nums font-semibold">NPR {estimateTotals.itemsSum}</span>
+                        <span>Materials</span>
+                        <span className="tabular-nums font-semibold">
+                          NPR {estimateTotals.itemsSum}
+                        </span>
                       </div>
                       <div className="flex justify-between">
-                        <span>Labour Charge</span>
-                        <span className="tabular-nums font-semibold">NPR {estimateTotals.labour}</span>
+                        <span>Labour</span>
+                        <span className="tabular-nums font-semibold">
+                          NPR {estimateTotals.labour}
+                        </span>
                       </div>
                       <div className="flex justify-between">
-                        <span>Additional Charges</span>
-                        <span className="tabular-nums font-semibold">NPR {estimateTotals.extra}</span>
+                        <span>Additional</span>
+                        <span className="tabular-nums font-semibold">
+                          NPR {estimateTotals.extra}
+                        </span>
                       </div>
                       <div className="flex justify-between border-t border-primary/20 pt-1 text-sm font-bold text-hearth">
                         <span>Estimated Total</span>
@@ -1151,40 +1367,45 @@ export function SupportBookingDetailPage() {
                         disabled={runAction.isPending}
                         className="rounded-xl bg-primary hover:bg-primary-dark px-4 py-2 text-xs font-semibold text-white cursor-pointer"
                       >
-                        Save Price Estimate Draft
+                        Save Draft Estimate
                       </button>
                     </div>
                   </form>
                 ) : (
-                  <div className="rounded-2xl border border-hairline bg-white p-5 text-sm text-slate-600">
-                    Price Estimates can be created after a technician accepts the job (current status:{' '}
-                    <strong>{b.status}</strong>).
+                  <div className="rounded-2xl border border-hairline bg-white p-5 text-sm text-slate-600 h-fit">
+                    Price Estimates can be created once a technician accepts the booking (current
+                    status: <strong>{formatStatusLabel(b.status)}</strong>).
                   </div>
                 )}
 
                 <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3 h-fit">
-                  <h3 className="font-display text-sm font-bold text-hearth">
-                    Price Estimates & Customer Approval History
-                  </h3>
+                  <h2 className="font-display text-sm font-bold text-hearth">
+                    Saved Estimates & Decisions
+                  </h2>
                   {(quotesQuery.data ?? []).length === 0 ? (
-                    <p className="text-xs text-slate-500">No Price Estimates created for this booking yet.</p>
+                    <p className="text-xs text-slate-500">No Price Estimates created yet.</p>
                   ) : (
                     (quotesQuery.data ?? []).map((q) => (
-                      <div key={q.id} className="rounded-xl border border-hairline p-3.5 space-y-2 text-xs">
+                      <div
+                        key={q.id}
+                        className="rounded-xl border border-hairline p-3.5 space-y-2 text-xs"
+                      >
                         <div className="flex justify-between items-center gap-2">
                           <strong className="text-sm text-hearth">
-                            Estimate v{q.version} {q.is_change_order ? '(Change Order)' : ''} — NPR {q.total_amount}
+                            v{q.version} {q.is_change_order ? '(Change Order)' : ''} — NPR{' '}
+                            {q.total_amount}
                           </strong>
                           <StatusBadge status={q.status} />
                         </div>
                         <p className="text-slate-600">
-                          Materials {q.material_cost} + Labour {q.labour_cost} + Extra {q.additional_cost}
+                          Materials {q.material_cost} + Labour {q.labour_cost} + Extra{' '}
+                          {q.additional_cost}
                         </p>
                         {q.description && <p className="text-slate-700">{q.description}</p>}
                         {q.customer_response_at && (
                           <p className="text-[11px] font-medium text-emerald-700">
-                            Customer Response: {new Date(q.customer_response_at).toLocaleString()}
-                            {q.approval_channel ? ` via ${q.approval_channel}` : ''}
+                            Recorded: {new Date(q.customer_response_at).toLocaleString()}
+                            {q.approval_channel ? ` (${q.approval_channel})` : ''}
                           </p>
                         )}
                         <div className="flex flex-wrap gap-2 pt-1">
@@ -1193,8 +1414,8 @@ export function SupportBookingDetailPage() {
                               type="button"
                               onClick={() =>
                                 askConfirm({
-                                  title: `Send Price Estimate v${q.version} to Customer?`,
-                                  message: `This will notify ${b.customer_name} of the NPR ${q.total_amount} Price Estimate for approval.`,
+                                  title: `Send Price Estimate v${q.version}?`,
+                                  message: `Notify ${b.customer_name} of NPR ${q.total_amount} for approval.`,
                                   confirmLabel: 'Confirm & Send',
                                   onConfirm: () => {
                                     setConfirmState(null);
@@ -1223,12 +1444,12 @@ export function SupportBookingDetailPage() {
                                         'WHATSAPP',
                                         'Approved via WhatsApp',
                                       ),
-                                    'Recorded WhatsApp customer approval.',
+                                    'Recorded WhatsApp approval.',
                                   )
                                 }
                                 className="rounded-xl bg-emerald-600 px-3 py-1.5 text-white font-semibold cursor-pointer"
                               >
-                                Record WhatsApp Approval
+                                Approve (WhatsApp)
                               </button>
                               <button
                                 type="button"
@@ -1241,12 +1462,12 @@ export function SupportBookingDetailPage() {
                                         'PHONE',
                                         'Approved via Phone',
                                       ),
-                                    'Recorded Phone customer approval.',
+                                    'Recorded Phone approval.',
                                   )
                                 }
                                 className="rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-emerald-800 font-semibold cursor-pointer"
                               >
-                                Record Phone Approval
+                                Approve (Phone)
                               </button>
                               <button
                                 type="button"
@@ -1259,12 +1480,12 @@ export function SupportBookingDetailPage() {
                                         'Customer declined estimate',
                                         'WHATSAPP',
                                       ),
-                                    'Recorded customer estimate decline.',
+                                    'Recorded customer decline.',
                                   )
                                 }
                                 className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-rose-700 font-semibold cursor-pointer"
                               >
-                                Record Decline
+                                Decline
                               </button>
                             </>
                           )}
@@ -1276,241 +1497,253 @@ export function SupportBookingDetailPage() {
               </div>
             )}
 
-            {/* TAB 4: Work Photos, Payment Info, Hold, Complaint & Dispute Escalation */}
+            {/* TAB 4: Work & Payment */}
             {tab === 'work' && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="rounded-2xl border border-hairline bg-white p-5 space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display text-sm font-bold text-hearth">Work Progress & Before/After Photos</h3>
-                    {!isTerminal && (
-                      <select
-                        aria-label="Evidence source channel"
-                        value={uploadChannel}
-                        onChange={(e) =>
-                          setUploadChannel(e.target.value as 'WHATSAPP' | 'PHONE' | 'IN_PERSON')
-                        }
-                        className="rounded-lg border border-hairline px-2 py-1 text-[11px]"
-                      >
-                        <option value="WHATSAPP">Source: WhatsApp</option>
-                        <option value="PHONE">Source: Phone</option>
-                        <option value="IN_PERSON">Source: In Person</option>
-                      </select>
+              <div className="space-y-5">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                  {/* Work Progress & Photos */}
+                  <div className="rounded-2xl border border-hairline bg-white p-5 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h2 className="font-display text-sm font-bold text-hearth">
+                        Work Progress & Photos
+                      </h2>
+                      {!isTerminal && (
+                        <select
+                          aria-label="Photo source channel"
+                          value={uploadChannel}
+                          onChange={(e) =>
+                            setUploadChannel(e.target.value as 'WHATSAPP' | 'PHONE' | 'IN_PERSON')
+                          }
+                          className="rounded-lg border border-hairline px-2 py-1 text-[11px]"
+                        >
+                          <option value="WHATSAPP">Source: WhatsApp</option>
+                          <option value="PHONE">Source: Phone</option>
+                          <option value="IN_PERSON">Source: In Person</option>
+                        </select>
+                      )}
+                    </div>
+
+                    {['CONFIRMED', 'IN_PROGRESS', 'WORK_REJECTED'].includes(b.status) && (
+                      <div className="rounded-xl bg-primary-soft/50 border border-primary/20 p-3 space-y-2">
+                        <input
+                          type="text"
+                          placeholder="Optional progress note (e.g. Technician arrived)"
+                          value={workNote}
+                          onChange={(e) => setWorkNote(e.target.value)}
+                          className="w-full rounded-xl border border-hairline bg-white px-3 py-1.5 text-xs"
+                        />
+                        <div className="flex flex-wrap gap-2">
+                          {(b.status === 'CONFIRMED' || b.status === 'WORK_REJECTED') && (
+                            <button
+                              type="button"
+                              disabled={runAction.isPending}
+                              onClick={() =>
+                                doAction(async () => {
+                                  await adminApi.startWork(
+                                    b.id,
+                                    workNote.trim() || 'Technician started work (reported to Support)',
+                                    uploadChannel,
+                                  );
+                                  setWorkNote('');
+                                }, 'Marked booking In Progress.')
+                              }
+                              className="inline-flex items-center gap-1 rounded-xl bg-hearth hover:bg-primary px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                            >
+                              <PlayCircle className="h-3.5 w-3.5" /> Start Work
+                            </button>
+                          )}
+                          {(b.status === 'IN_PROGRESS' || b.status === 'WORK_REJECTED') && (
+                            <button
+                              type="button"
+                              disabled={runAction.isPending}
+                              onClick={() =>
+                                doAction(async () => {
+                                  await adminApi.completeWork(
+                                    b.id,
+                                    workNote.trim() ||
+                                      'Technician completed work (reported to Support)',
+                                    uploadChannel,
+                                  );
+                                  setWorkNote('');
+                                }, 'Work submitted for review.')
+                              }
+                              className="inline-flex items-center gap-1 rounded-xl bg-primary hover:bg-primary-dark px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Mark Work Completed
+                            </button>
+                          )}
+                        </div>
+                        {(b.status === 'IN_PROGRESS' || b.status === 'WORK_REJECTED') &&
+                          afterPhotos.length === 0 && (
+                            <p className="text-[11px] text-slate-500">
+                              After Work photo is optional — you can mark work completed directly.
+                            </p>
+                          )}
+                      </div>
                     )}
-                  </div>
 
-                  {/* Support-Operated Work Progress Transitions */}
-                  {['CONFIRMED', 'IN_PROGRESS', 'WORK_REJECTED'].includes(b.status) && (
-                    <div className="rounded-xl bg-primary-soft/50 border border-primary/20 p-3 space-y-2">
-                      <p className="text-xs font-semibold text-hearth">
-                        Record Technician Work Progress (Reported via WhatsApp / Phone)
-                      </p>
-                      <input
-                        type="text"
-                        placeholder="Optional note from technician (e.g. Started leak repair)"
-                        value={workNote}
-                        onChange={(e) => setWorkNote(e.target.value)}
-                        className="w-full rounded-xl border border-hairline bg-white px-3 py-1.5 text-xs"
-                      />
-                      <div className="flex flex-wrap gap-2">
-                        {(b.status === 'CONFIRMED' || b.status === 'WORK_REJECTED') && (
-                          <button
-                            type="button"
-                            disabled={runAction.isPending}
-                            onClick={() =>
-                              doAction(async () => {
-                                await adminApi.startWork(
-                                  b.id,
-                                  workNote.trim() || 'Technician started work (reported to Support)',
-                                  uploadChannel,
-                                );
-                                setWorkNote('');
-                              }, 'Marked booking IN_PROGRESS.')
-                            }
-                            className="inline-flex items-center gap-1 rounded-xl bg-hearth hover:bg-primary px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
-                          >
-                            <PlayCircle className="h-3.5 w-3.5" /> Record Start Work
-                          </button>
-                        )}
-                        {(b.status === 'IN_PROGRESS' || b.status === 'WORK_REJECTED') && (
-                          <button
-                            type="button"
-                            disabled={runAction.isPending}
-                            onClick={() =>
-                              doAction(async () => {
-                                await adminApi.completeWork(
-                                  b.id,
-                                  workNote.trim() || 'Technician completed work (reported to Support)',
-                                  uploadChannel,
-                                );
-                                setWorkNote('');
-                              }, 'Work submitted for review.')
-                            }
-                            className="inline-flex items-center gap-1 rounded-xl bg-primary hover:bg-primary-dark px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" /> Record Work Completed & Submit
-                          </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="rounded-xl border border-hairline p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-hearth">
+                            Before Work ({beforePhotos.length})
+                          </p>
+                          {!isTerminal && (
+                            <label className="inline-flex items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-[11px] font-semibold text-primary hover:bg-primary/15 cursor-pointer">
+                              <Upload className="h-3 w-3" /> Add
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                disabled={runAction.isPending}
+                                onChange={(e) => {
+                                  handleAttachmentUpload(
+                                    e.target.files?.[0] ?? null,
+                                    'BEFORE_PHOTO',
+                                    'Before work photo',
+                                  );
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                          )}
+                        </div>
+                        {beforePhotos.length === 0 ? (
+                          <p className="text-xs text-slate-400">None uploaded.</p>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            {beforePhotos.map((att) => (
+                              <a key={att.id} href={att.file} target="_blank" rel="noreferrer">
+                                <img
+                                  src={att.file}
+                                  alt="Before work"
+                                  className="h-20 w-20 rounded-xl object-cover border border-hairline"
+                                />
+                              </a>
+                            ))}
+                          </div>
                         )}
                       </div>
-                      {(b.status === 'IN_PROGRESS' || b.status === 'WORK_REJECTED') && afterPhotos.length === 0 && (
-                        <p className="text-[11px] text-slate-500">
-                          <strong>After Work</strong> photo is optional — you can upload one below or record work as completed directly.
+
+                      <div className="rounded-xl border border-hairline p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-bold text-hearth">
+                            After Work ({afterPhotos.length})
+                          </p>
+                          {!isTerminal && (
+                            <label className="inline-flex items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-[11px] font-semibold text-primary hover:bg-primary/15 cursor-pointer">
+                              <Upload className="h-3 w-3" /> Add
+                              <input
+                                type="file"
+                                accept="image/*"
+                                className="hidden"
+                                disabled={runAction.isPending}
+                                onChange={(e) => {
+                                  handleAttachmentUpload(
+                                    e.target.files?.[0] ?? null,
+                                    'AFTER_PHOTO',
+                                    'After work photo',
+                                  );
+                                  e.target.value = '';
+                                }}
+                              />
+                            </label>
+                          )}
+                        </div>
+                        {afterPhotos.length === 0 ? (
+                          <p className="text-xs text-slate-400">None uploaded (optional).</p>
+                        ) : (
+                          <div className="flex flex-wrap gap-2">
+                            {afterPhotos.map((att) => (
+                              <a key={att.id} href={att.file} target="_blank" rel="noreferrer">
+                                <img
+                                  src={att.file}
+                                  alt="After work"
+                                  className="h-20 w-20 rounded-xl object-cover border border-hairline"
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {b.status === 'WORK_SUBMITTED' && (
+                      <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3 space-y-2">
+                        <p className="text-xs font-semibold text-amber-900">
+                          Review Submitted Work
                         </p>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-hairline p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-hearth">Before Work ({beforePhotos.length})</p>
-                        {!isTerminal && (
-                          <label className="inline-flex items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-[11px] font-semibold text-primary hover:bg-primary/15 cursor-pointer">
-                            <Upload className="h-3 w-3" /> Add
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              disabled={runAction.isPending}
-                              onChange={(e) => {
-                                handleAttachmentUpload(
-                                  e.target.files?.[0] ?? null,
-                                  'BEFORE_PHOTO',
-                                  'Before work photo',
-                                );
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
-                        )}
-                      </div>
-                      {beforePhotos.length === 0 ? (
-                        <p className="text-xs text-slate-400">No Before photos uploaded yet.</p>
-                      ) : (
-                        <div className="flex flex-wrap gap-2">
-                          {beforePhotos.map((att) => (
-                            <a key={att.id} href={att.file} target="_blank" rel="noreferrer" className="block w-20 space-y-0.5">
-                              <img
-                                src={att.file}
-                                alt="Before work"
-                                className="h-20 w-20 rounded-xl object-cover border border-hairline"
-                              />
-                              <p className="text-[10px] text-slate-500 truncate">{att.source_channel || 'APP'}</p>
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="rounded-xl border border-hairline p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-bold text-hearth">After Work ({afterPhotos.length})</p>
-                        {!isTerminal && (
-                          <label className="inline-flex items-center gap-1 rounded-lg bg-primary-soft px-2 py-1 text-[11px] font-semibold text-primary hover:bg-primary/15 cursor-pointer">
-                            <Upload className="h-3 w-3" /> Add
-                            <input
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              disabled={runAction.isPending}
-                              onChange={(e) => {
-                                handleAttachmentUpload(
-                                  e.target.files?.[0] ?? null,
-                                  'AFTER_PHOTO',
-                                  'After work photo',
-                                );
-                                e.target.value = '';
-                              }}
-                            />
-                          </label>
-                        )}
-                      </div>
-                      {afterPhotos.length === 0 ? (
-                        <p className="text-xs text-slate-400">No After photos uploaded yet.</p>
-                      ) : (
-                        <div className="flex flex-wrap gap-2">
-                          {afterPhotos.map((att) => (
-                            <a key={att.id} href={att.file} target="_blank" rel="noreferrer" className="block w-20 space-y-0.5">
-                              <img
-                                src={att.file}
-                                alt="After work"
-                                className="h-20 w-20 rounded-xl object-cover border border-hairline"
-                              />
-                              <p className="text-[10px] text-slate-500 truncate">{att.source_channel || 'APP'}</p>
-                            </a>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {b.status === 'WORK_SUBMITTED' && (
-                    <div className="rounded-xl bg-amber-50/70 border border-amber-200 p-3 space-y-2">
-                      <p className="text-xs font-semibold text-amber-900">Review Submitted Work</p>
-                      <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={() =>
                             doAction(
-                              () => adminApi.confirmWorkCompletion(b.id, 'Customer confirmed via Support'),
-                              'Work review confirmed; customer can now complete payment.',
+                              () =>
+                                adminApi.confirmWorkCompletion(
+                                  b.id,
+                                  'Customer confirmed via Support',
+                                ),
+                              'Work confirmed; ready for payment.',
                             )
                           }
                           className="inline-flex items-center gap-1 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Record Customer Work Confirmation
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Work Completed
                         </button>
+                        <div className="flex gap-2 pt-1">
+                          <input
+                            placeholder="Reason if rework is needed"
+                            value={reworkReason}
+                            onChange={(e) => setReworkReason(e.target.value)}
+                            className="flex-1 rounded-xl border border-hairline bg-white px-3 py-1.5 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              askConfirm({
+                                title: 'Send Back for Rework?',
+                                message: 'This returns the job to the technician for fixes.',
+                                confirmLabel: 'Request Rework',
+                                danger: true,
+                                onConfirm: () => {
+                                  setConfirmState(null);
+                                  doAction(
+                                    () =>
+                                      adminApi.rejectWork(
+                                        b.id,
+                                        reworkReason.trim() || 'Work requires follow-up fix',
+                                      ),
+                                    'Returned booking for rework.',
+                                  );
+                                },
+                              })
+                            }
+                            className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 cursor-pointer"
+                          >
+                            Request Rework
+                          </button>
+                        </div>
                       </div>
-                      <div className="flex gap-2 pt-1">
-                        <input
-                          placeholder="Reason if work requires rework"
-                          value={reworkReason}
-                          onChange={(e) => setReworkReason(e.target.value)}
-                          className="flex-1 rounded-xl border border-hairline bg-white px-3 py-1.5 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            askConfirm({
-                              title: 'Send Back for Rework?',
-                              message: 'This returns the job to the technician for corrections.',
-                              confirmLabel: 'Request Rework',
-                              danger: true,
-                              onConfirm: () => {
-                                setConfirmState(null);
-                                doAction(
-                                  () =>
-                                    adminApi.rejectWork(
-                                      b.id,
-                                      reworkReason.trim() || 'Work requires follow-up fix',
-                                    ),
-                                  'Returned booking to technician for rework.',
-                                );
-                              },
-                            })
-                          }
-                          className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 cursor-pointer"
-                        >
-                          Request Rework
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                    )}
+                  </div>
 
-                  {/* Section 11: Payment Information, QR Sharing & Demo Recording */}
-                  <div className="rounded-xl bg-surface-soft p-3.5 text-xs space-y-2.5">
+                  {/* Payment & QR */}
+                  <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3 h-fit">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-hearth flex items-center gap-1.5">
-                        <CreditCard className="h-3.5 w-3.5 text-primary" /> Payment Information
-                      </span>
+                      <h2 className="font-display text-sm font-bold text-hearth flex items-center gap-1.5">
+                        <CreditCard className="h-4 w-4 text-primary" /> Payment
+                      </h2>
                       <StatusBadge status={b.payment_summary?.status ?? 'PENDING'} />
                     </div>
                     {b.final_price && (
-                      <p className="font-semibold text-hearth">Approved Booking Amount: NPR {b.final_price}</p>
+                      <p className="text-xs font-semibold text-hearth">
+                        Approved Amount: NPR {b.final_price}
+                      </p>
                     )}
                     {b.payment_summary ? (
-                      <>
+                      <div className="rounded-xl bg-surface-soft p-3 text-xs space-y-1.5">
                         <p>
-                          Paid: NPR {b.payment_summary.amount} ({b.payment_summary.payment_method})
+                          Paid: <strong>NPR {b.payment_summary.amount}</strong> (
+                          {b.payment_summary.payment_method})
                           {b.payment_summary.is_demo && (
                             <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
                               DEMO
@@ -1518,51 +1751,59 @@ export function SupportBookingDetailPage() {
                           )}
                         </p>
                         {b.payment_summary.transaction_reference && (
-                          <p className="font-mono">Ref: {b.payment_summary.transaction_reference}</p>
+                          <p className="font-mono text-slate-600">
+                            Ref: {b.payment_summary.transaction_reference}
+                          </p>
                         )}
                         {b.payment_summary.receipt_url && (
-                          <div className="pt-1">
-                            <a
-                              href={b.payment_summary.receipt_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-2 rounded-lg border border-hairline bg-white p-1.5 hover:border-primary"
-                            >
-                              <img
-                                src={b.payment_summary.receipt_url}
-                                alt="Payment receipt"
-                                className="h-12 w-12 rounded object-cover"
-                              />
-                              <span className="text-[11px] font-semibold text-primary pr-1 inline-flex items-center gap-1">
-                                View Payment Receipt <ExternalLink className="h-3 w-3" />
-                              </span>
-                            </a>
-                          </div>
+                          <a
+                            href={b.payment_summary.receipt_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 rounded-lg border border-hairline bg-white p-1.5 hover:border-primary"
+                          >
+                            <img
+                              src={b.payment_summary.receipt_url}
+                              alt="Payment receipt"
+                              className="h-10 w-10 rounded object-cover"
+                            />
+                            <span className="text-[11px] font-semibold text-primary pr-1 inline-flex items-center gap-1">
+                              View Receipt <ExternalLink className="h-3 w-3" />
+                            </span>
+                          </a>
                         )}
-                      </>
+                      </div>
                     ) : (
-                      <p className="text-slate-500">Customer has not completed payment yet.</p>
+                      <p className="text-xs text-slate-500">
+                        Customer has not completed payment yet.
+                      </p>
                     )}
 
-                    {/* Payment QR & Instructions Sharing */}
                     {(publicConfig?.payment_instructions || publicConfig?.payment_qr_url) && (
-                      <div className="rounded-xl border border-hairline bg-white p-3 space-y-2">
+                      <div className="rounded-xl border border-hairline bg-surface-soft/50 p-3 space-y-2 text-xs">
                         <p className="font-bold text-hearth flex items-center gap-1.5">
-                          <QrCode className="h-3.5 w-3.5 text-primary" /> GHARSEWA Payment Instructions & QR
+                          <QrCode className="h-3.5 w-3.5 text-primary" /> Payment Instructions & QR
                         </p>
                         <div className="flex flex-col sm:flex-row gap-3 items-start">
                           {publicConfig.payment_qr_url && (
-                            <a href={publicConfig.payment_qr_url} target="_blank" rel="noreferrer" className="shrink-0">
+                            <a
+                              href={publicConfig.payment_qr_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="shrink-0"
+                            >
                               <img
                                 src={publicConfig.payment_qr_url}
                                 alt="GHARSEWA payment QR"
-                                className="h-24 w-24 rounded-lg border border-hairline object-contain bg-white"
+                                className="h-20 w-20 rounded-lg border border-hairline object-contain bg-white"
                               />
                             </a>
                           )}
                           <div className="space-y-1.5 text-[11px] text-slate-600">
                             {publicConfig.payment_instructions && (
-                              <p className="whitespace-pre-line">{publicConfig.payment_instructions}</p>
+                              <p className="whitespace-pre-line">
+                                {publicConfig.payment_instructions}
+                              </p>
                             )}
                             <a
                               href={formatWhatsAppUrl(
@@ -1573,68 +1814,58 @@ export function SupportBookingDetailPage() {
                               rel="noreferrer"
                               className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white"
                             >
-                              <MessageCircle className="h-3 w-3" /> Share Payment Instructions on WhatsApp
+                              <MessageCircle className="h-3 w-3" /> Send Instructions on WhatsApp
                             </a>
                           </div>
                         </div>
                       </div>
                     )}
 
-                    {/* Confirm Received Payment (WhatsApp QR / Bank / eSewa / Khalti / Cash) */}
+                    {/* Single Confirm Received Payment form — strictly AWAITING_PAYMENT */}
                     {b.status === 'AWAITING_PAYMENT' && (
-                      <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3 space-y-2.5">
-                        <div>
-                          <p className="font-bold text-emerald-900">
-                            Confirm Received Payment (WhatsApp QR / Bank / eSewa / Khalti)
-                          </p>
-                          <p className="text-[11px] text-emerald-800/90 mt-0.5">
-                            After verifying the customer&apos;s payment, record the transaction below to mark this
-                            booking <strong>COMPLETED</strong> and notify both Customer and Technician.
-                          </p>
-                        </div>
+                      <div className="rounded-xl border border-emerald-300 bg-emerald-50/70 p-3 space-y-2.5 text-xs">
+                        <p className="font-bold text-emerald-900">Confirm Received Payment</p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          <label className="space-y-1 text-[11px] font-semibold text-emerald-900">
-                            <span>Payment Method</span>
-                            <select
-                              value={manualPayMethod}
-                              onChange={(e) =>
-                                setManualPayMethod(
-                                  e.target.value as 'ESEWA' | 'KHALTI' | 'BANK_TRANSFER' | 'CASH',
-                                )
-                              }
-                              className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-normal text-hearth"
-                            >
-                              <option value="BANK_TRANSFER">Bank Transfer / QR</option>
-                              <option value="ESEWA">eSewa</option>
-                              <option value="KHALTI">Khalti</option>
-                              <option value="CASH">Cash</option>
-                            </select>
-                          </label>
-                          <label className="space-y-1 text-[11px] font-semibold text-emerald-900">
-                            <span>Received Via</span>
-                            <select
-                              value={manualPayChannel}
-                              onChange={(e) =>
-                                setManualPayChannel(e.target.value as 'WHATSAPP' | 'PHONE' | 'IN_PERSON')
-                              }
-                              className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-normal text-hearth"
-                            >
-                              <option value="WHATSAPP">WhatsApp QR / Screenshot</option>
-                              <option value="PHONE">Phone Confirmation</option>
-                              <option value="IN_PERSON">In Person</option>
-                            </select>
-                          </label>
+                          <select
+                            aria-label="Payment method"
+                            value={manualPayMethod}
+                            onChange={(e) =>
+                              setManualPayMethod(
+                                e.target.value as 'ESEWA' | 'KHALTI' | 'BANK_TRANSFER' | 'CASH',
+                              )
+                            }
+                            className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs"
+                          >
+                            <option value="BANK_TRANSFER">Bank Transfer / QR</option>
+                            <option value="ESEWA">eSewa</option>
+                            <option value="KHALTI">Khalti</option>
+                            <option value="CASH">Cash</option>
+                          </select>
+                          <select
+                            aria-label="Received channel"
+                            value={manualPayChannel}
+                            onChange={(e) =>
+                              setManualPayChannel(
+                                e.target.value as 'WHATSAPP' | 'PHONE' | 'IN_PERSON',
+                              )
+                            }
+                            className="rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs"
+                          >
+                            <option value="WHATSAPP">WhatsApp Screenshot</option>
+                            <option value="PHONE">Phone Confirmation</option>
+                            <option value="IN_PERSON">In Person</option>
+                          </select>
                         </div>
                         <input
                           type="text"
-                          placeholder="Transaction Reference / UTR / Txn ID (optional)"
+                          placeholder="Transaction Reference / UTR (optional)"
                           value={manualPayRef}
                           onChange={(e) => setManualPayRef(e.target.value)}
                           className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs"
                         />
                         <input
                           type="text"
-                          placeholder="Payment note (optional)"
+                          placeholder="Note (optional)"
                           value={manualPayNote}
                           onChange={(e) => setManualPayNote(e.target.value)}
                           className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs"
@@ -1642,7 +1873,7 @@ export function SupportBookingDetailPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <label className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-emerald-400 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-emerald-800 hover:bg-emerald-50 cursor-pointer">
                             <Upload className="h-3.5 w-3.5" />
-                            <span>{manualPayFile ? manualPayFile.name : 'Upload Transaction Receipt (Optional)'}</span>
+                            <span>{manualPayFile ? manualPayFile.name : 'Attach Receipt (Optional)'}</span>
                             <input
                               type="file"
                               accept="image/*"
@@ -1666,301 +1897,307 @@ export function SupportBookingDetailPage() {
                           onClick={() =>
                             askConfirm({
                               title: 'Confirm Customer Payment?',
-                              message: `Mark Booking ${shortRef(b.id)} as PAID (NPR ${b.final_price || '0.00'} via ${manualPayMethod.replace('_', ' ')}${manualPayRef.trim() ? `, Ref: ${manualPayRef.trim()}` : ''}), record the technician earning (5% commission deducted), move the booking to COMPLETED, and send payment-completed updates to both Customer and Technician.`,
-                              confirmLabel: 'Confirm Payment & Complete',
+                              message: `Mark Booking ${shortRef(b.id)} as PAID (NPR ${b.final_price || '0.00'} via ${manualPayMethod.replace('_', ' ')}), record technician earning, complete the booking, and notify both parties.`,
+                              confirmLabel: 'Confirm & Complete',
                               onConfirm: () => {
                                 setConfirmState(null);
-                                doAction(
-                                  async () => {
-                                    await adminApi.confirmManualPayment(b.id, {
-                                      payment_method: manualPayMethod,
-                                      channel: manualPayChannel,
-                                      transaction_reference: manualPayRef.trim(),
-                                      notes: manualPayNote.trim(),
-                                      receipt_image: manualPayFile,
-                                      idempotency_key: `manual-${b.id}-${Date.now()}`,
-                                    });
-                                    setManualPayRef('');
-                                    setManualPayNote('');
-                                    setManualPayFile(null);
-                                  },
-                                  'Payment confirmed! Booking completed and notifications sent to both Customer and Technician.',
-                                );
+                                doAction(async () => {
+                                  await adminApi.confirmManualPayment(b.id, {
+                                    payment_method: manualPayMethod,
+                                    channel: manualPayChannel,
+                                    transaction_reference: manualPayRef.trim(),
+                                    notes: manualPayNote.trim(),
+                                    receipt_image: manualPayFile,
+                                    idempotency_key: `manual-${b.id}-${Date.now()}`,
+                                  });
+                                  setManualPayRef('');
+                                  setManualPayNote('');
+                                  setManualPayFile(null);
+                                }, 'Payment confirmed and booking completed.');
                               },
                             })
                           }
                           className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 px-3.5 py-2 text-xs font-semibold text-white cursor-pointer"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Payment &amp; Complete Booking
+                          <CheckCircle2 className="h-3.5 w-3.5" /> Confirm Payment &amp; Complete
                         </button>
                       </div>
                     )}
                   </div>
                 </div>
 
-                {/* Section 10: Hold, Customer Feedback/Complaint & Escalate */}
-                <div className="rounded-2xl border border-hairline bg-white p-5 space-y-4 h-fit">
-                  <h3 className="font-display text-sm font-bold text-hearth">
-                    Hold Status, Feedback & Escalation
-                  </h3>
+                {/* Collapsible Secondary Actions: Hold / Complaint / Dispute */}
+                <details className="rounded-2xl border border-hairline bg-white p-4">
+                  <summary className="cursor-pointer text-xs font-bold uppercase tracking-wider text-slate-600 select-none">
+                    Other Actions — Hold Booking, Log Complaint, or Escalate Dispute
+                  </summary>
+                  <div className="mt-4 grid grid-cols-1 lg:grid-cols-2 gap-5 pt-3 border-t border-hairline">
+                    {!isTerminal && (
+                      <div className="space-y-2">
+                        <p className="text-xs font-semibold text-hearth">Hold Status</p>
+                        <div className="flex gap-2">
+                          <input
+                            placeholder="Reason to place on hold"
+                            value={holdReason}
+                            onChange={(e) => setHoldReason(e.target.value)}
+                            className="flex-1 rounded-xl border border-hairline px-3 py-2 text-xs"
+                          />
+                          {b.status === 'ON_HOLD' ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                doAction(
+                                  () => adminApi.resumeBooking(b.id),
+                                  'Resumed booking from hold.',
+                                )
+                              }
+                              className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white cursor-pointer"
+                            >
+                              <PlayCircle className="h-3.5 w-3.5" /> Resume
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!holdReason.trim()) {
+                                  setFeedback({
+                                    kind: 'err',
+                                    text: 'Enter a reason before placing on hold.',
+                                  });
+                                  return;
+                                }
+                                askConfirm({
+                                  title: 'Place Booking On Hold?',
+                                  message: `Reason: "${holdReason.trim()}". You can resume it anytime.`,
+                                  confirmLabel: 'Place On Hold',
+                                  onConfirm: () => {
+                                    setConfirmState(null);
+                                    doAction(
+                                      () => adminApi.holdBooking(b.id, holdReason.trim()),
+                                      'Booking placed on hold.',
+                                    );
+                                  },
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-xl border border-hairline px-3 py-2 text-xs font-semibold text-hearth cursor-pointer"
+                            >
+                              <PauseCircle className="h-3.5 w-3.5" /> Hold
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
-                  {!isTerminal && (
-                    <div className="flex gap-2">
+                    <div className="space-y-2.5">
+                      <p className="text-xs font-semibold text-hearth">
+                        Complaint / Escalate to Admin
+                      </p>
                       <input
-                        placeholder="Reason to place on hold"
-                        value={holdReason}
-                        onChange={(e) => setHoldReason(e.target.value)}
-                        className="flex-1 rounded-xl border border-hairline px-3 py-2 text-xs"
+                        placeholder="Subject *"
+                        value={complaintSubject}
+                        onChange={(e) => setComplaintSubject(e.target.value)}
+                        className="w-full rounded-xl border border-hairline px-3 py-2 text-xs"
                       />
-                      {b.status === 'ON_HOLD' ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            doAction(() => adminApi.resumeBooking(b.id), 'Resumed booking from hold.')
-                          }
-                          className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-white cursor-pointer"
-                        >
-                          <PlayCircle className="h-3.5 w-3.5" /> Resume
-                        </button>
-                      ) : (
+                      <textarea
+                        rows={2}
+                        placeholder="Details *"
+                        value={complaintDesc}
+                        onChange={(e) => setComplaintDesc(e.target.value)}
+                        className="w-full rounded-xl border border-hairline px-3 py-2 text-xs"
+                      />
+                      <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={() => {
-                            if (!holdReason.trim()) {
-                              setFeedback({ kind: 'err', text: 'Please enter a reason before placing on hold.' });
+                            if (!complaintSubject.trim() || !complaintDesc.trim()) {
+                              setFeedback({
+                                kind: 'err',
+                                text: 'Enter both a subject and details.',
+                              });
                               return;
                             }
-                            askConfirm({
-                              title: 'Place Booking On Hold?',
-                              message: `Hold reason: "${holdReason.trim()}". You can resume it anytime.`,
-                              confirmLabel: 'Place On Hold',
-                              onConfirm: () => {
-                                setConfirmState(null);
-                                doAction(
-                                  () => adminApi.holdBooking(b.id, holdReason.trim()),
-                                  'Booking placed on hold.',
-                                );
-                              },
-                            });
+                            doAction(async () => {
+                              await adminApi.submitComplaintForBooking(
+                                b.id,
+                                complaintSubject.trim(),
+                                complaintDesc.trim(),
+                              );
+                              setComplaintSubject('');
+                              setComplaintDesc('');
+                            }, 'Complaint logged for Admin review.');
                           }}
-                          className="inline-flex items-center gap-1 rounded-xl border border-hairline px-3 py-2 text-xs font-semibold text-hearth cursor-pointer"
+                          className="rounded-xl border border-hairline px-3 py-2 text-xs font-semibold text-hearth hover:bg-surface-soft cursor-pointer"
                         >
-                          <PauseCircle className="h-3.5 w-3.5" /> Hold
+                          Log Complaint
                         </button>
-                      )}
-                    </div>
-                  )}
-
-                  <div className="border-t border-hairline pt-3 space-y-2.5">
-                    <p className="text-xs font-semibold text-slate-600">
-                      Record Customer Feedback / Initial Complaint
-                    </p>
-                    <input
-                      placeholder="Subject *"
-                      value={complaintSubject}
-                      onChange={(e) => setComplaintSubject(e.target.value)}
-                      className="w-full rounded-xl border border-hairline px-3 py-2 text-xs"
-                    />
-                    <textarea
-                      rows={2}
-                      placeholder="Full complaint or feedback details *"
-                      value={complaintDesc}
-                      onChange={(e) => setComplaintDesc(e.target.value)}
-                      className="w-full rounded-xl border border-hairline px-3 py-2 text-xs"
-                    />
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!complaintSubject.trim() || !complaintDesc.trim()) {
-                            setFeedback({
-                              kind: 'err',
-                              text: 'Enter both a subject and details to record a complaint.',
-                            });
-                            return;
-                          }
-                          doAction(async () => {
-                            await adminApi.submitComplaintForBooking(
-                              b.id,
-                              complaintSubject.trim(),
-                              complaintDesc.trim(),
-                            );
-                            setComplaintSubject('');
-                            setComplaintDesc('');
-                          }, 'Complaint logged for Admin visibility.');
-                        }}
-                        className="rounded-xl border border-hairline px-3 py-2 text-xs font-semibold text-hearth hover:bg-surface-soft cursor-pointer"
-                      >
-                        Record Complaint
-                      </button>
-
-                      {['IN_PROGRESS', 'WORK_SUBMITTED', 'WORK_REJECTED', 'AWAITING_PAYMENT'].includes(
-                        b.status,
-                      ) && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            askConfirm({
-                              title: 'Escalate Booking Dispute to Admin?',
-                              message:
-                                'Escalating marks the booking DISPUTED so an Administrator can mediate or authorize refunds.',
-                              confirmLabel: 'Escalate Dispute',
-                              danger: true,
-                              onConfirm: () => {
-                                setConfirmState(null);
-                                doAction(
-                                  () =>
-                                    adminApi.disputeBooking(
-                                      b.id,
-                                      complaintDesc.trim() || 'Escalated by Customer Support',
-                                    ),
-                                  'Dispute escalated to Admin.',
-                                );
-                              },
-                            })
-                          }
-                          className="inline-flex items-center gap-1 rounded-xl bg-rose-600 hover:bg-rose-700 px-3 py-2 text-xs font-semibold text-white cursor-pointer"
-                        >
-                          <ShieldAlert className="h-3.5 w-3.5" /> Escalate Dispute to Admin
-                        </button>
-                      )}
+                        {['IN_PROGRESS', 'WORK_SUBMITTED', 'WORK_REJECTED', 'AWAITING_PAYMENT'].includes(
+                          b.status,
+                        ) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              askConfirm({
+                                title: 'Escalate Dispute to Admin?',
+                                message:
+                                  'This marks the booking Disputed so an Administrator can mediate or handle refunds.',
+                                confirmLabel: 'Escalate Dispute',
+                                danger: true,
+                                onConfirm: () => {
+                                  setConfirmState(null);
+                                  doAction(
+                                    () =>
+                                      adminApi.disputeBooking(
+                                        b.id,
+                                        complaintDesc.trim() || 'Escalated by Customer Support',
+                                      ),
+                                    'Dispute escalated to Admin.',
+                                  );
+                                },
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-xl bg-rose-600 hover:bg-rose-700 px-3 py-2 text-xs font-semibold text-white cursor-pointer"
+                          >
+                            <ShieldAlert className="h-3.5 w-3.5" /> Escalate Dispute
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
+                </details>
               </div>
             )}
 
-            {/* TAB 5: Communication History & Chronological Activity */}
-            {tab === 'comms' && (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <div className="space-y-4">
-                  <div className="rounded-2xl border border-hairline bg-white p-5 space-y-3">
-                    <h3 className="font-display text-sm font-bold text-hearth">
-                      Record WhatsApp / Phone Communication Outcome
-                    </h3>
-                    <div className="grid grid-cols-2 gap-3">
-                      <select
-                        value={commChannel}
-                        onChange={(e) => setCommChannel(e.target.value)}
-                        className="rounded-xl border border-hairline px-3 py-2 text-sm"
-                      >
-                        <option value="WHATSAPP">WhatsApp</option>
-                        <option value="PHONE">Phone Call</option>
-                        <option value="INTERNAL">Internal Note</option>
-                      </select>
-                      <select
-                        value={commParty}
-                        onChange={(e) => setCommParty(e.target.value)}
-                        className="rounded-xl border border-hairline px-3 py-2 text-sm"
-                      >
-                        <option value="CUSTOMER">Customer</option>
-                        <option value="TECHNICIAN">Technician</option>
-                        <option value="INTERNAL">Internal</option>
-                      </select>
-                    </div>
-                    <input
-                      type="text"
-                      placeholder="Outcome summary * (e.g. Customer confirmed 2 PM visit)"
-                      value={commSummary}
-                      onChange={(e) => setCommSummary(e.target.value)}
-                      className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
-                    />
-                    <textarea
-                      rows={2}
-                      placeholder="Additional notes (optional)"
-                      value={commNotes}
-                      onChange={(e) => setCommNotes(e.target.value)}
-                      className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!commSummary.trim()) {
-                          setFeedback({
-                            kind: 'err',
-                            text: 'Please enter a short summary of the communication outcome.',
-                          });
-                          return;
-                        }
-                        doAction(async () => {
-                          await adminApi.supportLogCommunication(b.id, {
-                            channel: commChannel,
-                            party: commParty,
-                            summary: commSummary.trim(),
-                            notes: commNotes.trim(),
-                          });
-                          setCommSummary('');
-                          setCommNotes('');
-                        }, 'Saved communication outcome.');
-                      }}
-                      className="rounded-xl bg-primary hover:bg-primary-dark px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+            {/* TAB 5: Unified History & Comms Log */}
+            {tab === 'history' && (
+              <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+                <div className="lg:col-span-2 rounded-2xl border border-hairline bg-white p-5 space-y-3 h-fit">
+                  <h2 className="font-display text-sm font-bold text-hearth">
+                    Log Call / WhatsApp Note
+                  </h2>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <select
+                      aria-label="Communication channel"
+                      value={commChannel}
+                      onChange={(e) => setCommChannel(e.target.value)}
+                      className="rounded-xl border border-hairline px-3 py-2 text-xs"
                     >
-                      Save Communication Record
-                    </button>
+                      <option value="WHATSAPP">WhatsApp</option>
+                      <option value="PHONE">Phone Call</option>
+                      <option value="INTERNAL">Internal Note</option>
+                    </select>
+                    <select
+                      aria-label="Party contacted"
+                      value={commParty}
+                      onChange={(e) => setCommParty(e.target.value)}
+                      className="rounded-xl border border-hairline px-3 py-2 text-xs"
+                    >
+                      <option value="CUSTOMER">Customer</option>
+                      <option value="TECHNICIAN">Technician</option>
+                      <option value="INTERNAL">Internal</option>
+                    </select>
                   </div>
-
-                  <div className="rounded-2xl border border-hairline bg-white p-5">
-                    <h3 className="font-display text-sm font-bold text-hearth mb-3">
-                      Communication History ({commHistoryEntries.length})
-                    </h3>
-                    {commHistoryEntries.length === 0 ? (
-                      <p className="text-xs text-slate-400">No communication notes recorded yet.</p>
-                    ) : (
-                      <div className="space-y-2 max-h-64 overflow-y-auto">
-                        {commHistoryEntries.map((log) => (
-                          <div key={log.id} className="rounded-xl bg-surface-soft p-3 text-xs">
-                            <div className="flex justify-between font-semibold text-hearth">
-                              <span>{log.action.replaceAll('_', ' ')}</span>
-                              <span className="text-slate-400">
-                                {new Date(log.created_at).toLocaleString()}
-                              </span>
-                            </div>
-                            {log.note && <p className="mt-1 text-slate-700">{log.note}</p>}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
+                  <input
+                    type="text"
+                    placeholder="Short summary * (e.g. Confirmed 2 PM visit)"
+                    value={commSummary}
+                    onChange={(e) => setCommSummary(e.target.value)}
+                    className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
+                  />
+                  <textarea
+                    rows={2}
+                    placeholder="Extra notes (optional)"
+                    value={commNotes}
+                    onChange={(e) => setCommNotes(e.target.value)}
+                    className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!commSummary.trim()) {
+                        setFeedback({
+                          kind: 'err',
+                          text: 'Enter a short summary of the call or message.',
+                        });
+                        return;
+                      }
+                      doAction(async () => {
+                        await adminApi.supportLogCommunication(b.id, {
+                          channel: commChannel,
+                          party: commParty,
+                          summary: commSummary.trim(),
+                          notes: commNotes.trim(),
+                        });
+                        setCommSummary('');
+                        setCommNotes('');
+                      }, 'Saved communication note.');
+                    }}
+                    className="w-full rounded-xl bg-primary hover:bg-primary-dark px-4 py-2 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    Save Note
+                  </button>
                 </div>
 
-                <div className="rounded-2xl border border-hairline bg-white p-5 h-fit">
-                  <h3 className="font-display text-sm font-bold text-hearth mb-3">
-                    Chronological Booking Activity ({(historyQuery.data ?? []).length})
-                  </h3>
-                  <div className="space-y-2 max-h-[32rem] overflow-y-auto">
-                    {(historyQuery.data ?? []).map((log) => (
-                      <div key={log.id} className="rounded-xl border border-hairline p-3 text-xs space-y-1">
-                        <div className="flex flex-wrap justify-between gap-1 font-semibold text-hearth">
-                          <span>{log.action.replaceAll('_', ' ')}</span>
-                          <span className="text-slate-400">{new Date(log.created_at).toLocaleString()}</span>
-                        </div>
-                        {log.note && <p className="text-slate-700">{log.note}</p>}
-                        <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px]">
-                          {log.decision_maker_name && (
-                            <span className="rounded bg-primary-soft px-2 py-0.5 font-semibold text-primary">
-                              Decision: {log.decision_maker_name}
-                              {log.decision_maker_role ? ` (${log.decision_maker_role})` : ''}
-                            </span>
-                          )}
-                          {(log.recorded_by_name || log.actor_name) && (
-                            <span className="rounded bg-surface-soft px-2 py-0.5 font-semibold text-slate-600">
-                              Recorded by: {log.recorded_by_name || log.actor_name}
-                            </span>
-                          )}
-                          {log.communication_channel && (
-                            <span className="rounded bg-amber-50 border border-amber-200 px-2 py-0.5 font-semibold text-amber-800">
-                              {log.communication_channel}
-                            </span>
-                          )}
-                          {log.decision_timestamp && (
-                            <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-500">
-                              Decision time: {new Date(log.decision_timestamp).toLocaleString()}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    ))}
+                <div className="lg:col-span-3 rounded-2xl border border-hairline bg-white p-5 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="font-display text-sm font-bold text-hearth">
+                      Activity Timeline ({displayedLogs.length})
+                    </h2>
+                    <div className="inline-flex rounded-lg border border-hairline p-0.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setHistoryFilter('ALL')}
+                        className={`rounded-md px-2.5 py-1 font-semibold cursor-pointer ${
+                          historyFilter === 'ALL'
+                            ? 'bg-hearth text-white'
+                            : 'text-slate-600 hover:bg-surface-soft'
+                        }`}
+                      >
+                        All
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHistoryFilter('COMMS')}
+                        className={`rounded-md px-2.5 py-1 font-semibold cursor-pointer ${
+                          historyFilter === 'COMMS'
+                            ? 'bg-hearth text-white'
+                            : 'text-slate-600 hover:bg-surface-soft'
+                        }`}
+                      >
+                        Comms Only
+                      </button>
+                    </div>
                   </div>
+
+                  {displayedLogs.length === 0 ? (
+                    <p className="text-xs text-slate-400">No entries recorded yet.</p>
+                  ) : (
+                    <div className="divide-y divide-hairline max-h-[32rem] overflow-y-auto">
+                      {displayedLogs.map((log) => (
+                        <div key={log.id} className="py-3 text-xs space-y-1">
+                          <div className="flex flex-wrap justify-between gap-1">
+                            <span className="font-semibold text-hearth">
+                              {formatStatusLabel(log.action)}
+                            </span>
+                            <span className="text-slate-400">
+                              {new Date(log.created_at).toLocaleString()}
+                            </span>
+                          </div>
+                          {log.note && <p className="text-slate-700">{log.note}</p>}
+                          <p className="text-[11px] text-slate-500">
+                            {log.decision_maker_name
+                              ? `Decision: ${log.decision_maker_name}`
+                              : ''}
+                            {log.recorded_by_name || log.actor_name
+                              ? `${log.decision_maker_name ? ' · ' : ''}Recorded by: ${
+                                  log.recorded_by_name || log.actor_name
+                                }`
+                              : ''}
+                            {log.communication_channel ? ` · via ${log.communication_channel}` : ''}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             )}

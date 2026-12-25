@@ -6,8 +6,6 @@ import {
   CalendarClock,
   CheckCircle2,
   ClipboardCheck,
-  ClipboardList,
-  Clock,
   CreditCard,
   FileSpreadsheet,
   Inbox,
@@ -15,7 +13,6 @@ import {
   LogOut,
   Menu,
   MessageSquareWarning,
-  PhoneCall,
   Settings,
   UserCheck,
   Users,
@@ -33,10 +30,7 @@ interface NavEntry {
   queueKey?: string;
   badgeKey?:
     | 'requested'
-    | 'unassigned_support'
-    | 'technician_declined'
-    | 'technician_assigned'
-    | 'estimate_received'
+    | 'assign_needed'
     | 'awaiting_customer_approval'
     | 'in_progress'
     | 'work_submitted'
@@ -50,43 +44,46 @@ const OVERVIEW_NAV: NavEntry[] = [
 ];
 
 const BOOKING_NAV: NavEntry[] = [
-  { to: '/?queue=REQUESTED', label: 'New Requests', icon: Inbox, queueKey: 'REQUESTED', badgeKey: 'requested' },
   {
-    to: '/?queue=UNCLAIMED',
-    label: 'Awaiting Contact',
-    icon: PhoneCall,
-    queueKey: 'UNCLAIMED',
-    badgeKey: 'unassigned_support',
+    to: '/?queue=REQUESTED',
+    label: 'New Requests',
+    icon: Inbox,
+    queueKey: 'REQUESTED',
+    badgeKey: 'requested',
   },
   {
     to: '/?queue=ASSIGN_NEEDED',
-    label: 'Needs Tech Assignment',
+    label: 'Needs Technician',
     icon: UserCheck,
     queueKey: 'ASSIGN_NEEDED',
-  },
-  {
-    to: '/?queue=TECHNICIAN_ASSIGNED',
-    label: 'Awaiting Tech Response',
-    icon: Clock,
-    queueKey: 'TECHNICIAN_ASSIGNED',
-    badgeKey: 'technician_assigned',
+    badgeKey: 'assign_needed',
   },
   {
     to: '/?queue=ESTIMATE_NEEDED',
-    label: 'Awaiting Price Estimate',
+    label: 'Awaiting Estimate',
     icon: FileSpreadsheet,
     queueKey: 'ESTIMATE_NEEDED',
-    badgeKey: 'estimate_received',
   },
   {
     to: '/?queue=AWAITING_CUSTOMER_APPROVAL',
-    label: 'Customer Approval',
+    label: 'Awaiting Approval',
     icon: ClipboardCheck,
     queueKey: 'AWAITING_CUSTOMER_APPROVAL',
     badgeKey: 'awaiting_customer_approval',
   },
-  { to: '/?queue=UPCOMING', label: 'Upcoming Appointments', icon: CalendarClock, queueKey: 'UPCOMING' },
-  { to: '/?queue=IN_PROGRESS', label: 'Jobs In Progress', icon: Wrench, queueKey: 'IN_PROGRESS', badgeKey: 'in_progress' },
+  {
+    to: '/?queue=UPCOMING',
+    label: 'Upcoming Visits',
+    icon: CalendarClock,
+    queueKey: 'UPCOMING',
+  },
+  {
+    to: '/?queue=IN_PROGRESS',
+    label: 'In Progress',
+    icon: Wrench,
+    queueKey: 'IN_PROGRESS',
+    badgeKey: 'in_progress',
+  },
   {
     to: '/?queue=WORK_SUBMITTED',
     label: 'Work Submitted',
@@ -111,8 +108,16 @@ const BOOKING_NAV: NavEntry[] = [
 
 const DIRECTORY_NAV: NavEntry[] = [
   { to: '/customers', label: 'Customers', icon: Users },
-  { to: '/technicians', label: 'Technicians', icon: ClipboardList },
-  { to: '/notifications', label: 'Notifications', icon: Bell, badgeKey: 'unread_notifications' },
+  { to: '/technicians', label: 'Technicians', icon: Wrench },
+];
+
+const WORKSPACE_NAV: NavEntry[] = [
+  {
+    to: '/notifications',
+    label: 'Notifications',
+    icon: Bell,
+    badgeKey: 'unread_notifications',
+  },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
@@ -142,6 +147,9 @@ export function Layout() {
     if (key === 'unread_notifications') return unreadNotifications;
     const data = summaryQuery.data;
     if (!data) return 0;
+    if (key === 'assign_needed') {
+      return Number(data.requested ?? 0) + Number(data.technician_declined ?? 0);
+    }
     return Number(data[key] ?? 0);
   };
 
@@ -170,19 +178,19 @@ export function Layout() {
               key={item.to}
               to={item.to}
               onClick={() => setMobileOpen(false)}
-              className={`flex items-center justify-between gap-2 rounded-xl px-3 py-2 text-[13px] font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-accent/60 ${
+              className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-accent/60 ${
                 active
                   ? 'bg-primary text-white shadow-xs'
                   : 'text-white/80 hover:bg-white/10 hover:text-white'
               }`}
             >
               <span className="flex items-center gap-2.5 min-w-0">
-                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-accent' : 'text-white/65'}`} />
+                <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-accent' : 'text-white/60'}`} />
                 <span className="truncate">{item.label}</span>
               </span>
               {count > 0 && (
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
                     active ? 'bg-accent text-white' : 'bg-white/15 text-white'
                   }`}
                 >
@@ -204,8 +212,9 @@ export function Layout() {
 
       <nav className="flex-1 overflow-y-auto px-3 py-4" aria-label="Support Navigation">
         {renderSection('Overview', OVERVIEW_NAV)}
-        {renderSection('Booking Management', BOOKING_NAV)}
-        {renderSection('People & Workspace', DIRECTORY_NAV)}
+        {renderSection('Bookings', BOOKING_NAV)}
+        {renderSection('Directory', DIRECTORY_NAV)}
+        {renderSection('Workspace', WORKSPACE_NAV)}
       </nav>
 
       <div className="border-t border-white/10 p-4">
@@ -214,14 +223,11 @@ export function Layout() {
             {user?.full_name || 'Support Officer'}
           </div>
           <div className="text-[11px] text-white/70 tabular-nums">{user?.phone_number}</div>
-          <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-accent/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-accent">
-            Customer Support
-          </div>
         </div>
         <button
           type="button"
           onClick={() => void logout()}
-          className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 px-3 py-2 text-xs font-semibold text-white/90 hover:bg-white/10 transition cursor-pointer"
+          className="flex w-full items-center justify-center gap-2 rounded-lg border border-white/20 px-3 py-2 text-xs font-semibold text-white/90 hover:bg-white/10 transition cursor-pointer"
         >
           <LogOut className="h-3.5 w-3.5" />
           Sign Out
@@ -232,7 +238,7 @@ export function Layout() {
 
   return (
     <div className="flex min-h-screen bg-canvas">
-      <aside className="hidden w-68 shrink-0 lg:block sticky top-0 h-screen">{navContent}</aside>
+      <aside className="hidden w-64 shrink-0 lg:block sticky top-0 h-screen">{navContent}</aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
