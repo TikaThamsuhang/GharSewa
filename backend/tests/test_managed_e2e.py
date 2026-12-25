@@ -278,15 +278,12 @@ class ManagedServicesEndToEndTests(APITestCase):
         self.assertEqual(appt.status_code, status.HTTP_200_OK)
         self.assertIsNotNone(appt.json()["data"]["appointment_confirmed_at"])
 
-        # 6. Technician starts work; Managed complete_work blocked until AFTER_PHOTO uploaded
+        # 6. Technician starts work & uploads optional AFTER_PHOTO before completing
         self.client.force_authenticate(user=self.tech_a_user)
         self.assertEqual(
             self.client.post(reverse("bookings:booking-start", args=[booking_id]), {}, format="json").status_code,
             status.HTTP_200_OK,
         )
-        no_photo_complete = self.client.post(reverse("bookings:booking-complete", args=[booking_id]), {}, format="json")
-        self.assertEqual(no_photo_complete.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(no_photo_complete.json()["error"]["code"], "EVIDENCE_REQUIRED")
 
         self.assertEqual(
             self.client.post(
@@ -844,11 +841,6 @@ class ManagedServicesEndToEndTests(APITestCase):
         )
         self.assertEqual(start_r.status_code, status.HTTP_200_OK)
         self.assertEqual(start_r.json()["data"]["status"], BookingStatus.IN_PROGRESS)
-
-        # Complete work blocked without AFTER_PHOTO even for Support
-        blocked_comp = self.client.post(reverse("bookings:booking-complete", args=[b_id]), {}, format="json")
-        self.assertEqual(blocked_comp.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(blocked_comp.json()["error"]["code"], "EVIDENCE_REQUIRED")
 
         after_photo = self.client.post(
             reverse("bookings:booking-attachments", args=[b_id]),

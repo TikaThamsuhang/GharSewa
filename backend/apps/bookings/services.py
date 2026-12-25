@@ -1255,14 +1255,6 @@ def complete_work(
         decision_maker = technician_user
         effective_channel = channel or "APP"
 
-    if booking.business_model == BookingBusinessModel.MANAGED:
-        has_after = booking.attachments.filter(attachment_type=AttachmentType.AFTER_PHOTO).exists()
-        if not has_after:
-            raise ServiceError(
-                code="EVIDENCE_REQUIRED",
-                message="Please upload at least one After Work photo before submitting completed work.",
-            )
-
     booking.technician_completed_at = decision_timestamp or timezone.now()
     updated = _transition(
         booking=booking,

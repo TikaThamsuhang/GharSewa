@@ -232,7 +232,7 @@ export function SupportBookingDetailPage() {
           items: cleanedItems,
           description: estMessage.trim(),
           terms_and_conditions: estTerms.trim(),
-          is_change_order: estIsChangeOrder,
+          is_change_order: canCreateChangeOrder && estIsChangeOrder,
           valid_until: validUntil,
         }),
       'Price Estimate saved as DRAFT. Review the version card and send to the customer when ready.',
@@ -252,6 +252,9 @@ export function SupportBookingDetailPage() {
   const isTerminal = b ? ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(b.status) : false;
   const canAssignTech = b
     ? ['REQUESTED', 'TECHNICIAN_ASSIGNED', 'TECHNICIAN_ACCEPTED', 'TECHNICIAN_DECLINED'].includes(b.status)
+    : false;
+  const canCreateChangeOrder = b
+    ? ['CONFIRMED', 'IN_PROGRESS', 'WORK_REJECTED'].includes(b.status)
     : false;
   const canCreateEstimate = b
     ? [
@@ -1104,14 +1107,16 @@ export function SupportBookingDetailPage() {
                       onChange={(e) => setEstTerms(e.target.value)}
                       className="w-full rounded-xl border border-hairline px-3 py-2 text-sm"
                     />
-                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={estIsChangeOrder}
-                        onChange={(e) => setEstIsChangeOrder(e.target.checked)}
-                      />
-                      Post-confirmation Change Order / Additional Work
-                    </label>
+                    {canCreateChangeOrder && (
+                      <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                        <input
+                          type="checkbox"
+                          checked={estIsChangeOrder}
+                          onChange={(e) => setEstIsChangeOrder(e.target.checked)}
+                        />
+                        Post-confirmation Change Order / Additional Work
+                      </label>
+                    )}
 
                     {/* Live Calculation Review */}
                     <div className="rounded-xl bg-primary-soft/60 border border-primary/20 p-3 text-xs space-y-1">
@@ -1347,8 +1352,8 @@ export function SupportBookingDetailPage() {
                         )}
                       </div>
                       {(b.status === 'IN_PROGRESS' || b.status === 'WORK_REJECTED') && afterPhotos.length === 0 && (
-                        <p className="text-[11px] text-amber-800">
-                          Upload at least one <strong>After Work</strong> photo below before recording work as completed.
+                        <p className="text-[11px] text-slate-500">
+                          <strong>After Work</strong> photo is optional — you can upload one below or record work as completed directly.
                         </p>
                       )}
                     </div>

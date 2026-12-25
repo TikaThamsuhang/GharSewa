@@ -967,7 +967,7 @@ class _TechnicianBookingDetailScreenState extends ConsumerState<TechnicianBookin
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Text(
-                        'Upload at least 1 After Work photo before submitting completed work.',
+                        'After Work photo is optional (recommended if available).',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
